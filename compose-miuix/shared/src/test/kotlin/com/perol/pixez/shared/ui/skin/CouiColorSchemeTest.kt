@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.coui.core.withExtra
@@ -13,6 +14,7 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * COUI 皮肤色板派生（种子色 / AMOLED）与活 PaddingValues 延迟求值验证。
@@ -66,6 +68,43 @@ class CouiColorSchemeTest {
         assertNotEquals(Color.Black, amoledDynamic.card, "AMOLED 下卡片不能与纯黑背景融为一体")
         assertEquals(Color.Black, amoledSeeded.background)
         assertNotEquals(Color.Black, amoledSeeded.card)
+    }
+
+    @Test
+    fun `高亮强调色在白字实底控件场景下会自动压暗 controlAccent 保证可读性`() {
+        val monetPastelDark = darkColorScheme(primary = Color(0xFFA8C7FA), onPrimary = Color(0xFF062E6F))
+        val monetScheme = couiColorSchemeOf(
+            colors = monetPastelDark,
+            isDark = true,
+            isAmoled = false,
+            useDynamicColor = true,
+        )
+        assertEquals(Color(0xFFA8C7FA), monetScheme.accent)
+        assertTrue(
+            monetScheme.controlAccent.luminance() <= 0.36f,
+            "高亮 Monet primary=${monetScheme.accent} 下的 controlAccent=${monetScheme.controlAccent} 亮度应 <= 0.36 以保证白色前景可读",
+        )
+
+        val brightYellowScheme = couiColorSchemeOf(
+            colors = lightColorScheme(),
+            isDark = false,
+            isAmoled = false,
+            useDynamicColor = false,
+            seedColor = 0xFFFFEB3B.toInt(),
+        )
+        assertTrue(
+            brightYellowScheme.controlAccent.luminance() <= 0.36f,
+            "高亮度种子色下的 controlAccent 亮度应 <= 0.36",
+        )
+
+        val standardBlueScheme = couiColorSchemeOf(
+            colors = lightColorScheme(),
+            isDark = false,
+            isAmoled = false,
+            useDynamicColor = false,
+            seedColor = 0xFF0096FA.toInt(),
+        )
+        assertEquals(Color(0xFF0096FA), standardBlueScheme.controlAccent)
     }
 
     @Test

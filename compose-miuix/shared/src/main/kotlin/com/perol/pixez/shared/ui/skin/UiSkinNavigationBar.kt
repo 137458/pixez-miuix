@@ -73,6 +73,7 @@ internal fun CouiSkinNavigationBar(
     onLeftAccessoryClick: (() -> Unit)?,
     onRightAccessoryClick: (() -> Unit)?,
     modifier: Modifier,
+    visible: Boolean = true,
 ) {
     val strings = LocalStrings.current
     val leftAccessory = onLeftAccessoryClick?.let { onClick ->
@@ -98,6 +99,7 @@ internal fun CouiSkinNavigationBar(
         rightAccessory = rightAccessory,
         badgeOverlay = { _ -> CouiBottomBarBadgeLayer(items) },
         modifier = modifier,
+        visible = visible,
     )
 }
 

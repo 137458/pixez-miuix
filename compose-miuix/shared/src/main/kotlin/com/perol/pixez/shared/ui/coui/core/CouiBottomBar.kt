@@ -2,6 +2,11 @@ package com.perol.pixez.shared.ui.coui.core
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.couiNavigationFeedback
+import com.itos.coui.motion.couiScaleVisibility
+import com.itos.coui.motion.rememberCouiScaleVisibility
 import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarDefaults
 import com.itos.coui.navigation.CouiNavigationItem
@@ -114,6 +121,7 @@ internal fun CouiBottomBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     isFloating: Boolean = true,
+    visible: Boolean = true,
     leftAccessory: CouiBarAccessory? = null,
     rightAccessory: CouiBarAccessory? = null,
     badgeOverlay: (@Composable BoxScope.(itemCount: Int) -> Unit)? = null,
@@ -145,20 +153,27 @@ internal fun CouiBottomBar(
             onSelect = onSelect,
             backdrop = backdrop,
             renderer = renderer,
+            visible = visible,
             leftAccessory = leftAccessory,
             rightAccessory = rightAccessory,
             badgeOverlay = badgeOverlay,
             modifier = modifier,
         )
     } else {
-        CouiPlainDockedBottomBar(
-            items = items,
-            selectedIndex = safeIndex,
-            onSelect = onSelect,
-            leftAccessory = leftAccessory,
-            rightAccessory = rightAccessory,
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
             modifier = modifier,
-        )
+        ) {
+            CouiPlainDockedBottomBar(
+                items = items,
+                selectedIndex = safeIndex,
+                onSelect = onSelect,
+                leftAccessory = leftAccessory,
+                rightAccessory = rightAccessory,
+            )
+        }
     }
 }
 
@@ -171,6 +186,7 @@ private fun CouiOfficialNavigationBar(
     onSelect: (Int) -> Unit,
     backdrop: CouiBackdrop,
     renderer: CouiFloatingRenderer,
+    visible: Boolean,
     leftAccessory: CouiBarAccessory?,
     rightAccessory: CouiBarAccessory?,
     badgeOverlay: (@Composable BoxScope.(itemCount: Int) -> Unit)?,
@@ -194,6 +210,7 @@ private fun CouiOfficialNavigationBar(
             renderer = renderer,
             items = navItems,
             selectedIndex = selectedIndex,
+            visible = visible,
             leftAction = leftAccessory?.let {
                 CouiNavigationBarAction(
                     icon = it.icon,
@@ -215,7 +232,16 @@ private fun CouiOfficialNavigationBar(
             onSelection = onSelect,
         )
         if (badgeOverlay != null && items.any { it.showBadge }) {
-            badgeOverlay(items.size)
+            val badgeVisibility = rememberCouiScaleVisibility(visible)
+            if (badgeVisibility.isPresent) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .couiScaleVisibility(badgeVisibility),
+                ) {
+                    badgeOverlay(items.size)
+                }
+            }
         }
     }
 }

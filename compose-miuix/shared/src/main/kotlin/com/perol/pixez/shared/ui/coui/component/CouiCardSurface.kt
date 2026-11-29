@@ -112,7 +112,7 @@ internal fun couiPrimaryActionColors(danger: Boolean = false): CouiDialogActionC
     val accent = if (danger) {
         CouiDialogDefaults.colors(CouiTheme.isDark).destructive
     } else {
-        CouiTheme.colorScheme.accent
+        CouiTheme.colorScheme.controlAccent
     }
     return CouiDialogDefaults.primaryActionColors(accent)
 }

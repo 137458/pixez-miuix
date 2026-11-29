@@ -760,8 +760,9 @@ private fun MainChildSection(
                         feedRestore = feedRestore,
                     )
                 }
-                if (bottomBarVisible.value && (!isWideScreen || useFloatingBottomBar)) {
-                    // 皮肤开启时无论浮动或贴底都交给皮肤底栏，绝不回退 MIUIX MainBottomBar。
+                if (!isWideScreen || useFloatingBottomBar) {
+                    // 皮肤开启时无论浮动或贴底都交给皮肤底栏，绝不回退 MIUIX MainBottomBar；
+                    // 保持 COUI 底栏在组合树中由 visible 驱动缩放显隐，复用渲染器并播放退场动画。
                     if (skinPages != null) {
                         skinPages.navigationBar(
                             items = couiNavItems,
@@ -773,8 +774,9 @@ private fun MainChildSection(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .transitionBottomBarOccluder(),
+                            visible = bottomBarVisible.value,
                         )
-                    } else {
+                    } else if (bottomBarVisible.value) {
                         MainBottomBar(
                             activeTab = activeTab,
                             onTabSelected = component::onMainTabSelected,

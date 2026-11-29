@@ -176,10 +176,7 @@ fun IllustFullScreenViewer(
     }
 
     val internalBackdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop {
-            drawRect(Color.Black)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = Color.Black)
     } else null
     val effectiveBackdrop = internalBackdrop ?: detailBackdrop
     val effectiveLayerBackdrop = internalBackdrop ?: (detailBackdrop as? LayerBackdrop)

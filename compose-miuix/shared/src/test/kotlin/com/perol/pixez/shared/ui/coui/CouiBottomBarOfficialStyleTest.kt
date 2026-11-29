@@ -133,6 +133,15 @@ class CouiBottomBarOfficialStyleTest {
         assertFalse(source.contains("top.yukonga.miuix"))
     }
 
+    @Test
+    fun `CouiBottomBar forwards visible to NavigationBar and syncs badge layer visibility`() {
+        val source = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
+        assertTrue(source.contains("visible: Boolean = true"))
+        assertTrue(source.contains("visible = visible"))
+        assertTrue(source.contains("rememberCouiScaleVisibility(visible)"))
+        assertTrue(source.contains("couiScaleVisibility("))
+    }
+
     private fun locateSharedSourceFile(relativePath: String): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         val suffix = "src/main/kotlin/com/perol/pixez/shared/$relativePath"

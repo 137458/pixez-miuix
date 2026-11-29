@@ -172,5 +172,28 @@ internal fun couiColorSchemeOf(
         menuCheckboxAccent = accentOnSurfaceColor,
         background = backgroundColor,
         card = cardColor,
+        controlAccentOverride = resolveCouiControlAccent(accentColor),
     )
+}
+
+private const val COUI_CONTROL_ACCENT_MAX_LUMINANCE = 0.36f
+private const val COUI_CONTROL_ACCENT_TARGET_LUMINANCE = 0.28f
+
+/**
+ * 为白色前景的实底控件（底栏右圆钮、主弹窗按钮、Switch、Slider、RadioButton）计算对比度足够的强调色；
+ * 当 Monet 深色主色或高亮度种子色过浅时按亮度阈值压暗，常规饱和色保持原值不变。
+ */
+internal fun resolveCouiControlAccent(accent: Color): Color {
+    if (accent.luminance() <= COUI_CONTROL_ACCENT_MAX_LUMINANCE) return Color.Unspecified
+    var low = 0f
+    var high = 1f
+    repeat(8) {
+        val mid = (low + high) * 0.5f
+        if (lerp(accent, Color.Black, mid).luminance() > COUI_CONTROL_ACCENT_TARGET_LUMINANCE) {
+            low = mid
+        } else {
+            high = mid
+        }
+    }
+    return lerp(accent, Color.Black, high)
 }

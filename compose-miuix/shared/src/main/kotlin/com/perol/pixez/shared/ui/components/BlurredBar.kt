@@ -30,10 +30,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun rememberBlurBackdrop(enableBlur: Boolean = true): LayerBackdrop? {
     if (!enableBlur || !isRuntimeShaderSupported()) return null
     val surfaceColor = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = surfaceColor)
 }
 
 /**

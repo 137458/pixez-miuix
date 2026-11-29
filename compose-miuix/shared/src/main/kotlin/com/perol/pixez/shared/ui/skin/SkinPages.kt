@@ -47,6 +47,7 @@ internal interface SkinPages {
         onLeftAccessoryClick: (() -> Unit)? = null,
         onRightAccessoryClick: (() -> Unit)? = null,
         modifier: Modifier = Modifier,
+        visible: Boolean = true,
     )
 
     /** COUI 宽屏侧边导航栏：平板/宽屏非浮动底栏模式下替代 MIUIX NavigationRail。 */

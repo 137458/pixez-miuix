@@ -78,6 +78,7 @@ internal object CouiSkinPages : SkinPages {
         onLeftAccessoryClick: (() -> Unit)?,
         onRightAccessoryClick: (() -> Unit)?,
         modifier: Modifier,
+        visible: Boolean,
     ) {
         CouiSkinNavigationBar(
             items = items,
@@ -87,6 +88,7 @@ internal object CouiSkinPages : SkinPages {
             onLeftAccessoryClick = onLeftAccessoryClick,
             onRightAccessoryClick = onRightAccessoryClick,
             modifier = modifier,
+            visible = visible,
         )
     }
 
