@@ -1,15 +1,22 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreferenceOptions
+import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardTransition
+import com.perol.pixez.shared.ui.navigation.animation.system.findComponentActivity
+import com.perol.pixez.shared.ui.navigation.animation.system.label
+import com.perol.pixez.shared.ui.navigation.animation.system.resolveSystemCardTransitionSummary
 
 /**
  * COUI 交互设置页：设置骨架 + 开关分组卡片。
@@ -25,6 +32,23 @@ internal fun CouiInteractionSettingScreen(
     val strings = LocalStrings.current
     var isReturnAgainToExit by remember { mutableStateOf(settingsRepository.isReturnAgainToExit) }
     var swipeChangeArtwork by remember { mutableStateOf(settingsRepository.swipeChangeArtwork) }
+    var systemCardPreference by remember { mutableStateOf(settingsRepository.systemCardTransitionPreference) }
+    val hostContext = LocalContext.current
+    val hostActivity = remember(hostContext) { hostContext.findComponentActivity() }
+    val lastOpenedMethod by SystemIllustCardTransition.lastOpenedMethod.collectAsState()
+    val probedMethod = remember(hostActivity, systemCardPreference) {
+        SystemIllustCardTransition.probeMethod(hostActivity, systemCardPreference)
+    }
+    val systemCardOptions = remember(strings) {
+        SystemCardTransitionPreferenceOptions.map { it.label(strings) }
+    }
+    val systemCardSelectedIndex = SystemCardTransitionPreferenceOptions.indexOf(systemCardPreference).coerceAtLeast(0)
+    val systemCardSummary = resolveSystemCardTransitionSummary(
+        preference = systemCardPreference,
+        probedMethod = probedMethod,
+        lastOpenedMethod = lastOpenedMethod,
+        strings = strings,
+    )
 
     CouiSettingsScaffold(
         title = strings.interactionSettingTitle,
@@ -57,6 +81,18 @@ internal fun CouiInteractionSettingScreen(
                         strings.interactionSettingDoubleBackExitSummaryOn
                     } else {
                         strings.interactionSettingDoubleBackExitSummaryOff
+                    },
+                )
+                CouiRowDivider()
+                CouiMenuSelectRow(
+                    title = strings.systemCardTransitionTitle,
+                    items = systemCardOptions,
+                    selectedIndex = systemCardSelectedIndex,
+                    summary = systemCardSummary,
+                    onSelect = { index ->
+                        val selected = SystemCardTransitionPreferenceOptions.getOrNull(index) ?: return@CouiMenuSelectRow
+                        systemCardPreference = selected
+                        settingsRepository.systemCardTransitionPreference = selected
                     },
                 )
             }

@@ -71,6 +71,8 @@ import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.coui.core.CouiBarItem
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import kotlinx.coroutines.delay
 
 /** 将 [CouiTheme.colorScheme] 适配为 [MarkdownTextColors]，避免 COUI 页面回退读取 MIUIX 主题色。 */
@@ -330,6 +332,11 @@ internal fun CouiNavigationRail(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .containerTransitionBounds(
+                            config = Config.Search(""),
+                            cornerRadius = 24.dp,
+                            respectSafeViewport = false,
+                        )
                         .clip(CouiCapsuleShape)
                         .couiNavigationFeedback(dark = dark, interactionSource = interactionSource)
                         .clickable(

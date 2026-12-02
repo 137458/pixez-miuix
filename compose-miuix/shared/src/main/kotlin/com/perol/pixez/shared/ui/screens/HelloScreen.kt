@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -155,6 +157,11 @@ fun HelloScreen(
             }
             IconButton(
                 onClick = onSettingsClick,
+                modifier = Modifier.containerTransitionBounds(
+                    config = Config.Settings,
+                    cornerRadius = 20.dp,
+                    respectSafeViewport = false,
+                ),
             ) {
                 Icon(
                     imageVector = MiuixIcons.Settings,

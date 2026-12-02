@@ -625,6 +625,29 @@ class SettingsRepository(
     }
 
     /**
+     * 系统级原生窗口卡片转场协议模式（`"auto"` / `"official"` / `"oplus_legacy"` / `"vivo_oneshot"` / `"xiaomi_rounded"` / `"off"`）。
+     */
+    var systemCardTransitionMode: String
+        get() = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
+            .fromStorageValue(settings.getStringWithLegacyFallbackOrNull("system_card_transition_mode"))
+            .storageValue
+        set(value) {
+            val normalized = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
+                .fromStorageValue(value)
+                .storageValue
+            settings["system_card_transition_mode"] = normalized
+            notifyChanged()
+        }
+
+    /** 读取强类型系统级卡片转场偏好。 */
+    var systemCardTransitionPreference: com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
+        get() = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
+            .fromStorageValue(systemCardTransitionMode)
+        set(value) {
+            systemCardTransitionMode = value.storageValue
+        }
+
+    /**
      * 读取字符串列表。
      * 旧版 shared_preferences 在 Desktop 的 JSON 中直接存 JSON 数组；新存储统一以 JSON 字符串保存，
      * 读取时按 JSON 数组解析，解析失败返回 null。

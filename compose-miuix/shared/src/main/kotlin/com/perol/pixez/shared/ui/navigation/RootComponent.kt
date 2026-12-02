@@ -32,9 +32,20 @@ import kotlinx.serialization.builtins.serializer
 class RootComponent(
     componentContext: ComponentContext,
     private val settingsRepository: SettingsRepository,
+    private val initialConfig: Config? = null,
+    private val onExitRoot: (() -> Unit)? = null,
 ) : ComponentContext by componentContext {
 
     private val navigation = StackNavigation<Config>()
+
+    /**
+     * 系统级原生窗口转场拦截器：返回 true 表示已异步接管打开独立详情窗口（失败时自行调用 fallback）；
+     * 返回 false 时直接走既有 Decompose 入栈与 CardExpandLayer。
+     */
+    var illustWindowInterceptor: ((illustId: Long, fallback: () -> Unit) -> Boolean)? = null
+
+    /** 通用系统卡片窗口转场拦截器，支持插画/小说/特辑/用户卡片进入独立窗口。 */
+    var cardWindowInterceptor: ((config: Config, fallback: () -> Unit) -> Boolean)? = null
 
     /**
      * Main child 跨页恢复容器（高-5）。Child 镜像删除（中-6a）后 childStack 的 child 实例
@@ -60,7 +71,7 @@ class RootComponent(
     val stack: Value<ChildStack<Config, Any>> = childStack(
         source = navigation,
         serializer = Config.serializer(),
-        initialConfiguration = resolveWelcomePageConfig(settingsRepository),
+        initialConfiguration = initialConfig ?: resolveWelcomePageConfig(settingsRepository),
         // 返回事件由 RootContent 中的 predictiveBackAnimation 显式接管与渲染，
         // 并在单页面/主页标签时自动禁用以允许系统退出。
         handleBackButton = false,
@@ -169,16 +180,32 @@ class RootComponent(
         val active = stack.value.active.instance
         // 一级页面不拦截返回事件，让系统决定是否退出应用。
         if (active is Config.Main) return false
+        if (stack.value.backStack.isEmpty()) {
+            val exit = onExitRoot ?: return false
+            exit()
+            return true
+        }
         // 二级页面消费返回事件，执行出栈。
         navigation.pop()
         return true
+    }
+
+    private fun pushWithCardWindow(config: Config) {
+        val fallback = { navigation.pushToFront(config) }
+        if (config is Config.IllustDetail && illustWindowInterceptor?.invoke(config.illustId, fallback) == true) {
+            return
+        }
+        if (cardWindowInterceptor?.invoke(config, fallback) == true) {
+            return
+        }
+        fallback()
     }
 
     /**
      * 打开作品详情页。
      */
     fun onIllustClicked(illustId: Long) {
-        navigation.pushToFront(Config.IllustDetail(illustId))
+        pushWithCardWindow(Config.IllustDetail(illustId))
     }
 
     /**
@@ -187,7 +214,7 @@ class RootComponent(
      * @param initialTab 初始选中的标签页：0 = 作品，1 = 收藏。
      */
     fun onUserClicked(userId: Long, initialTab: Int = 0) {
-        navigation.pushToFront(Config.UserDetail(userId, initialTab))
+        pushWithCardWindow(Config.UserDetail(userId, initialTab))
     }
 
     fun onUserClicked(userId: Long) {
@@ -198,35 +225,35 @@ class RootComponent(
      * 打开设置页。
      */
     fun onSettingsClicked() {
-        navigation.pushToFront(Config.Settings)
+        pushWithCardWindow(Config.Settings)
     }
 
     /**
      * 打开关于页。
      */
     fun onAboutClicked() {
-        navigation.pushToFront(Config.About)
+        pushWithCardWindow(Config.About)
     }
 
     /**
      * 打开收藏标签页。
      */
     fun onBookTagClicked() {
-        navigation.pushToFront(Config.BookTag)
+        pushWithCardWindow(Config.BookTag)
     }
 
     /**
      * 打开致谢页。
      */
     fun onThanksClicked() {
-        navigation.pushToFront(Config.Thanks)
+        pushWithCardWindow(Config.Thanks)
     }
 
     /**
      * 打开屏蔽设置页。
      */
     fun onShieldClicked() {
-        navigation.pushToFront(Config.Shield)
+        pushWithCardWindow(Config.Shield)
     }
 
     /**
@@ -235,77 +262,77 @@ class RootComponent(
      * @param showAI 当前账号是否显示 AI 作品，由入口页面从服务器加载后传入。
      */
     fun onAISettingClicked(showAI: Boolean) {
-        navigation.pushToFront(Config.AISetting(showAI))
+        pushWithCardWindow(Config.AISetting(showAI))
     }
 
     /**
      * 打开主题设置页。
      */
     fun onThemeSettingClicked() {
-        navigation.pushToFront(Config.ThemeSetting)
+        pushWithCardWindow(Config.ThemeSetting)
     }
 
     /**
      * 打开网络设置页。
      */
     fun onNetworkSettingClicked() {
-        navigation.pushToFront(Config.NetworkSetting)
+        pushWithCardWindow(Config.NetworkSetting)
     }
 
     /**
      * 打开下载设置页。
      */
     fun onDownloadSettingClicked() {
-        navigation.pushToFront(Config.DownloadSetting)
+        pushWithCardWindow(Config.DownloadSetting)
     }
 
     /**
      * 打开布局设置页。
      */
     fun onLayoutSettingClicked() {
-        navigation.pushToFront(Config.LayoutSetting)
+        pushWithCardWindow(Config.LayoutSetting)
     }
 
     /**
      * 打开语言设置页。
      */
     fun onLanguageSettingClicked() {
-        navigation.pushToFront(Config.LanguageSetting)
+        pushWithCardWindow(Config.LanguageSetting)
     }
 
     /**
      * 打开小部件推荐类型设置页。
      */
     fun onWidgetRecommendSettingClicked() {
-        navigation.pushToFront(Config.WidgetRecommendSetting)
+        pushWithCardWindow(Config.WidgetRecommendSetting)
     }
 
     /**
      * 打开交互习惯开关页。
      */
     fun onInteractionSettingClicked() {
-        navigation.pushToFront(Config.InteractionSetting)
+        pushWithCardWindow(Config.InteractionSetting)
     }
 
     /**
      * 打开更新设置页。
      */
     fun onUpdateSettingClicked() {
-        navigation.pushToFront(Config.UpdateSetting)
+        pushWithCardWindow(Config.UpdateSetting)
     }
 
     /**
      * 打开账号信息编辑页。
      */
     fun onAccountEditClicked() {
-        navigation.pushToFront(Config.AccountEdit)
+        pushWithCardWindow(Config.AccountEdit)
     }
 
     /**
      * 打开多账号管理页。
      */
     fun onAccountManageClicked() {
-        navigation.pushToFront(Config.AccountManage)
+        pushWithCardWindow(Config.AccountManage)
     }
 
     /**
@@ -319,56 +346,56 @@ class RootComponent(
      * 打开小说阅读页。
      */
     fun onNovelClicked(novelId: Long) {
-        navigation.pushToFront(Config.NovelViewer(novelId))
+        pushWithCardWindow(Config.NovelViewer(novelId))
     }
 
     /**
      * 打开浏览历史页。
      */
     fun onHistoryClicked() {
-        navigation.pushToFront(Config.History)
+        pushWithCardWindow(Config.History)
     }
 
     /**
      * 打开下载任务页。
      */
     fun onDownloadTaskClicked() {
-        navigation.pushToFront(Config.DownloadTask)
+        pushWithCardWindow(Config.DownloadTask)
     }
 
     /**
      * 打开应用数据导入导出页。
      */
     fun onDataExportClicked() {
-        navigation.pushToFront(Config.DataExport)
+        pushWithCardWindow(Config.DataExport)
     }
 
     /**
      * 打开公告板页。
      */
     fun onBoardClicked() {
-        navigation.pushToFront(Config.Board)
+        pushWithCardWindow(Config.Board)
     }
 
     /**
      * 打开画质设置页。
      */
     fun onQualitySettingClicked() {
-        navigation.pushToFront(Config.QualitySetting)
+        pushWithCardWindow(Config.QualitySetting)
     }
 
     /**
      * 打开分享格式设置页。
      */
     fun onCopyTextSettingClicked() {
-        navigation.pushToFront(Config.CopyTextSetting)
+        pushWithCardWindow(Config.CopyTextSetting)
     }
 
     /**
      * 打开欢迎页设置页。
      */
     fun onWelcomePageSettingClicked() {
-        navigation.pushToFront(Config.WelcomePageSetting)
+        pushWithCardWindow(Config.WelcomePageSetting)
     }
 
     /**
@@ -379,10 +406,20 @@ class RootComponent(
     }
 
     /**
-     * 登录成功：标记引导完成，清空登录栈并跳转至首页。
+     * 登录成功：标记引导完成；独立详情窗口内仅关闭登录页（若为栈底则退出窗口），
+     * 主窗口则清空登录栈并跳转至首页。
      */
     fun onLoginSuccess() {
         settingsRepository.hasCompletedGuide = true
+        val exit = onExitRoot
+        if (exit != null) {
+            if (stack.value.backStack.isEmpty()) {
+                exit()
+            } else {
+                navigation.pop()
+            }
+            return
+        }
         navigation.navigate { listOf(Config.Main(MainTab.Hello)) }
     }
 
@@ -391,84 +428,84 @@ class RootComponent(
      * 打开作品评论页。
      */
     fun onCommentsClicked(illustId: Long) {
-        navigation.pushToFront(Config.Comments(illustId))
+        pushWithCardWindow(Config.Comments(illustId))
     }
 
     /**
      * 打开小说评论页。
      */
     fun onNovelCommentsClicked(novelId: Long) {
-        navigation.pushToFront(Config.Comments(novelId, isNovel = true))
+        pushWithCardWindow(Config.Comments(novelId, isNovel = true))
     }
 
     /**
      * 打开相关作品页。
      */
     fun onRelatedIllustsClicked(illustId: Long) {
-        navigation.pushToFront(Config.RelatedIllusts(illustId))
+        pushWithCardWindow(Config.RelatedIllusts(illustId))
     }
 
     /**
      * 打开插画系列页。
      */
     fun onIllustSeriesClicked(seriesId: Long) {
-        navigation.pushToFront(Config.IllustSeries(seriesId))
+        pushWithCardWindow(Config.IllustSeries(seriesId))
     }
 
     /**
      * 打开用户关注列表页。
      */
     fun onUserFollowListClicked(userId: Long) {
-        navigation.pushToFront(Config.UserFollowList(userId))
+        pushWithCardWindow(Config.UserFollowList(userId))
     }
 
     /**
      * 打开用户粉丝列表页。
      */
     fun onUserFollowerListClicked(userId: Long) {
-        navigation.pushToFront(Config.UserFollowerList(userId))
+        pushWithCardWindow(Config.UserFollowerList(userId))
     }
 
     /**
      * 打开相关用户列表页。
      */
     fun onUserRelatedListClicked(userId: Long) {
-        navigation.pushToFront(Config.UserRelatedList(userId))
+        pushWithCardWindow(Config.UserRelatedList(userId))
     }
 
     /**
      * 打开用户小说列表页。
      */
     fun onUserNovelListClicked(userId: Long, authorName: String = "") {
-        navigation.pushToFront(Config.UserNovelList(userId, authorName))
+        pushWithCardWindow(Config.UserNovelList(userId, authorName))
     }
 
     /**
      * 打开推荐用户列表页。
      */
     fun onRecomUserListClicked() {
-        navigation.pushToFront(Config.RecomUserList)
+        pushWithCardWindow(Config.RecomUserList)
     }
 
     /**
      * 打开搜索页并填入指定关键词。
      */
     fun onSearchClicked(query: String) {
-        navigation.pushToFront(Config.Search(query))
+        pushWithCardWindow(Config.Search(query))
     }
 
     /**
      * 打开下载历史页。
      */
     fun onDownloadHistoryClicked() {
-        navigation.pushToFront(Config.DownloadHistory)
+        pushWithCardWindow(Config.DownloadHistory)
     }
 
     /**
      * 打开 Spotlight 原生特辑阅读页。
      */
     fun onSpotlightArticleClicked(article: SpotlightArticle) {
-        navigation.pushToFront(Config.SpotlightDetail(article))
+        pushWithCardWindow(Config.SpotlightDetail(article))
     }
 
     /**

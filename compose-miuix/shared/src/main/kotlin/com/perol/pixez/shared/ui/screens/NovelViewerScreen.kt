@@ -51,6 +51,7 @@ import com.perol.pixez.shared.ui.LocalNovelRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.BlurredBar
+import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
@@ -64,6 +65,8 @@ import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.TransitionTarget
 import com.perol.pixez.shared.ui.navigation.animation.TransitionTargetKind
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
+import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
+import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.NovelContentParser
@@ -272,6 +275,7 @@ fun NovelViewerScreen(
     val backdrop = rememberBlurBackdrop()
     val webTitle = (state as? NovelViewState.Success)?.data?.title
 
+    ProvideTransitionViewportScope {
     Scaffold(
         topBar = {
             BlurredBar(
@@ -295,7 +299,15 @@ fun NovelViewerScreen(
                     },
                     actions = {
                         // 评论：跳转小说评论页。
-                        IconButton(onClick = { onCommentsClick(novelId) }) {
+                        IconButton(
+                            onClick = { onCommentsClick(novelId) },
+                            modifier = Modifier.commentsTransitionBounds(
+                                targetId = novelId,
+                                isNovel = true,
+                                cornerRadius = 20.dp,
+                                respectSafeViewport = false,
+                            ),
+                        ) {
                             Icon(
                                 imageVector = MiuixIcons.Messages,
                                 contentDescription = strings.commentsTitle,
@@ -598,6 +610,7 @@ fun NovelViewerScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -671,6 +684,7 @@ private fun NovelViewerItemContent(
                 url = url,
                 placeholderText = item.key,
                 contentDescription = item.key,
+                illustId = item.illustId,
                 onClick = { onIllustClick(item.illustId) },
             )
         }
@@ -697,6 +711,7 @@ private fun NovelEmbeddedImage(
     url: String?,
     placeholderText: String,
     contentDescription: String,
+    illustId: Long? = null,
     onClick: (() -> Unit)?,
 ) {
     Box(
@@ -704,6 +719,10 @@ private fun NovelEmbeddedImage(
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 12.dp)
             .height(AppConstants.Novel.EMBEDDED_IMAGE_HEIGHT_DP.dp)
+            .illustTransitionBounds(
+                illustId = illustId?.takeIf { it > 0L },
+                cornerRadius = 12.dp,
+            )
             .clip(RoundedCornerShape(12.dp))
             .background(MiuixTheme.colorScheme.surfaceContainerHighest)
             .then(

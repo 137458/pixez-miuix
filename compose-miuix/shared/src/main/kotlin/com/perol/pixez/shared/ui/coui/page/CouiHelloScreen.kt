@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiMainScaffold
@@ -107,6 +109,11 @@ internal fun CouiHelloScreen(
                 onClick = onSettingsClick,
                 icon = CouiIcons.Settings,
                 contentDescription = strings.tabSettings,
+                modifier = Modifier.containerTransitionBounds(
+                    config = Config.Settings,
+                    cornerRadius = 20.dp,
+                    respectSafeViewport = false,
+                ),
             )
         },
     ) { padding ->

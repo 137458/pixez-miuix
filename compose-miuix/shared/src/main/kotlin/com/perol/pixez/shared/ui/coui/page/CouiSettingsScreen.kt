@@ -45,6 +45,8 @@ import com.perol.pixez.shared.ui.coui.core.CouiRowIndicator
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsGroup
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiValueRow
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.BoardInfo
 import com.perol.pixez.shared.data.model.isLoggedIn
@@ -182,12 +184,14 @@ internal fun CouiSettingsScreen(
                         title = strings.accountManageTitle,
                         summary = strings.settingAccountManageSummary,
                         onClick = onAccountManageClick,
+                        modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                     )
                     CouiRowDivider()
                     CouiValueRow(
                         title = strings.settingAccountInfo,
                         summary = strings.settingAccountInfoSummary,
                         onClick = onAccountEditClick,
+                        modifier = Modifier.containerTransitionBounds(Config.AccountEdit),
                     )
                 } else if (currentAccount != null) {
                     // 凭证失效但账号行保留：给出重新登录入口与账号切换。
@@ -202,6 +206,7 @@ internal fun CouiSettingsScreen(
                         title = strings.accountManageTitle,
                         summary = strings.settingAccountManageSummary,
                         onClick = onAccountManageClick,
+                        modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                     )
                 }
             }
@@ -210,15 +215,15 @@ internal fun CouiSettingsScreen(
         // ── 2. 界面与个性化 ──
         item(key = "coui_settings_theme", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionTheme) {
-                CouiValueRow(title = strings.settingTheme, summary = strings.settingThemeSummary, onClick = onThemeSettingClick)
+                CouiValueRow(title = strings.settingTheme, summary = strings.settingThemeSummary, onClick = onThemeSettingClick, modifier = Modifier.containerTransitionBounds(Config.ThemeSetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick)
+                CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick, modifier = Modifier.containerTransitionBounds(Config.LayoutSetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingLanguage, summary = strings.settingLanguageSummary, onClick = onLanguageSettingClick)
+                CouiValueRow(title = strings.settingLanguage, summary = strings.settingLanguageSummary, onClick = onLanguageSettingClick, modifier = Modifier.containerTransitionBounds(Config.LanguageSetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingWelcomePage, summary = strings.settingWelcomePageSummary, onClick = onWelcomePageSettingClick)
+                CouiValueRow(title = strings.settingWelcomePage, summary = strings.settingWelcomePageSummary, onClick = onWelcomePageSettingClick, modifier = Modifier.containerTransitionBounds(Config.WelcomePageSetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingShareFormat, summary = strings.settingShareFormatSummary, onClick = onCopyTextSettingClick)
+                CouiValueRow(title = strings.settingShareFormat, summary = strings.settingShareFormatSummary, onClick = onCopyTextSettingClick, modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting))
                 CouiRowDivider()
                 CouiValueRow(title = strings.settingGuideWizard, summary = strings.settingGuideWizardSummary, onClick = onGuideClick)
             }
@@ -227,13 +232,13 @@ internal fun CouiSettingsScreen(
         // ── 3. 画质与保存 ──
         item(key = "coui_settings_quality", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionQualitySave) {
-                CouiValueRow(title = strings.settingQuality, summary = strings.settingQualitySummary, onClick = onQualitySettingClick)
+                CouiValueRow(title = strings.settingQuality, summary = strings.settingQualitySummary, onClick = onQualitySettingClick, modifier = Modifier.containerTransitionBounds(Config.QualitySetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownload, summary = strings.settingDownloadSummary, onClick = onDownloadSettingClick)
+                CouiValueRow(title = strings.settingDownload, summary = strings.settingDownloadSummary, onClick = onDownloadSettingClick, modifier = Modifier.containerTransitionBounds(Config.DownloadSetting))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownloadTask, summary = strings.settingDownloadTaskSummary, onClick = onDownloadTaskClick)
+                CouiValueRow(title = strings.settingDownloadTask, summary = strings.settingDownloadTaskSummary, onClick = onDownloadTaskClick, modifier = Modifier.containerTransitionBounds(Config.DownloadTask))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownloadHistory, summary = strings.settingDownloadHistorySummary, onClick = onDownloadHistoryClick)
+                CouiValueRow(title = strings.settingDownloadHistory, summary = strings.settingDownloadHistorySummary, onClick = onDownloadHistoryClick, modifier = Modifier.containerTransitionBounds(Config.DownloadHistory))
             }
         }
 
@@ -244,24 +249,26 @@ internal fun CouiSettingsScreen(
                     title = strings.interactionSettingTitle,
                     summary = strings.settingInteractionSummary,
                     onClick = onInteractionSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.InteractionSetting),
                 )
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingWidgetRecommend,
                     summary = strings.settingWidgetRecommendSummary,
                     onClick = onWidgetRecommendSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.WidgetRecommendSetting),
                 )
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingHistory, summary = strings.settingHistorySummary, onClick = onHistoryClick)
+                CouiValueRow(title = strings.settingHistory, summary = strings.settingHistorySummary, onClick = onHistoryClick, modifier = Modifier.containerTransitionBounds(Config.History))
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingBookTags, summary = strings.settingBookTagsSummary, onClick = onBookTagClick)
+                CouiValueRow(title = strings.settingBookTags, summary = strings.settingBookTagsSummary, onClick = onBookTagClick, modifier = Modifier.containerTransitionBounds(Config.BookTag))
             }
         }
 
         // ── 5. 内容过滤与屏蔽 ──
         item(key = "coui_settings_shield", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionShieldPrivacy) {
-                CouiValueRow(title = strings.settingShield, summary = strings.settingShieldSummary, onClick = onShieldClick)
+                CouiValueRow(title = strings.settingShield, summary = strings.settingShieldSummary, onClick = onShieldClick, modifier = Modifier.containerTransitionBounds(Config.Shield))
             }
         }
 
@@ -274,7 +281,7 @@ internal fun CouiSettingsScreen(
                     onClick = { openDefaultAppSettings() },
                 )
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingNetwork, summary = strings.settingNetworkSummary, onClick = onNetworkSettingClick)
+                CouiValueRow(title = strings.settingNetwork, summary = strings.settingNetworkSummary, onClick = onNetworkSettingClick, modifier = Modifier.containerTransitionBounds(Config.NetworkSetting))
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingClearCache,
@@ -317,7 +324,7 @@ internal fun CouiSettingsScreen(
                     },
                 )
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDataExport, summary = strings.settingDataExportSummary, onClick = onDataExportClick)
+                CouiValueRow(title = strings.settingDataExport, summary = strings.settingDataExportSummary, onClick = onDataExportClick, modifier = Modifier.containerTransitionBounds(Config.DataExport))
             }
         }
 
@@ -325,7 +332,7 @@ internal fun CouiSettingsScreen(
         item(key = "coui_settings_about", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionAbout) {
                 if (!boardList.isNullOrEmpty()) {
-                    CouiValueRow(title = strings.settingBoard, summary = strings.settingBoardSummary, onClick = onBoardClick)
+                    CouiValueRow(title = strings.settingBoard, summary = strings.settingBoardSummary, onClick = onBoardClick, modifier = Modifier.containerTransitionBounds(Config.Board))
                     CouiRowDivider()
                 }
                 val hasNewUpdate = remember(releaseInfo, settingsRepository.ignoreUpdateVersion, changeVersion) {
@@ -344,12 +351,14 @@ internal fun CouiSettingsScreen(
                         strings.settingUpdateSummary
                     },
                     onClick = onUpdateSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.UpdateSetting),
                 )
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingAbout,
                     summary = "${strings.version} ${AppInfo.VERSION_NAME}",
                     onClick = onAboutClick,
+                    modifier = Modifier.containerTransitionBounds(Config.About),
                 )
             }
         }

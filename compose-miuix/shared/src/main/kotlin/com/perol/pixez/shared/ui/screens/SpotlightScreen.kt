@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.SpotlightArticle
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.components.BlurredBar
+import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LiquidFilterBar
@@ -38,6 +39,8 @@ import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.SpotlightGridColumnPolicy
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.navigation.animation.spotlightTransitionBounds
+import com.perol.pixez.shared.ui.navigation.transitionTargetId
 import com.perol.pixez.shared.ui.components.resolveGridColumns
 import com.perol.pixez.shared.ui.components.toStaggeredGridCells
 import com.perol.pixez.shared.ui.i18n.AppStrings
@@ -100,6 +103,7 @@ fun SpotlightScreen(
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
 
+    ProvideTransitionViewportScope {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -219,6 +223,7 @@ fun SpotlightScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -233,6 +238,10 @@ internal fun SpotlightArticleCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .spotlightTransitionBounds(
+                articleId = article.transitionTargetId(),
+                cornerRadius = 16.dp,
+            )
             .clickable(onClick = onClick),
     ) {
         Column(

@@ -317,6 +317,13 @@ internal fun ZoomableUgoiraViewer(
         maxScale = 8f,
         contentSize = ugoiraContentSize,
     )
+    val viewerZoomedState = LocalFullScreenViewerZoomedState.current
+    LaunchedEffect(fullZoomState, viewerZoomedState) {
+        if (viewerZoomedState != null) {
+            androidx.compose.runtime.snapshotFlow { fullZoomState.scale > 1.03f }
+                .collect { viewerZoomedState.value = it }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),

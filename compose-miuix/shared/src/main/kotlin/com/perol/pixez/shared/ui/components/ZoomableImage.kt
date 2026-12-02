@@ -102,6 +102,14 @@ internal fun ZoomableImage(
         }
     }
 
+    val viewerZoomedState = LocalFullScreenViewerZoomedState.current
+    LaunchedEffect(zoomState, isCurrentPage, viewerZoomedState) {
+        if (isCurrentPage && viewerZoomedState != null) {
+            androidx.compose.runtime.snapshotFlow { zoomState.scale > 1.03f }
+                .collect { viewerZoomedState.value = it }
+        }
+    }
+
     LaunchedEffect(isLoading, model) {
         if (isLoading) {
             delay(LOADING_INDICATOR_DELAY_MILLIS)
