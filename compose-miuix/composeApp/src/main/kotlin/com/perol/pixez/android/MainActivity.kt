@@ -17,6 +17,9 @@ import com.perol.pixez.shared.navigation.DeepLinkParser
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.RootComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -48,7 +51,6 @@ class MainActivity : ComponentActivity() {
             componentContext = defaultComponentContext(),
             settingsRepository = dependencies.settingsRepository,
         )
-        attachIllustWindowInterceptor(this, rootComponent)
         setupBackPressHandler()
         applyDisplayMode()
         observeDisplayModeChanges()
@@ -125,16 +127,37 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun observeDisplayModeChanges() {
-        observeWindowDisplayModeChanges(
-            activity = this,
-            settingsRepository = dependencies.settingsRepository,
-            displayModeSelector = { dependencies.settingsRepository.displayMode },
-            onApply = { applyDisplayMode() },
-        )
+        lifecycleScope.launch {
+            dependencies.settingsRepository.changeVersion
+                .map { dependencies.settingsRepository.displayMode }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    applyDisplayMode()
+                }
+        }
     }
 
     private fun applyDisplayMode() {
-        applyWindowDisplayMode(this, dependencies.settingsRepository)
+        // minSdk 31 恒高于 M（23）与 R（30）：Activity.display 与 preferredRefreshRate 恒可用，
+        // 各档位（0 跟随系统 / 1 60Hz / 2 高刷）统一由 DisplayModePolicy 决策。
+        val candidates = display?.supportedModes.orEmpty().map { mode ->
+            DisplayModeCandidate(
+                modeId = mode.modeId,
+                refreshRate = mode.refreshRate,
+                physicalWidth = mode.physicalWidth,
+                physicalHeight = mode.physicalHeight,
+            )
+        }
+        val selection = DisplayModePolicy.select(
+            displayMode = dependencies.settingsRepository.displayMode,
+            modes = candidates,
+        )
+
+        val layoutParams = window.attributes
+        layoutParams.preferredDisplayModeId = selection.modeId
+        layoutParams.preferredRefreshRate = selection.preferredRefreshRate
+        window.attributes = layoutParams
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -191,9 +214,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         // 栈订阅随 Activity 销毁取消，避免销毁期间栈状态回调引用已销毁的 Activity。
         stackSubscription?.cancel()
-        if (::rootComponent.isInitialized) {
-            rootComponent.cardWindowInterceptor = null
-        }
         // 依赖容器已迁至 PixEzApplication 随进程常驻，Activity 销毁不再 close：
         // 避免重建窗口内（字体缩放等未覆盖 configChanges 的配置变化）网络与数据库资源被误关，
         // 导致进程存活期间后台协程经 orNull() 拿到资源已关闭的容器而静默失败。

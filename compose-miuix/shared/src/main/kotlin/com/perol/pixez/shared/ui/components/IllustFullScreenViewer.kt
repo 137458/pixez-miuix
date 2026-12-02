@@ -37,9 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -122,7 +120,6 @@ fun IllustFullScreenViewer(
     bookmarkRepository: BookmarkRepository? = null,
     isBookmarked: Boolean = illust.isBookmarked,
     onBookmarked: (() -> Unit)? = null,
-    imageBoundsTracker: DetailImageBoundsTracker? = null,
 ) {
     val strings = LocalStrings.current
     val pageCount = if (illust.metaPages.isNotEmpty()) illust.metaPages.size else 1
@@ -151,30 +148,6 @@ fun IllustFullScreenViewer(
     val showControlsState = remember { mutableStateOf(true) }
     var showControls by showControlsState
 
-    val imageAspectRatio = remember(illust.width, illust.height) {
-        if (illust.width > 0 && illust.height > 0) {
-            (illust.width.toFloat() / illust.height.toFloat()).coerceIn(0.1f, 10f)
-        } else {
-            null
-        }
-    }
-    val transitionState = rememberFullScreenViewerTransitionState(
-        initialPage = initialPage.coerceIn(0, pageCount - 1),
-        imageAspectRatio = imageAspectRatio,
-        tracker = imageBoundsTracker,
-        onDismissComplete = onDismiss,
-        imageAspectRatioProvider = { page -> if (page == 0) imageAspectRatio else null },
-    )
-    LaunchedEffect(currentDisplayPage, transitionState) {
-        transitionState.currentPage = currentDisplayPage
-    }
-    LaunchedEffect(isVerticalScrollMode, transitionState) {
-        transitionState.isVerticalScrollMode = isVerticalScrollMode
-    }
-    val effectiveDismiss: () -> Unit = {
-        coroutineScope.launch { transitionState.requestDismiss() }
-    }
-
     val internalBackdrop = if (isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = Color.Black)
     } else null
@@ -198,7 +171,7 @@ fun IllustFullScreenViewer(
         }
     }
 
-    PlatformBackHandler(onBack = effectiveDismiss)
+    PlatformBackHandler(onBack = onDismiss)
 
     LaunchedEffect(Unit) {
         try {
@@ -209,17 +182,10 @@ fun IllustFullScreenViewer(
         }
     }
 
-    CompositionLocalProvider(LocalFullScreenViewerZoomedState provides transitionState.isZoomedState) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind {
-                val alpha = transitionState.currentTransform().backgroundAlpha
-                if (alpha > 0.001f) {
-                    drawRect(Color.Black.copy(alpha = alpha))
-                }
-            }
-            .fullScreenViewerDismissContainer(transitionState)
+            .background(Color.Black)
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent { keyEvent ->
@@ -229,7 +195,7 @@ fun IllustFullScreenViewer(
                         true
                     } else when (keyEvent.key) {
                         Key.Escape -> {
-                            effectiveDismiss()
+                            onDismiss()
                             true
                         }
                         Key.DirectionLeft, Key.PageUp, Key.A -> {
@@ -281,9 +247,7 @@ fun IllustFullScreenViewer(
             previewUrl = previewUrl,
             internalBackdrop = internalBackdrop,
             onTap = { showControls = !showControls },
-            modifier = Modifier
-                .fillMaxSize()
-                .fullScreenViewerContentTransform(transitionState),
+            modifier = Modifier.fillMaxSize(),
         )
 
         // 顶部浮层：由皮肤定制时走 topOverlay，否则走 MIUIX 液态玻璃浮层
@@ -311,14 +275,12 @@ fun IllustFullScreenViewer(
                     isVerticalScrollMode = isVerticalScrollMode,
                     illust = illust,
                     coroutineScope = coroutineScope,
-                    onDismiss = effectiveDismiss,
+                    onDismiss = onDismiss,
                     onToggleScrollMode = toggleScrollMode,
                     onDownloadClick = { triggerDownload(currentDisplayPage) },
                     onToast = onToast,
                 ),
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = transitionState.currentTransform().controlsAlpha },
+                Modifier.align(Alignment.TopCenter),
             )
         } else {
             ViewerTopOverlaySection(
@@ -333,16 +295,13 @@ fun IllustFullScreenViewer(
                 illust = illust,
                 effectiveBackdrop = effectiveBackdrop,
                 effectiveLayerBackdrop = effectiveLayerBackdrop,
-                onDismiss = effectiveDismiss,
+                onDismiss = onDismiss,
                 onVerticalScrollModeChange = { isVerticalScrollMode = it },
                 onDownloadClick = { triggerDownload(currentDisplayPage) },
                 onToast = onToast,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = transitionState.currentTransform().controlsAlpha },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
-    }
     }
 }
 

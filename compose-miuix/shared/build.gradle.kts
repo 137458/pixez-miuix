@@ -50,8 +50,6 @@ android {
 }
 
 dependencies {
-    compileOnly(projects.systemAnimationStubs)
-    implementation(libs.sharedview.kit)
     implementation(platform(libs.androidx.compose.bom.alpha))
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.foundation)

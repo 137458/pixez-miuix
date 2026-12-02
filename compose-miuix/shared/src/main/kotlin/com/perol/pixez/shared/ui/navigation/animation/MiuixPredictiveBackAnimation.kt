@@ -15,10 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import com.arkivanov.decompose.Child
 import com.arkivanov.decompose.ExperimentalDecomposeApi
 import com.arkivanov.decompose.Ref
@@ -44,25 +42,19 @@ private val PredictiveFollowSpec = spring<Float>(
 )
 
 /** 手势确认后的收尾动画：复用转场的 HyperOS 减速曲线。 */
-private const val PREDICTIVE_FINISH_DURATION_MS = 240
-private const val PREDICTIVE_CANCEL_DURATION_MS = 200
+private val PredictiveFinishSpec = tween<Float>(durationMillis = 240, easing = HyperOSDecelerateEasing)
+
+/** 手势取消后的回弹动画。 */
+private val PredictiveCancelSpec = tween<Float>(durationMillis = 200, easing = HyperOSDecelerateEasing)
 
 /**
  * 支持跟手直驱（snap）的预测性返回动画器：应用内拖拽路径用 [snap] 1:1 贴合手指，
- * 系统手势路径仍走 [animate] 弹簧跟随，松手支持速度连续交接。
+ * 系统手势路径仍走 [animate] 弹簧跟随。
  */
 @ExperimentalDecomposeApi
 internal interface MiuixSnapBackAnimatable : PredictiveBackAnimatable {
     /** 手势跟手期直驱：进度立即落位，无补间。 */
     suspend fun snap(event: BackEvent)
-
-    suspend fun finish(velocityFractionPerSec: Float) {
-        finish()
-    }
-
-    suspend fun cancel(velocityFractionPerSec: Float) {
-        cancel()
-    }
 }
 
 /**
@@ -85,40 +77,12 @@ internal class MiuixSmoothedPredictiveBackAnimatable(
 
     private val progressAnimatable = Animatable(initialValue = initialBackEvent.progress)
     private var swipeEdge by mutableStateOf(initialBackEvent.swipeEdge)
-    private var cachedExitModifier: Modifier? = null
-    private var cachedEnterModifier: Modifier? = null
-    internal var onProgressSampled: ((Float) -> Unit)? = null
-
-    internal fun currentProgress(): Float = progressAnimatable.value
 
     override val exitModifier: Modifier
-        get() = cachedExitModifier ?: getExitModifier(progressAnimatable.value, swipeEdge)
+        get() = getExitModifier(progressAnimatable.value, swipeEdge)
 
     override val enterModifier: Modifier
-        get() = cachedEnterModifier ?: getEnterModifier(progressAnimatable.value, swipeEdge)
-
-    companion object {
-        /**
-         * 构造绘制期延迟求值实例：只构建一次稳定的 [exitModifier] 与 [enterModifier]，
-         * 避免手势跟随或收尾期间每帧触发外层容器重组及重建模糊渲染管线。
-         */
-        fun lazy(
-            initialBackEvent: BackEvent,
-            buildExitModifier: (progressProvider: () -> Float, edgeProvider: () -> BackEvent.SwipeEdge) -> Modifier,
-            buildEnterModifier: (progressProvider: () -> Float, edgeProvider: () -> BackEvent.SwipeEdge) -> Modifier,
-            onProgressChanged: ((Float) -> Unit)? = null,
-        ): MiuixSmoothedPredictiveBackAnimatable {
-            val instance = MiuixSmoothedPredictiveBackAnimatable(
-                initialBackEvent = initialBackEvent,
-                getExitModifier = { _, _ -> Modifier },
-                getEnterModifier = { _, _ -> Modifier },
-            )
-            instance.cachedExitModifier = buildExitModifier({ instance.progressAnimatable.value }, { instance.swipeEdge })
-            instance.cachedEnterModifier = buildEnterModifier({ instance.progressAnimatable.value }, { instance.swipeEdge })
-            instance.onProgressSampled = onProgressChanged
-            return instance
-        }
-    }
+        get() = getEnterModifier(progressAnimatable.value, swipeEdge)
 
     override suspend fun animate(event: BackEvent) {
         swipeEdge = event.swipeEdge
@@ -131,31 +95,11 @@ internal class MiuixSmoothedPredictiveBackAnimatable(
     }
 
     override suspend fun finish() {
-        finish(velocityFractionPerSec = 0f)
-    }
-
-    override suspend fun finish(velocityFractionPerSec: Float) {
-        val remaining = (1f - progressAnimatable.value).coerceAtLeast(0f)
-        val spec = resolveVelocityHandoffSpec(
-            remainingDistance = remaining,
-            initialVelocityPerSec = velocityFractionPerSec,
-            durationMillis = PREDICTIVE_FINISH_DURATION_MS,
-        )
-        progressAnimatable.animateTo(targetValue = 1f, animationSpec = spec)
+        progressAnimatable.animateTo(targetValue = 1f, animationSpec = PredictiveFinishSpec)
     }
 
     override suspend fun cancel() {
-        cancel(velocityFractionPerSec = 0f)
-    }
-
-    override suspend fun cancel(velocityFractionPerSec: Float) {
-        val remaining = (-progressAnimatable.value).coerceAtMost(0f)
-        val spec = resolveVelocityHandoffSpec(
-            remainingDistance = remaining,
-            initialVelocityPerSec = velocityFractionPerSec,
-            durationMillis = PREDICTIVE_CANCEL_DURATION_MS,
-        )
-        progressAnimatable.animateTo(targetValue = 0f, animationSpec = spec)
+        progressAnimatable.animateTo(targetValue = 0f, animationSpec = PredictiveCancelSpec)
     }
 }
 
@@ -188,7 +132,6 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
     selector: (initialBackEvent: BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     onBack: () -> Unit,
     dragBackEligible: ((T) -> Boolean)? = null,
-    modalDismissEligible: ((T) -> Boolean)? = null,
 ): StackAnimation<C, T> =
     MiuixPredictiveBackAnimation(
         backHandler = backHandler,
@@ -196,7 +139,6 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
         selector = selector,
         onBack = onBack,
         dragBackEligible = dragBackEligible,
-        modalDismissEligible = modalDismissEligible,
     )
 
 @OptIn(ExperimentalDecomposeApi::class, com.arkivanov.decompose.InternalDecomposeApi::class)
@@ -206,7 +148,6 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
     private val selector: (BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     private val onBack: () -> Unit,
     private val dragBackEligible: ((T) -> Boolean)? = null,
-    private val modalDismissEligible: ((T) -> Boolean)? = null,
 ) : StackAnimation<C, T> {
 
     @Composable
@@ -236,49 +177,25 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
         // 松手的 commit/cancel 回调随之丢失，双层结构卡死。激活时机改由 isEligible
         // （稳态单页，同 isGestureEnabled 判定）在按下阶段检查；与系统手势流的互斥由
         // handler 状态机的 isDragSession 门闩保证。
-        val layoutDirection = LocalLayoutDirection.current
-        val currentStack = handler.items.last().stack
-        val currentActiveInstance = currentStack.active.instance
         val dragBackMounted = dragBackEligible != null &&
-            currentStack.backStack.isNotEmpty() &&
             rememberDragBackGestureEnabled() &&
-            dragBackEligible.invoke(currentActiveInstance)
-        val modalDismissMounted = modalDismissEligible != null &&
-            currentStack.backStack.isNotEmpty() &&
-            modalDismissEligible.invoke(currentActiveInstance)
+            dragBackEligible.invoke(handler.items.last().stack.active.instance)
 
-        val gestureModifier = modifier
-            .then(
-                if (dragBackMounted) {
+        Box(
+            modifier = if (dragBackMounted) {
+                modifier.then(
                     Modifier.miuixDragBackGesture(
-                        key = handler,
-                        layoutDirection = layoutDirection,
                         isEligible = { activeKeys.size == 1 },
                         onStart = handler::onDragStarted,
                         onProgress = handler::onDragProgressed,
                         onCommit = handler::onDragCommit,
                         onCancel = handler::onDragCancel,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .then(
-                if (modalDismissMounted) {
-                    Modifier.miuixModalSwipeDismissGesture(
-                        key = handler,
-                        isEligible = { activeKeys.size == 1 },
-                        onStart = handler::onDragStarted,
-                        onProgress = handler::onDragProgressed,
-                        onCommit = handler::onDragCommit,
-                        onCancel = handler::onDragCancel,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-
-        Box(modifier = gestureModifier) {
+                    ),
+                )
+            } else {
+                modifier
+            },
+        ) {
             handler.items.forEach { item ->
                 key(item.key) {
                     anim(
@@ -358,7 +275,6 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
     private var animatable: PredictiveBackAnimatable? = null
     private var initialBackEvent: BackEvent? = null
     private var cancelAnimationJob: Job? = null
-    private var progressObserverJob: Job? = null
 
     /**
      * 本次返回是否已被确认（[onBack] 已触发）。
@@ -395,14 +311,14 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
         progressed(backEvent, snapToFollow = true)
     }
 
-    /** 应用内拖拽确认（位移/速度越阈值松手）：以松手速度连续交接收尾并出栈。 */
-    fun onDragCommit(velocityFractionPerSec: Float = 0f) {
-        finishWithVelocity(velocityFractionPerSec)
+    /** 应用内拖拽确认（位移/速度越阈值松手）：与 [onBack] 同路径收尾并出栈。 */
+    fun onDragCommit() {
+        onBack()
     }
 
-    /** 应用内拖拽取消（未达阈值松手）：以松手速度连续交接回弹。 */
-    fun onDragCancel(velocityFractionPerSec: Float = 0f) {
-        cancelWithVelocity(velocityFractionPerSec)
+    /** 应用内拖拽取消（未达阈值松手）：与 [onBackCancelled] 同路径回弹。 */
+    fun onDragCancel() {
+        onBackCancelled()
     }
 
     override fun onBackProgressed(backEvent: BackEvent) {
@@ -434,21 +350,8 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
             // 杂散/乱序进度事件（澎湃 / HyperOS 确认返回后的补发等）不得凭空启动假手势，
             // 否则双层渲染会与常规转场争抢 movableContent，导致重影与列表绘制空白。
             initialBackEvent = null
-            val previous = stack.backStack.lastOrNull() ?: run {
-                isDragSession = false
-                return
-            }
-            val created = selector(initial, stack.active, previous)
+            val created = selector(initial, stack.active, stack.backStack.last())
             animatable = created
-            val smoothed = created as? MiuixSmoothedPredictiveBackAnimatable
-            if (smoothed?.onProgressSampled != null) {
-                progressObserverJob?.cancel()
-                progressObserverJob = scope.launch {
-                    snapshotFlow { smoothed.currentProgress() }.collect { progress ->
-                        smoothed.onProgressSampled?.invoke(progress)
-                    }
-                }
-            }
             items =
                 listOf(
                     MiuixPredictiveBackGestureItem(stack = stack.dropLast(), key = key + 1, modifier = created::enterModifier),
@@ -467,10 +370,6 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
         ChildStack(active = backStack.last(), backStack = backStack.dropLast(1))
 
     override fun onBack() {
-        finishWithVelocity(velocityFractionPerSec = 0f)
-    }
-
-    private fun finishWithVelocity(velocityFractionPerSec: Float) {
         isBackConfirmed = true
         isDragSession = false
         val current = animatable
@@ -480,11 +379,7 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
             cancelAnimationJob?.cancel()
             cancelAnimationJob = null
             scope.launch {
-                val snap = current as? MiuixSnapBackAnimatable
-                if (snap != null) snap.finish(velocityFractionPerSec) else current.finish()
-                progressObserverJob?.cancel()
-                progressObserverJob = null
-                (current as? MiuixSmoothedPredictiveBackAnimatable)?.onProgressSampled?.invoke(1f)
+                current.finish()
                 animatable = null
                 onBack.invoke()
             }
@@ -492,22 +387,16 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
     }
 
     override fun onBackCancelled() {
-        cancelWithVelocity(velocityFractionPerSec = 0f)
-    }
-
-    private fun cancelWithVelocity(velocityFractionPerSec: Float) {
         if (isBackConfirmed) return
         // 手势生命周期已终止：丢弃尚未消费的起始事件，防止取消后杂散进度凭空激活假手势。
         initialBackEvent = null
         isDragSession = false
         val current = animatable ?: return
         cancelAnimationJob?.cancel()
+        // 等回弹动画完成后再重置回单层：期间若系统乱序补发确认返回（onBack），
+        // 动画器仍存在，可从当前位置连续收起，避免「回弹到全屏再整段重播收起」的双重转场。
         cancelAnimationJob = scope.launch {
-            val snap = current as? MiuixSnapBackAnimatable
-            if (snap != null) snap.cancel(velocityFractionPerSec) else current.cancel()
-            progressObserverJob?.cancel()
-            progressObserverJob = null
-            (current as? MiuixSmoothedPredictiveBackAnimatable)?.onProgressSampled?.invoke(0f)
+            current.cancel()
             animatable = null
             items = listOf(MiuixPredictiveBackGestureItem(stack = stack, key = key))
         }
