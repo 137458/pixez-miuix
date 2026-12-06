@@ -457,17 +457,6 @@ class SettingsRepository(
         }
 
     /**
-     * 平板模式：0=V:H, 1=V:V, 2=H:H。
-     */
-    var padMode: Int
-        get() = tracked().getIntWithLegacyFallback(SettingsKeys.PAD_MODE, 0)
-            .coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
-        set(value) {
-            settings[SettingsKeys.PAD_MODE] = value.coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
-            notifyChanged()
-        }
-
-    /**
      * 竖屏固定网格列数（2-6）。
      */
     var crossCount: Int
@@ -497,23 +486,6 @@ class SettingsRepository(
         get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.USE_FLOATING_BOTTOM_BAR, true)
         set(value) {
             settings[SettingsKeys.USE_FLOATING_BOTTOM_BAR] = value
-            notifyChanged()
-        }
-
-    /**
-     * 悬浮底栏液态玻璃折射强度等级。
-     * 0: 弱 (16dp)
-     * 1: 标准 (24dp)
-     * 2: 强 (36dp - 默认)
-     * 3: 超强 (48dp)
-     * 4: 极致 (64dp)
-     */
-    var liquidRefractionLevel: Int
-        get() = tracked().getIntWithLegacyFallback(SettingsKeys.LIQUID_REFRACTION_LEVEL, 2)
-            .coerceIn(LIQUID_REFRACTION_LEVEL_MIN, LIQUID_REFRACTION_LEVEL_MAX)
-        set(value) {
-            settings[SettingsKeys.LIQUID_REFRACTION_LEVEL] =
-                value.coerceIn(LIQUID_REFRACTION_LEVEL_MIN, LIQUID_REFRACTION_LEVEL_MAX)
             notifyChanged()
         }
 
@@ -678,14 +650,6 @@ class SettingsRepository(
         /** 跨适配网格宽度阈值上下限（dp）：仓库读写 coerce 与设置页滑杆共用同一来源。 */
         const val CROSS_ADAPTER_WIDTH_MIN = 50
         const val CROSS_ADAPTER_WIDTH_MAX = 2160
-
-        // 平板模式取值范围：0=V:H, 1=V:V, 2=H:H
-        private const val PAD_MODE_MIN = 0
-        private const val PAD_MODE_MAX = 2
-
-        // 液态折射强度档位范围：0 弱 ~ 4 极致
-        private const val LIQUID_REFRACTION_LEVEL_MIN = 0
-        private const val LIQUID_REFRACTION_LEVEL_MAX = 4
 
         // 固定网格列数范围
         const val CROSS_COUNT_MIN = 2

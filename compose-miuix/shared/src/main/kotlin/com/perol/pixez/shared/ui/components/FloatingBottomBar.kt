@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,10 +57,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.animation.DampedDragAnimation
 import com.perol.pixez.shared.ui.animation.InteractiveHighlight
-import com.perol.pixez.shared.ui.effect.LiquidRefractionLevel
 import com.perol.pixez.shared.ui.libs.liquid.rememberCombinedBackdrop
 import com.perol.pixez.shared.ui.navigation.LocalTabGesturePosition
 import kotlinx.coroutines.flow.collectLatest
@@ -229,12 +226,6 @@ fun FloatingBottomBar(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    // 液态折射强度档位：订阅 changeVersion，设置写入后即时重组并按档位重算折射 / Blur 兜底参数。
-    val settingsRepository = LocalSettingsRepository.current
-    val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
-    val refractionLevel = remember(settingsChangeVersion) {
-        LiquidRefractionLevel.coerceLevel(settingsRepository.liquidRefractionLevel)
-    }
     val pillShape = remember { CircleShape }
     // 主页 Pager 手势翻页的连续位置；null = 非手势滚动，滑块走 damped spring 动画值
     val gesturePosition = LocalTabGesturePosition.current
@@ -395,7 +386,6 @@ fun FloatingBottomBar(
             isDark = isDark,
             isLiquidGlassMode = isLiquidGlassMode,
             isBlurMode = isBlurMode,
-            refractionLevel = refractionLevel,
             containerColor = containerColor,
             backdrop = backdrop,
             dampedDragAnimation = dampedDragAnimation,
@@ -419,7 +409,6 @@ fun FloatingBottomBar(
             colors = colors,
             containerColor = containerColor,
             interactiveHighlight = interactiveHighlight,
-            refractionLevel = refractionLevel,
             tabsBackdrop = tabsBackdrop,
             content = content,
         )
@@ -431,7 +420,6 @@ fun FloatingBottomBar(
             density = density,
             isLiquidGlassMode = isLiquidGlassMode,
             combinedBackdrop = combinedBackdrop,
-            refractionLevel = refractionLevel,
             dampedDragAnimation = dampedDragAnimation,
             gesturePosition = gesturePosition,
             panelOffsetState = panelOffsetState,
