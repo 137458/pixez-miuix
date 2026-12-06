@@ -224,10 +224,8 @@ internal fun Config.toTransitionTarget(): TransitionTarget? = when (this) {
     Config.CopyTextSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.COPY_TEXT_SETTING)
     Config.WelcomePageSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.WELCOME_PAGE_SETTING)
     Config.UpdateSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.UPDATE_SETTING)
-    is Config.AISetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.AI_SETTING)
     Config.Shield -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SHIELD)
     Config.About -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.ABOUT)
-    Config.Thanks -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.THANKS)
     Config.Board -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.BOARD)
     Config.History -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.HISTORY)
     Config.DownloadTask -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.DOWNLOAD_TASK)
@@ -236,13 +234,6 @@ internal fun Config.toTransitionTarget(): TransitionTarget? = when (this) {
     Config.DataExport -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.DATA_EXPORT)
     Config.AccountEdit -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.ACCOUNT_EDIT)
     Config.AccountManage -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.ACCOUNT_MANAGE)
-    is Config.RelatedIllusts -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.RELATED_ILLUSTS_BASE + (illustId and 0x7FFF_FFFFL))
-    is Config.IllustSeries -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.ILLUST_SERIES_BASE + (seriesId and 0x7FFF_FFFFL))
-    is Config.UserFollowList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.USER_FOLLOW_BASE + (userId and 0x7FFF_FFFFL))
-    is Config.UserFollowerList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.USER_FOLLOWER_BASE + (userId and 0x7FFF_FFFFL))
-    is Config.UserRelatedList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.USER_RELATED_BASE + (userId and 0x7FFF_FFFFL))
-    is Config.UserNovelList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.USER_NOVEL_BASE + (userId and 0x7FFF_FFFFL))
-    Config.RecomUserList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.RECOM_USER_LIST)
     else -> null
 }
 
@@ -261,10 +252,8 @@ internal object ContainerTargetIds {
     const val COPY_TEXT_SETTING = 11L
     const val WELCOME_PAGE_SETTING = 12L
     const val UPDATE_SETTING = 13L
-    const val AI_SETTING = 14L
     const val SHIELD = 15L
     const val ABOUT = 16L
-    const val THANKS = 17L
     const val BOARD = 18L
     const val HISTORY = 19L
     const val DOWNLOAD_TASK = 20L
@@ -273,17 +262,7 @@ internal object ContainerTargetIds {
     const val DATA_EXPORT = 23L
     const val ACCOUNT_EDIT = 24L
     const val ACCOUNT_MANAGE = 25L
-    const val RECOM_USER_LIST = 26L
-    const val RELATED_ILLUSTS_BASE = 1_000_000_000L
-    const val ILLUST_SERIES_BASE = 2_000_000_000L
-    const val USER_FOLLOW_BASE = 3_000_000_000L
-    const val USER_FOLLOWER_BASE = 4_000_000_000L
-    const val USER_RELATED_BASE = 5_000_000_000L
-    const val USER_NOVEL_BASE = 6_000_000_000L
 }
-
-/** 是否采用自底向上模态弹出及下拉跟手关闭转场。 */
-internal fun Config.isModalRoute(): Boolean = false
 
 /** 判断该路由是否使用主内容窗口（IllustDetailActivity）；其余通用容器使用 NavigationCardActivity。 */
 fun Config.isPrimaryContentWindow(): Boolean =

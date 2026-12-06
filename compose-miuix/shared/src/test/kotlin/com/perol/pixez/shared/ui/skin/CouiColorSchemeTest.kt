@@ -47,7 +47,7 @@ class CouiColorSchemeTest {
     }
 
     @Test
-    fun `开启动态取色且开启 AMOLED 深色模式时仍保持纯黑背景且卡片与背景有层次`() {
+    fun `动态取色开启时 AMOLED 与 MIUIX Monet 色板同源，关闭动态取色时仍为纯黑`() {
         val darkBase = darkColorScheme()
         val amoledDynamic = couiColorSchemeOf(
             colors = darkBase,
@@ -64,9 +64,16 @@ class CouiColorSchemeTest {
             seedColor = 0xFFE91E63.toInt(),
         )
 
-        assertEquals(Color.Black, amoledDynamic.background, "开启动态取色时 AMOLED 背景也必须为纯黑")
-        assertNotEquals(Color.Black, amoledDynamic.card, "AMOLED 下卡片不能与纯黑背景融为一体")
+        // 新契约：动态取色开启时 MIUIX 走 Monet 调色板、不读 darkColors（AMOLED 纯黑），
+        // COUI 必须与 MIUIX 同源，两皮肤在「动态取色 + AMOLED」下表现一致。
+        assertEquals(darkBase.surface, amoledDynamic.background, "动态取色 + AMOLED 时背景必须取 MIUIX 表面色")
+        assertEquals(darkBase.surface, amoledDynamic.surface, "动态取色 + AMOLED 时 surface 必须取 MIUIX 表面色")
+        assertEquals(darkBase.surfaceContainer, amoledDynamic.card, "动态取色 + AMOLED 时卡片必须取 MIUIX surfaceContainer")
+        assertEquals(darkBase.surfaceContainer, amoledDynamic.menuSurface, "动态取色 + AMOLED 时菜单表面必须取 MIUIX surfaceContainer")
+        assertEquals(darkBase.surfaceContainerHighest, amoledDynamic.container, "动态取色 + AMOLED 时容器必须取 MIUIX surfaceContainerHighest")
+        // 关闭动态取色时 AMOLED 纯黑与卡片层次保持不变。
         assertEquals(Color.Black, amoledSeeded.background)
+        assertEquals(Color(0xFF141414), amoledSeeded.card)
         assertNotEquals(Color.Black, amoledSeeded.card)
     }
 

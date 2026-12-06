@@ -10,7 +10,6 @@ import com.arkivanov.decompose.extensions.compose.stack.animation.StackAnimation
 import com.arkivanov.decompose.extensions.compose.stack.animation.predictiveback.PredictiveBackAnimatable
 import com.arkivanov.essenty.backhandler.BackEvent
 import com.perol.pixez.shared.ui.navigation.Config
-import com.perol.pixez.shared.ui.navigation.isModalRoute
 import com.perol.pixez.shared.ui.navigation.toTransitionTarget
 
 /**
@@ -48,15 +47,13 @@ fun <C : Any, T : Any> miuixSeekableStackAnimation(
     coverParallax: Boolean = true,
     isLightBackground: Boolean = false,
 ): StackAnimation<C, T> =
-    SeekableStackAnimation { child, frontChild ->
+    SeekableStackAnimation { child, _ ->
         val rawTarget = (child.configuration as? Config)?.toTransitionTarget()
-        val isFrontModal = (frontChild.configuration as? Config)?.isModalRoute() == true
         cardExpandFrame(
             rawTarget = rawTarget,
             containerGeometry = containerGeometry,
             registry = registry,
             coverParallax = coverParallax,
-            isModal = isFrontModal,
             isLightBackground = isLightBackground,
         )
     }
@@ -194,37 +191,6 @@ fun miuixSlidePredictiveBackAnimatable(
                 parallaxFraction = if (coverParallax) MIUIX_DEFAULT_COVER_PARALLAX_FRACTION else 0f,
                 isLightBackground = isLightBackground,
                 layoutDirection = layoutDirection,
-            )
-        },
-    )
-}
-
-/** 模态页自顶向下预测性返回 / 顶部拖拽解散动画器（底层页保持静止、渐褪模糊与遮罩）。 */
-@OptIn(ExperimentalDecomposeApi::class)
-fun miuixModalPredictiveBackAnimatable(
-    initialBackEvent: BackEvent,
-    containerGeometry: () -> PageContainerGeometry,
-    isLightBackground: Boolean = false,
-): PredictiveBackAnimatable {
-    val topCorner = containerGeometry().cornerRadius.coerceAtLeast(24.dp)
-    return MiuixSmoothedPredictiveBackAnimatable.lazy(
-        initialBackEvent = initialBackEvent,
-        buildExitModifier = { progressProvider, _ ->
-            Modifier.miuixModalLayer(
-                isTopLayer = true,
-                fractionProvider = progressProvider,
-                heightPxProvider = { resolveModalLayerHeightPx(containerGeometry()) },
-                topCornerRadius = topCorner,
-                isLightBackground = isLightBackground,
-            )
-        },
-        buildEnterModifier = { progressProvider, _ ->
-            Modifier.miuixModalLayer(
-                isTopLayer = false,
-                fractionProvider = { (1f - progressProvider()).coerceIn(0f, 1f) },
-                heightPxProvider = { resolveModalLayerHeightPx(containerGeometry()) },
-                topCornerRadius = topCorner,
-                isLightBackground = isLightBackground,
             )
         },
     )

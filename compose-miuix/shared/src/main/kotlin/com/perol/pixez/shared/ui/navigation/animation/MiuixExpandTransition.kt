@@ -30,10 +30,6 @@ internal const val MIUIX_DEFAULT_COVER_ALPHA_FALLOFF = 0.1f
 /** Miuix 默认转场：过渡期间叠在被露出页面上的暗色遮罩最大不透明度。 */
 internal const val MIUIX_DEFAULT_DIM_MAX_ALPHA = 0.5f
 
-/** 自底向上模态转场：底层暗色遮罩最大不透明度与前层顶部圆角。 */
-internal const val MIUIX_MODAL_DIM_MAX_ALPHA = 0.36f
-private val MIUIX_MODAL_TOP_CORNER_DP = 24.dp
-
 /**
  * Miuix / HyperOS 统一出入栈转场的收敛弹簧：临界阻尼（不回弹），
  * 收敛至可见阈值约 340ms，与原固定时长转场的观感对齐；
@@ -94,7 +90,6 @@ internal fun cardExpandFrame(
     containerGeometry: () -> PageContainerGeometry,
     registry: SharedBoundsRegistry? = null,
     coverParallax: Boolean = true,
-    isModal: Boolean = false,
     isLightBackground: Boolean = false,
 ): MiuixTransitionFrame = { factorProvider, direction, content ->
     val layoutDirection = LocalLayoutDirection.current
@@ -104,121 +99,96 @@ internal fun cardExpandFrame(
         if (geometry.cornerRadius > 0.dp) RoundedCornerShape(geometry.cornerRadius) else null
     }
     val layerModifier: Modifier
-    if (isModal) {
+    val candidates = registry?.resolveTransitionTargetCandidates(rawTarget, direction) ?: listOf(rawTarget)
+    val anchor = registry?.resolveTargetAnchor(candidates, containerBounds)
+    val activeSourceBounds = anchor?.card?.rect
+        ?: sourceBounds?.takeIf { hasUsableCardExpandGeometry(it, containerBounds) }
+    val activeCornerRadiusDp = anchor?.card?.cornerRadiusDp ?: cardCornerRadiusDp
+
+    if (activeSourceBounds == null) {
         val isTopLayer = direction.isFront
         LaunchedEffect(registry, isTopLayer) {
             if (isTopLayer) {
                 registry?.updateTargetTransitionState(null, 0f)
             }
         }
-        val heightPx = resolveModalLayerHeightPx(geometry)
-        val modalTopCorner = geometry.cornerRadius.coerceAtLeast(MIUIX_MODAL_TOP_CORNER_DP)
-        layerModifier = remember(isTopLayer, factorProvider, direction, heightPx, modalTopCorner, isLightBackground) {
-            Modifier.miuixModalLayer(
+        val widthPx = geometry.widthPx.takeIf { it > 0f } ?: containerBounds.width.takeIf { it > 0f } ?: 1080f
+        val parallaxFraction = if (coverParallax) MIUIX_DEFAULT_COVER_PARALLAX_FRACTION else 0f
+        layerModifier = remember(isTopLayer, factorProvider, direction, widthPx, cornerShape, registry, parallaxFraction, isLightBackground, layoutDirection) {
+            Modifier.miuixDefaultSlideLayer(
                 isTopLayer = isTopLayer,
                 fractionProvider = { resolveMiuixDefaultSlideFrame(direction = direction, factor = factorProvider()).fraction },
-                heightPxProvider = { heightPx },
-                topCornerRadius = modalTopCorner,
+                widthPxProvider = { widthPx },
+                cornerShapeProvider = { cornerShape },
+                registry = registry,
+                parallaxFraction = parallaxFraction,
                 isLightBackground = isLightBackground,
+                layoutDirection = layoutDirection,
             )
         }
     } else {
-        val candidates = registry?.resolveTransitionTargetCandidates(rawTarget, direction) ?: listOf(rawTarget)
-        val anchor = registry?.resolveTargetAnchor(candidates, containerBounds)
-        val activeSourceBounds = anchor?.card?.rect
-            ?: sourceBounds?.takeIf { hasUsableCardExpandGeometry(it, containerBounds) }
-        val activeCornerRadiusDp = anchor?.card?.cornerRadiusDp ?: cardCornerRadiusDp
-
-        if (activeSourceBounds == null) {
-            val isTopLayer = direction.isFront
-            LaunchedEffect(registry, isTopLayer) {
-                if (isTopLayer) {
-                    registry?.updateTargetTransitionState(null, 0f)
-                }
-            }
-            val widthPx = geometry.widthPx.takeIf { it > 0f } ?: containerBounds.width.takeIf { it > 0f } ?: 1080f
-            val parallaxFraction = if (coverParallax) MIUIX_DEFAULT_COVER_PARALLAX_FRACTION else 0f
-            layerModifier = remember(isTopLayer, factorProvider, direction, widthPx, cornerShape, registry, parallaxFraction, isLightBackground, layoutDirection) {
-                Modifier.miuixDefaultSlideLayer(
-                    isTopLayer = isTopLayer,
-                    fractionProvider = { resolveMiuixDefaultSlideFrame(direction = direction, factor = factorProvider()).fraction },
-                    widthPxProvider = { widthPx },
-                    cornerShapeProvider = { cornerShape },
-                    registry = registry,
-                    parallaxFraction = parallaxFraction,
-                    isLightBackground = isLightBackground,
-                    layoutDirection = layoutDirection,
+        val isTopLayer = direction.isFront
+        val target = anchor?.target ?: candidates.firstOrNull { it != null }
+        val isExiting = direction == Direction.EXIT_FRONT || direction == Direction.ENTER_BACK
+        LaunchedEffect(registry, isTopLayer, target, activeSourceBounds, direction, factorProvider, isExiting) {
+            if (registry == null || !isTopLayer) return@LaunchedEffect
+            snapshotFlow { factorProvider() }.collect { factor ->
+                val frame = resolveCardExpandFrame(
+                    direction = direction,
+                    factor = factor,
+                    isTopLayer = true,
+                )
+                registry.updateTargetTransitionState(
+                    target = target,
+                    expansion = frame.expansion,
+                    sourceBounds = activeSourceBounds,
+                    containerBounds = containerGeometry().bounds,
+                    isExiting = isExiting,
                 )
             }
-        } else {
-            val isTopLayer = direction.isFront
-            val target = anchor?.target ?: candidates.firstOrNull { it != null }
-            val isExiting = direction == Direction.EXIT_FRONT || direction == Direction.ENTER_BACK
-            LaunchedEffect(registry, isTopLayer, target, activeSourceBounds, direction, factorProvider, isExiting) {
-                if (registry == null || !isTopLayer) return@LaunchedEffect
-                snapshotFlow { factorProvider() }.collect { factor ->
-                    val frame = resolveCardExpandFrame(
-                        direction = direction,
-                        factor = factor,
-                        isTopLayer = true,
-                    )
-                    registry.updateTargetTransitionState(
-                        target = target,
-                        expansion = frame.expansion,
-                        sourceBounds = activeSourceBounds,
-                        containerBounds = containerGeometry().bounds,
-                        isExiting = isExiting,
-                    )
-                }
-            }
-            layerModifier = remember(
-                isTopLayer,
-                factorProvider,
-                direction,
-                activeSourceBounds,
-                activeCornerRadiusDp,
-                anchor,
-                containerGeometry,
-                isLightBackground,
-            ) {
-                if (isTopLayer) {
-                    Modifier.cardExpandLayer(
-                        expansionProvider = {
-                            resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = true).expansion
-                        },
-                        sourceBounds = activeSourceBounds,
-                        cardCornerRadiusDp = activeCornerRadiusDp,
-                        containerBoundsProvider = { containerGeometry().bounds },
-                        containerCornerRadiusProvider = { containerGeometry().cornerRadius },
-                        safeViewportProvider = { anchor?.card?.resolveSafeViewport() },
-                    )
-                } else {
-                    Modifier
-                        .navigationDepthBlur {
-                            val frame = resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = false)
-                            resolveNavigationBlurBlendFrame(
-                                progress = frame.expansion,
-                                isLightBackground = isLightBackground,
-                            )
-                        }
-                        .cardExpandScrim(
-                            alphaProvider = {
-                                val frame = resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = false)
-                                cardExpandScrimAlpha(frame.expansion)
-                            },
+        }
+        layerModifier = remember(
+            isTopLayer,
+            factorProvider,
+            direction,
+            activeSourceBounds,
+            activeCornerRadiusDp,
+            anchor,
+            containerGeometry,
+            isLightBackground,
+        ) {
+            if (isTopLayer) {
+                Modifier.cardExpandLayer(
+                    expansionProvider = {
+                        resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = true).expansion
+                    },
+                    sourceBounds = activeSourceBounds,
+                    cardCornerRadiusDp = activeCornerRadiusDp,
+                    containerBoundsProvider = { containerGeometry().bounds },
+                    containerCornerRadiusProvider = { containerGeometry().cornerRadius },
+                    safeViewportProvider = { anchor?.card?.resolveSafeViewport() },
+                )
+            } else {
+                Modifier
+                    .navigationDepthBlur {
+                        val frame = resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = false)
+                        resolveNavigationBlurBlendFrame(
+                            progress = frame.expansion,
+                            isLightBackground = isLightBackground,
                         )
-                }
+                    }
+                    .cardExpandScrim(
+                        alphaProvider = {
+                            val frame = resolveCardExpandFrame(direction = direction, factor = factorProvider(), isTopLayer = false)
+                            cardExpandScrimAlpha(frame.expansion)
+                        },
+                    )
             }
         }
     }
     // content 必须保持单一调用点，避免转场收尾销毁重建 movableContent。
     content(layerModifier)
 }
-
-internal fun resolveModalLayerHeightPx(geometry: PageContainerGeometry): Float =
-    geometry.heightPx.takeIf { it > 0f }
-        ?: geometry.bounds.height.takeIf { it > 0f }
-        ?: ((geometry.widthPx.takeIf { it > 0f } ?: 1080f) * 2f)
 
 /**
  * 为顶层或底层页面应用 Miuix 默认全宽侧滑与视差遮罩图层，并同步底层列表视差位移状态。
@@ -316,61 +286,4 @@ internal fun Modifier.miuixDefaultSlideLayer(
                 }
             }
     }
-}
-
-/**
- * 自底向上模态页面与被覆盖底层的视觉修饰符（对齐 miuix-navigation `NavTransitions.Modal`）：
- * 顶层整页纵向平移并裁剪顶部圆角；底层保持静止（不产生横向视差），仅叠加景深模糊与暗色遮罩。
- */
-internal fun Modifier.miuixModalLayer(
-    isTopLayer: Boolean,
-    fraction: Float,
-    heightPx: Float,
-    topCornerRadius: Dp,
-    isLightBackground: Boolean = false,
-): Modifier = miuixModalLayer(
-    isTopLayer = isTopLayer,
-    fractionProvider = { fraction },
-    heightPxProvider = { heightPx },
-    topCornerRadius = topCornerRadius,
-    isLightBackground = isLightBackground,
-)
-
-internal fun Modifier.miuixModalLayer(
-    isTopLayer: Boolean,
-    fractionProvider: () -> Float,
-    heightPxProvider: () -> Float,
-    topCornerRadius: Dp,
-    isLightBackground: Boolean = false,
-): Modifier = if (isTopLayer) {
-    val modalShape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius)
-    this.graphicsLayer {
-        val clampedFraction = fractionProvider().coerceIn(0f, 1f)
-        if (clampedFraction <= 0.001f) {
-            translationY = 0f
-            clip = false
-        } else {
-            translationY = (heightPxProvider() * clampedFraction).roundToInt().toFloat()
-            shape = modalShape
-            clip = true
-        }
-    }
-} else {
-    this
-        .navigationDepthBlur {
-            val clampedFraction = fractionProvider().coerceIn(0f, 1f)
-            resolveNavigationBlurBlendFrame(
-                progress = clampedFraction,
-                isLightBackground = isLightBackground,
-            )
-        }
-        .graphicsLayer()
-        .drawWithContent {
-            drawContent()
-            val clampedFraction = fractionProvider().coerceIn(0f, 1f)
-            val dimAlpha = MIUIX_MODAL_DIM_MAX_ALPHA * clampedFraction
-            if (dimAlpha > 0.001f) {
-                drawRect(Color.Black.copy(alpha = dimAlpha))
-            }
-        }
 }

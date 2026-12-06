@@ -47,6 +47,7 @@ import com.perol.pixez.shared.data.settings.parseCrossAdapterWidthInput
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
+import com.perol.pixez.shared.ui.coui.core.CouiSettingsGroup
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
@@ -57,7 +58,7 @@ import kotlin.math.max
 /**
  * COUI 布局设置页：设置骨架 + 官方 Group 卡片。
  *
- * 底栏模式、平板模式、竖屏/横屏列数与自适应阈值的取值与回写口径与 MIUIX 版一致。
+ * 悬浮底栏、屏幕刷新率、竖屏/横屏列数与自适应阈值的取值与回写口径与 MIUIX 版一致。
  * 自适应阈值用 COUI 库 Slider + 数值行内输入保留连续调节与精确输入：拖动中只更新预览值，松手才落盘，
  * 与 MIUIX 版的写入时机一致（每帧写设置会让阈值抖动且放大磁盘写入）。
  */
@@ -75,6 +76,8 @@ internal fun CouiLayoutSettingScreen(
     var hCrossAdapterWidth by remember { mutableIntStateOf(settingsRepository.hCrossAdapterWidth) }
     var useFloatingBottomBar by remember { mutableStateOf(settingsRepository.useFloatingBottomBar) }
     var displayMode by remember { mutableIntStateOf(settingsRepository.displayMode) }
+    // 悬浮底栏低于 API 34 一律不可用：官方浮动底栏依赖 API 34 的 RuntimeShader/凝光渲染，宽屏没有替代实现。
+    // 组件侧 resolveCouiEffectiveFloatingBottomBar 与本开关同一口径，两皮肤一致。
     val floatingSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
     val crossCountOptions = SettingsRepository.CROSS_COUNT_OPTIONS
@@ -92,13 +95,13 @@ internal fun CouiLayoutSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_layout_bottom_bar", contentType = "section") {
-            CouiSettingSection(title = strings.floatingBottomBar) {
+            CouiSettingsGroup {
                 CouiToggleRow(
                     title = strings.floatingBottomBar,
                     summary = when {
                         !floatingSupported -> strings.couiFloatingBottomBarRequiresAndroid14
-                        useFloatingBottomBar -> strings.couiFloatingBottomBarSummaryOn
-                        else -> strings.couiFloatingBottomBarSummaryOff
+                        useFloatingBottomBar -> strings.floatingBottomBarSummaryOn
+                        else -> strings.floatingBottomBarSummaryOff
                     },
                     checked = floatingSupported && useFloatingBottomBar,
                     enabled = floatingSupported,
@@ -113,7 +116,7 @@ internal fun CouiLayoutSettingScreen(
         }
 
         item(key = "coui_layout_display_mode", contentType = "section") {
-            CouiSettingSection(title = strings.dialogDisplayMode) {
+            CouiSettingsGroup {
                 CouiMenuSelectRow(
                     title = strings.dialogDisplayMode,
                     items = displayModeLabels,
@@ -253,7 +256,7 @@ private fun CouiAdapterWidthSlider(
                 if (!editing) {
                     // 数值即入口：点击切换为行内输入，避免小屏长距离拖动才能命中目标阈值。
                     Text(
-                        text = "${sliderValue.toInt()} dp",
+                        text = strings.unitDp.format(sliderValue.toInt()),
                         kind = CouiTextKind.ItemSummary,
                         color = scheme.accent,
                         maxLines = 1,

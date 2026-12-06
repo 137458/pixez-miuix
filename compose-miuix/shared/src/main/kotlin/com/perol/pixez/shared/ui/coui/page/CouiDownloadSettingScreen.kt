@@ -85,7 +85,12 @@ internal fun CouiDownloadSettingScreen(
     }
 
     // 面包屑：把当前路径拆成可点击前缀，保留 MIUIX 版的逐级回退能力。
-    val breadcrumbs = remember(effectiveStorePath) {
+    val breadcrumbs: List<Pair<String, String>> = remember(effectiveStorePath) {
+        // 只对绝对文件路径拆面包屑：SAF 非 primary:/raw: 分支返回完整 content:// URI，
+        // 按 / 拆分会写出 content: 之类非法路径。
+        if (!effectiveStorePath.startsWith("/") || effectiveStorePath.contains("://")) {
+            return@remember emptyList()
+        }
         val isWindows = effectiveStorePath.contains('\\') ||
             (effectiveStorePath.length >= 2 && effectiveStorePath[1] == ':')
         val separator = if (isWindows) "\\" else "/"
@@ -108,7 +113,7 @@ internal fun CouiDownloadSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_download_path", contentType = "section") {
-            CouiSettingSection(title = strings.dialogSavePath) {
+            CouiSettingSection(title = strings.downloadSectionSavePath) {
                 CouiValueRow(
                     title = strings.dialogSavePath,
                     summary = effectiveStorePath,
@@ -142,15 +147,27 @@ internal fun CouiDownloadSettingScreen(
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.downloadTaskShowInFolder,
-                    summary = effectiveStorePath,
                     onClick = {
                         val opened = runCatching {
                             FileLocator().showInFileManager(effectiveStorePath)
                         }.onFailure {
                             Napier.e("打开所在文件夹失败 storePath=$effectiveStorePath", it)
                         }.getOrDefault(false)
-                        if (!opened) {
-                            toastSink(ToastData(strings.loadFailed, ToastType.Error))
+                        val openedAfterCreate = opened || runCatching {
+                            okio.FileSystem.SYSTEM.createDirectories(
+                                with(okio.Path) { effectiveStorePath.toPath() },
+                            )
+                            FileLocator().showInFileManager(effectiveStorePath)
+                        }.onFailure {
+                            Napier.e("创建目录后打开所在文件夹失败 storePath=$effectiveStorePath", it)
+                        }.getOrDefault(false)
+                        if (!openedAfterCreate) {
+                            toastSink(
+                                ToastData(
+                                    strings.openFolderFailed,
+                                    ToastType.Error,
+                                )
+                            )
                         }
                     },
                 )
@@ -178,7 +195,7 @@ internal fun CouiDownloadSettingScreen(
         }
 
         item(key = "coui_download_format", contentType = "section") {
-            CouiSettingSection(title = strings.dialogSaveFormat) {
+            CouiSettingSection(title = strings.downloadSectionSaveFormat) {
                 CouiValueRow(
                     title = strings.dialogSaveFormat,
                     summary = format,
@@ -196,6 +213,10 @@ internal fun CouiDownloadSettingScreen(
                     },
                 )
             }
+        }
+
+        item(key = "coui_download_file_name_eval", contentType = "section") {
+            CouiFileNameEvalSettingSection()
         }
 
         item(key = "coui_download_bookmark", contentType = "section") {

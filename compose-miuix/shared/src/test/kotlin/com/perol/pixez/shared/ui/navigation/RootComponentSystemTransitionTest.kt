@@ -45,30 +45,30 @@ class RootComponentSystemTransitionTest {
     }
 
     @Test
-    fun `onIllustClicked 优先走窗口转场拦截器，未接管或回调 fallback 时回退入栈`() {
+    fun `onIllustClicked 经通用卡片窗口拦截器接管，未接管或回调 fallback 时回退入栈`() {
         val component = RootComponent(
             componentContext = DefaultComponentContext(LifecycleRegistry()),
             settingsRepository = createSettings(),
         )
-        var interceptedId: Long? = null
-        component.illustWindowInterceptor = { illustId, _ ->
-            interceptedId = illustId
+        val intercepted = mutableListOf<Config>()
+        component.cardWindowInterceptor = { config, _ ->
+            intercepted += config
             false
         }
 
         component.onIllustClicked(54321L)
-        assertEquals(54321L, interceptedId)
+        assertEquals(listOf<Config>(Config.IllustDetail(54321L)), intercepted)
         val detail = assertIs<IllustDetailComponent>(component.stack.value.active.instance)
         assertEquals(54321L, detail.illustId)
 
         var deferredFallback: (() -> Unit)? = null
-        component.illustWindowInterceptor = { illustId, fallback ->
-            interceptedId = illustId
+        component.cardWindowInterceptor = { config, fallback ->
+            intercepted += config
             deferredFallback = fallback
             true
         }
         component.onIllustClicked(67890L)
-        assertEquals(67890L, interceptedId)
+        assertEquals(listOf<Config>(Config.IllustDetail(54321L), Config.IllustDetail(67890L)), intercepted)
         assertEquals(54321L, assertIs<IllustDetailComponent>(component.stack.value.active.instance).illustId)
 
         deferredFallback!!.invoke()

@@ -96,27 +96,55 @@ class CouiSettingsEffectivenessTest {
     }
 
     @Test
-    fun `RootContent disables floating bottom bar padding on COUI narrow screen below API 34`() {
+    fun `floating bottom bar capability follows each skin and matches the settings toggle`() {
         val rootSource = locateSharedSourceFile("ui/navigation/RootContent.kt").readText()
+        val miuixLayoutSource = locateSharedSourceFile("ui/screens/LayoutSettingScreen.kt").readText()
+        val couiLayoutSource = locateSharedSourceFile("ui/coui/page/CouiLayoutSettingScreen.kt").readText()
+
         assertTrue(
             rootSource.contains("resolveCouiEffectiveFloatingBottomBar("),
-            "RootContent 应按皮肤与 SDK 能力计算实际生效的浮动底栏状态，避免 API 31-33 窄屏贴底栏多留 100dp 底部空白",
+            "RootContent 应按皮肤与 SDK 能力计算实际生效的浮动底栏状态，避免 API 31-33 贴底栏多留 100dp 底部空白",
         )
+        assertTrue(
+            rootSource.contains("isFloating = effectiveFloatingBottomBar,"),
+            "MIUIX 底栏也必须按实际生效态渲染，否则设置页置灰时组件仍浮动",
+        )
+
+        // 组件侧按皮肤实际能力分判：COUI 低于 API 34 一律不浮动（官方浮动底栏依赖 API 34 渲染器），
+        // MIUIX 在 API 31-33 有 Blur 兜底仍可浮动；宽屏不构成任何豁免。
         assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 31, isWideScreen = false, useFloatingBottomBar = true))
         assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 33, isWideScreen = false, useFloatingBottomBar = true))
+        assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 31, isWideScreen = true, useFloatingBottomBar = true))
+        assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 33, isWideScreen = true, useFloatingBottomBar = true))
+        assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = false, sdkInt = 31, isWideScreen = false, useFloatingBottomBar = true))
+        assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = false, sdkInt = 33, isWideScreen = true, useFloatingBottomBar = true))
         assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 34, isWideScreen = false, useFloatingBottomBar = true))
-        assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 31, isWideScreen = true, useFloatingBottomBar = true))
+        assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 34, isWideScreen = true, useFloatingBottomBar = true))
+        assertTrue(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = false, sdkInt = 34, isWideScreen = true, useFloatingBottomBar = true))
         assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = true, sdkInt = 34, isWideScreen = false, useFloatingBottomBar = false))
+        assertFalse(resolveCouiEffectiveFloatingBottomBar(isCouiSkin = false, sdkInt = 34, isWideScreen = false, useFloatingBottomBar = false))
+
+        // 设置页门控必须与组件能力一致：COUI 按 API 34 置灰，MIUIX 不置灰；两侧都不得按宽屏放行。
+        assertTrue(
+            couiLayoutSource.contains("val floatingSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE"),
+            "COUI 布局设置页应仅按 API 34 判定浮动底栏可用性",
+        )
+        assertFalse(
+            miuixLayoutSource.contains("floatingSupported"),
+            "MIUIX 布局设置页不得置灰浮动底栏（API 31-33 有 Blur 兜底）",
+        )
+        assertFalse(miuixLayoutSource.contains("|| isWideScreen"), "MIUIX 布局设置页不得按宽屏放行浮动底栏")
+        assertFalse(couiLayoutSource.contains("|| isWideScreen"), "COUI 布局设置页不得按宽屏放行浮动底栏")
     }
 
     @Test
-    fun `network guide mode normalizes legacy direct and sni to standard and ech`() {
+    fun `network guide mode normalizes legacy direct and sni to standard and compat`() {
         val repo = SettingsRepository(InMemorySettings())
         repo.apiNetworkMode = "direct"
         repo.oauthNetworkMode = "sni"
 
         assertEquals(HttpEngineDefaults.MODE_STANDARD, repo.apiNetworkMode)
-        assertEquals("ech", repo.oauthNetworkMode)
+        assertEquals(HttpEngineDefaults.MODE_COMPAT, repo.oauthNetworkMode)
 
         val mockDoh = FakeDns("1.2.3.4")
         val mockFallback = FakeDns("5.6.7.8")

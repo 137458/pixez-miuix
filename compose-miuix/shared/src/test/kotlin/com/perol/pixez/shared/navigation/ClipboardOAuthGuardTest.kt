@@ -2,7 +2,7 @@ package com.perol.pixez.shared.navigation
 
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
-import com.perol.pixez.shared.data.repository.InMemorySettings
+import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.navigation.RootComponent
 import kotlin.test.Test

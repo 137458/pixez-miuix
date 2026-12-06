@@ -62,6 +62,7 @@ import com.perol.pixez.shared.platform.rememberOptimizedImageModel
 import com.perol.pixez.shared.ui.AppConstants.IllustType
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.mirrorInRtl
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -506,7 +507,7 @@ private fun ViewerTopOverlaySection(
                             imageVector = MiuixIcons.Back,
                             contentDescription = strings.back,
                             tint = Color.White,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(22.dp).mirrorInRtl(),
                         )
                     }
                 }

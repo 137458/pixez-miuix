@@ -55,7 +55,7 @@ import com.perol.pixez.shared.ui.skin.UiSkin
 /**
  * COUI 主题设置页：设置骨架 + 官方 Group 卡片（主题模式 / 皮肤 / 显示 / 种子色）。
  *
- * 仅展示对 COUI 皮肤实际生效的主题选项；MIUIX 专属的调色板风格与 2025 规范开关不在此页暴露。
+ * 展示的主题选项与 MIUIX 版一致（主题模式 / 皮肤 / 显示 / 种子色）。
  */
 @Composable
 internal fun CouiThemeSettingScreen(
@@ -87,9 +87,9 @@ internal fun CouiThemeSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_theme_mode", contentType = "section") {
-            CouiSettingSection(title = strings.settingSectionAppearance) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
-                    title = strings.settingTheme,
+                    title = strings.themeModeRowTitle,
                     items = themeModeOptions,
                     selectedIndex = themeMode.coerceIn(0, themeModeOptions.lastIndex),
                     onSelect = { index ->
@@ -103,7 +103,6 @@ internal fun CouiThemeSettingScreen(
         item(key = "coui_theme_skin", contentType = "section") {
             // 皮肤说明是官方 Group 的 footer 槽位：放在卡片下方，缩进与分组标题一致。
             CouiSettingsGroup(
-                title = strings.settingUiSkin,
                 footer = strings.settingUiSkinSummary,
             ) {
                 CouiMenuSelectRow(
@@ -149,7 +148,7 @@ internal fun CouiThemeSettingScreen(
 
         if (!useDynamicColor) {
             item(key = "coui_theme_seed", contentType = "section") {
-                CouiSettingSection(title = strings.dialogPickSeedColor) {
+                CouiSettingSection {
                     CouiSeedColorRow(
                         color = seedColor,
                         onClick = { showColorPicker = true },

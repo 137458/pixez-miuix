@@ -1,6 +1,8 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
+import com.perol.pixez.shared.ui.coui.core.CouiItemTitle
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -92,10 +95,16 @@ internal fun CouiCopyTextSettingScreen(
     ) {
         item(key = "coui_copy_text_template", contentType = "section") {
             CouiSettingSection(title = strings.copyTextFormatSectionTemplate) {
-                CouiCopyTextField(
-                    value = textFieldValue,
-                    onValueChange = { textFieldValue = it },
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // 模板输入框标题：与 MIUIX 版 TextField 的 label 对齐。
+                    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                        CouiItemTitle(text = strings.copyTextFormatLabel)
+                    }
+                    CouiCopyTextField(
+                        value = textFieldValue,
+                        onValueChange = { textFieldValue = it },
+                    )
+                }
             }
         }
 

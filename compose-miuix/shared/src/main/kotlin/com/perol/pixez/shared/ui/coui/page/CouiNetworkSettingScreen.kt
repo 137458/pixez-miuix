@@ -28,6 +28,8 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
+import com.perol.pixez.shared.network.HttpEngineDefaults
+import com.perol.pixez.shared.network.TrustedUrlPolicy
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -51,8 +53,8 @@ internal fun resolveCouiPictureSourceOptionIndex(pictureSource: String): Int = w
 /**
  * COUI 网络设置页：设置骨架 + 官方 Group 卡片（OAuth/API 模式与图片源下拉弹窗）。
  *
- * 模式切换与图片源重置、自定义 Host 校验口径完全保留；
- * 切到 standard 时清空自定义输入并回落到默认 Host；
+ * 模式切换与自定义 Host 校验口径与 MIUIX 版一致；
+ * standard 模式只隐藏图片源 UI，已选图片源（含自定义 Host）保留；
  * 单选切换由共享下拉弹窗 [CouiMenuSelectRow] 承担，自定义 Host 输入框仍为 COUI 自绘。
  */
 @Composable
@@ -76,9 +78,12 @@ internal fun CouiNetworkSettingScreen(
             },
         )
     }
-    var isCustomHostSelected by rememberSaveable {
+    // 自定义选中态：初始由仓库派生，进程重建后不会与仓库不符。
+    var isCustomHostSelected by remember {
         mutableStateOf(resolveCouiPictureSourceOptionIndex(pictureSource) == 2)
     }
+    // standard 模式只隐藏图片源 UI，已选 Host 保留；首次切到 standard 时提示一次。
+    var standardNoticeShown by remember { mutableStateOf(false) }
     var customHostFocusTrigger by remember { mutableIntStateOf(0) }
 
     val allowsImageSource = apiNetworkMode != NETWORK_MODE_STANDARD
@@ -91,11 +96,9 @@ internal fun CouiNetworkSettingScreen(
     fun setApiNetworkMode(mode: String) {
         apiNetworkMode = mode
         settingsRepository.apiNetworkMode = mode
-        if (mode == NETWORK_MODE_STANDARD) {
-            pictureSource = DEFAULT_IMAGE_HOST
-            settingsRepository.pictureSource = DEFAULT_IMAGE_HOST
-            customHostInput = ""
-            isCustomHostSelected = false
+        if (mode == NETWORK_MODE_STANDARD && !standardNoticeShown && isCustomHostSelected) {
+            standardNoticeShown = true
+            toastSink(ToastData(strings.pictureSourceKeptInStandard, ToastType.Normal))
         }
     }
 
@@ -106,6 +109,10 @@ internal fun CouiNetworkSettingScreen(
         customHostInput = ""
     }
 
+    /**
+     * 自定义 Host 写入前先做基础校验，再以 [TrustedUrlPolicy.normalizeImageHost] 的规范化结果为准，
+     * 无法解析为合法 host 的写法一律拒绝写入。
+     */
     fun setCustomPictureSource(host: String) {
         val trimmed = host.trim()
         if (trimmed.isEmpty()) {
@@ -116,15 +123,19 @@ internal fun CouiNetworkSettingScreen(
             toastSink(ToastData(strings.hostNoSpace, ToastType.Error))
             return
         }
+        val normalized = TrustedUrlPolicy.normalizeImageHost(trimmed)
+        if (normalized == null) {
+            toastSink(ToastData(strings.hostInvalidFormat, ToastType.Error))
+            return
+        }
         isCustomHostSelected = true
-        pictureSource = trimmed
-        settingsRepository.pictureSource = trimmed
+        pictureSource = normalized
+        settingsRepository.pictureSource = normalized
     }
 
     val networkModes = listOf(
-        Triple("ech", "ECH", strings.networkModeEchSummary),
-        Triple("compat", strings.networkModeCompat, strings.networkModeCompatSummary),
-        Triple("standard", strings.networkModeStandard, strings.networkModeStandardSummary),
+        Triple(HttpEngineDefaults.MODE_COMPAT, strings.networkModeCompat, strings.networkModeCompatSummary),
+        Triple(HttpEngineDefaults.MODE_STANDARD, strings.networkModeStandard, strings.networkModeStandardSummary),
     )
 
     val oauthSelectedIndex = networkModes.indexOfFirst { it.first == oauthNetworkMode }.coerceAtLeast(0)
@@ -145,7 +156,7 @@ internal fun CouiNetworkSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_network_modes", contentType = "section") {
-            CouiSettingSection(title = strings.settingNetwork) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
                     title = strings.oauthNetworkMode,
                     items = networkModes.map { it.second },
@@ -170,12 +181,13 @@ internal fun CouiNetworkSettingScreen(
 
         if (allowsImageSource) {
             item(key = "coui_network_picture_source", contentType = "section") {
-                CouiSettingSection(title = strings.pictureSource) {
+                CouiSettingSection {
                     CouiMenuSelectRow(
                         title = strings.pictureSource,
                         items = pictureSourceOptions,
                         selectedIndex = pictureSourceIndex,
-                        summary = if (pictureSourceIndex == 2) pictureSource else null,
+                        // 选中自定义但尚未确认时，摘要展示输入框内容而非旧预设值。
+                        summary = if (pictureSourceIndex == 2) customHostInput.ifBlank { pictureSource } else null,
                         onSelect = { index ->
                             when (index) {
                                 0 -> setPresetPictureSource(DEFAULT_IMAGE_HOST)
@@ -205,6 +217,7 @@ internal fun CouiNetworkSettingScreen(
                         CouiTextButton(
                             text = strings.confirm,
                             onClick = { setCustomPictureSource(customHostInput) },
+                            modifier = Modifier.fillMaxWidth(),
                             filled = false,
                         )
                     }

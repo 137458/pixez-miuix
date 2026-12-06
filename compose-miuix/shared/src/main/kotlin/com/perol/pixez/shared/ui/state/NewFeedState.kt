@@ -100,7 +100,6 @@ internal fun rememberNewFeedState(
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
     var hasPromptedLogin by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        settingsRepository.hasUnreadFeedBadge = false
         currentAccount = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
             .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "加载当前账号失败(NewScreen)" } }
             .getOrNull()

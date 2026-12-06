@@ -21,10 +21,9 @@ class SettingsBridgeTest {
         assertEquals(0, repo.zoomQuality)
         assertEquals(0, repo.pictureQuality)
         assertEquals("i.pximg.net", repo.pictureSource)
-        assertEquals("ech", repo.apiNetworkMode)
-        assertEquals("ech", repo.oauthNetworkMode)
+        assertEquals("compat", repo.apiNetworkMode)
+        assertEquals("compat", repo.oauthNetworkMode)
         assertEquals("home", repo.welcomePageType)
-        assertEquals(0, repo.saveMode)
         assertFalse(repo.useDynamicColor)
         assertFalse(repo.isAmoled)
         assertEquals(2, repo.maxRunningTask)
@@ -42,14 +41,14 @@ class SettingsBridgeTest {
 
         repo.zoomQuality = 2
         repo.pictureSource = "i.pximg.net"
-        repo.apiNetworkMode = "ech"
+        repo.apiNetworkMode = "compat"
         repo.themeMode = 1
         repo.useDynamicColor = true
         repo.isAmoled = true
 
         assertEquals(2, repo.zoomQuality)
         assertEquals("i.pximg.net", repo.pictureSource)
-        assertEquals("ech", repo.apiNetworkMode)
+        assertEquals("compat", repo.apiNetworkMode)
         assertEquals(1, repo.themeMode)
         assertTrue(repo.useDynamicColor)
         assertTrue(repo.isAmoled)
@@ -83,21 +82,6 @@ class SettingsBridgeTest {
         // 写入新键后，新键优先
         repo.zoomQuality = 1
         assertEquals(1, repo.zoomQuality)
-    }
-
-    @Test
-    fun `saveMode falls back to legacy is_helplessway when save_mode is absent`() {
-        val backing = InMemorySettings()
-        val repo = SettingsRepository(backing)
-
-        // 旧版逻辑：is_helplessway == true -> saveMode 2
-        repo.setBoolean("is_helplessway", true)
-        assertEquals(2, repo.saveMode)
-
-        // 一旦显式写入 save_mode，优先使用新值，并清除旧键
-        repo.saveMode = 0
-        assertEquals(0, repo.saveMode)
-        assertFalse(backing.getBoolean("is_helplessway", false))
     }
 
     @Test

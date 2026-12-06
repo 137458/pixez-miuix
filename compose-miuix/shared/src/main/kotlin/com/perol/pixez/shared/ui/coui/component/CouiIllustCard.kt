@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +31,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
+import com.itos.coui.dialog.Dialog
 import com.itos.coui.menu.CouiMenuAnchor
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
@@ -38,8 +44,10 @@ import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.isR18
 import com.perol.pixez.shared.platform.illustDragAndDropSource
 import com.perol.pixez.shared.ui.LocalSettingsRepository
+import com.perol.pixez.shared.ui.components.LongPressSaveGate
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.rememberIllustQuickActions
+import com.perol.pixez.shared.ui.components.resolveLongPressSaveGate
 import com.perol.pixez.shared.ui.components.resolveIllustCoverUrl
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
@@ -240,7 +248,9 @@ internal fun CouiIllustActionMenu(
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val settings = LocalSettingsRepository.current
     val actions = rememberIllustQuickActions(illust, onDismiss)
+    var showSaveConfirm by remember { mutableStateOf(false) }
     Menu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -257,7 +267,10 @@ internal fun CouiIllustActionMenu(
         onItemClick = { item ->
             onDismiss()
             when (item.value) {
-                CouiIllustAction.Download -> actions.onDownload()
+                CouiIllustAction.Download -> when (resolveLongPressSaveGate(settings.longPressSaveConfirm)) {
+                    LongPressSaveGate.SaveNow -> actions.onDownload()
+                    LongPressSaveGate.RequireConfirm -> showSaveConfirm = true
+                }
                 CouiIllustAction.CopyInfo -> actions.onCopyInfo()
                 CouiIllustAction.CopyImage -> actions.onCopyImage()
                 CouiIllustAction.CopyLink -> actions.onCopyLink()
@@ -266,4 +279,29 @@ internal fun CouiIllustActionMenu(
             }
         },
     )
+
+    // 长按保存确认：只有显式点「确定」才继续保存，取消、点击外部与返回键一律中止。
+    if (showSaveConfirm) {
+        Dialog(
+            onDismissRequest = { showSaveConfirm = false },
+            visible = true,
+            material = couiDialogMaterialOrNull(),
+            title = strings.download,
+            message = illust.title,
+            placement = couiDialogPlacement(),
+            confirmAction = CouiDialogAction(
+                text = strings.confirm,
+                style = CouiDialogActionStyle.Primary,
+                colors = couiPrimaryActionColors(),
+                onClick = {
+                    showSaveConfirm = false
+                    actions.onDownload()
+                },
+            ),
+            dismissAction = CouiDialogAction(
+                text = strings.cancel,
+                onClick = { showSaveConfirm = false },
+            ),
+        )
+    }
 }

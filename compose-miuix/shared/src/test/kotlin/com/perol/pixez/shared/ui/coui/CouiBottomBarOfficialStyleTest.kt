@@ -34,8 +34,6 @@ class CouiBottomBarOfficialStyleTest {
             couiTabs.map { it.tab },
         )
         assertFalse(couiTabs.any { it.tab == RootComponent.MainTab.Search })
-        val newTab = couiTabs.first { it.tab == RootComponent.MainTab.New }
-        assertTrue(newTab.carriesUnreadFeedBadge)
     }
 
     @Test
@@ -134,12 +132,10 @@ class CouiBottomBarOfficialStyleTest {
     }
 
     @Test
-    fun `CouiBottomBar forwards visible to NavigationBar and syncs badge layer visibility`() {
+    fun `CouiBottomBar forwards visible to NavigationBar`() {
         val source = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
         assertTrue(source.contains("visible: Boolean = true"))
         assertTrue(source.contains("visible = visible"))
-        assertTrue(source.contains("rememberCouiScaleVisibility(visible)"))
-        assertTrue(source.contains("couiScaleVisibility("))
     }
 
     private fun locateSharedSourceFile(relativePath: String): File {

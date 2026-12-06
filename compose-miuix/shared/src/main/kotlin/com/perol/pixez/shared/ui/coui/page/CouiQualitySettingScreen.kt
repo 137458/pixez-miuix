@@ -41,7 +41,7 @@ internal fun CouiQualitySettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_quality_options", contentType = "section") {
-            CouiSettingSection(title = strings.settingQuality) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
                     title = strings.feedPreviewQuality,
                     items = feedPreviewQualityOptions,

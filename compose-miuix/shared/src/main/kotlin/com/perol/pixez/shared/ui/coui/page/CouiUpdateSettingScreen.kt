@@ -96,7 +96,9 @@ internal fun CouiUpdateSettingScreen(
     // 检查失败与「已是最新」必须区分：网络或限流失败时不能继续声称已是最新。
     var checkFailed by remember { mutableStateOf(false) }
     var showDialog by remember { mutableStateOf(false) }
-    var ignoredVersion by remember { mutableStateOf(settingsRepository.ignoreUpdateVersion) }
+    // 全局更新弹窗会写同一个 key：订阅设置变更版本号派生，避免页面快照与外部写入不同步。
+    val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
+    val ignoredVersion = remember(settingsChangeVersion) { settingsRepository.ignoreUpdateVersion }
     var autoCheckUpdate by remember { mutableStateOf(settingsRepository.autoCheckUpdate) }
 
     val updateDownloader = LocalUpdateDownloader.current
@@ -180,7 +182,7 @@ internal fun CouiUpdateSettingScreen(
                     title = strings.updateIgnoreVersion,
                     summary = when {
                         isChecking -> strings.loading
-                        !hasNew && checkFailed -> strings.loadFailed
+                        !hasNew && checkFailed -> strings.updateCheckFailed
                         !hasNew -> strings.updateLatest.format(AppInfo.VERSION_NAME)
                         ignoredVersion == releaseInfo?.versionName -> strings.updateIgnoreVersionIgnored
                         else -> strings.updateIgnoreVersionSummary.format(releaseInfo?.versionName.orEmpty())
@@ -194,7 +196,6 @@ internal fun CouiUpdateSettingScreen(
                                 withContext(Dispatchers.Default) {
                                     settingsRepository.ignoreUpdateVersion = newValue
                                 }
-                                ignoredVersion = newValue
                             }
                         }
                     },
@@ -215,6 +216,13 @@ internal fun CouiUpdateSettingScreen(
                         coroutineScope.launch { doCheck(userInitiated = true) }
                     },
                 )
+                if (isChecking) {
+                    // 手动检查期间补不定态进度：与 MIUIX 版行内 InfiniteProgressIndicator 同一口径。
+                    CouiLinearProgressBar(
+                        progress = null,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 CouiRowDivider()
                 CouiValueRow(
                     title = "GitHub Releases",
@@ -246,7 +254,6 @@ internal fun CouiUpdateSettingScreen(
                     withContext(Dispatchers.Default) {
                         settingsRepository.ignoreUpdateVersion = version
                     }
-                    ignoredVersion = version
                 }
                 showDialog = false
             },
@@ -293,7 +300,7 @@ private fun CouiUpdateHero(
             text = when {
                 isChecking -> strings.updateChecking
                 hasNew -> strings.updateFoundNew.format(releaseVersionName, AppInfo.VERSION_NAME)
-                checkFailed -> strings.loadFailed
+                checkFailed -> strings.updateCheckFailed
                 else -> strings.updateLatest.format(AppInfo.VERSION_NAME)
             },
             kind = CouiTextKind.ItemSummary,

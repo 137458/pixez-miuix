@@ -188,7 +188,6 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
     selector: (initialBackEvent: BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     onBack: () -> Unit,
     dragBackEligible: ((T) -> Boolean)? = null,
-    modalDismissEligible: ((T) -> Boolean)? = null,
 ): StackAnimation<C, T> =
     MiuixPredictiveBackAnimation(
         backHandler = backHandler,
@@ -196,7 +195,6 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
         selector = selector,
         onBack = onBack,
         dragBackEligible = dragBackEligible,
-        modalDismissEligible = modalDismissEligible,
     )
 
 @OptIn(ExperimentalDecomposeApi::class, com.arkivanov.decompose.InternalDecomposeApi::class)
@@ -206,7 +204,6 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
     private val selector: (BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     private val onBack: () -> Unit,
     private val dragBackEligible: ((T) -> Boolean)? = null,
-    private val modalDismissEligible: ((T) -> Boolean)? = null,
 ) : StackAnimation<C, T> {
 
     @Composable
@@ -243,30 +240,12 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
             currentStack.backStack.isNotEmpty() &&
             rememberDragBackGestureEnabled() &&
             dragBackEligible.invoke(currentActiveInstance)
-        val modalDismissMounted = modalDismissEligible != null &&
-            currentStack.backStack.isNotEmpty() &&
-            modalDismissEligible.invoke(currentActiveInstance)
-
         val gestureModifier = modifier
             .then(
                 if (dragBackMounted) {
                     Modifier.miuixDragBackGesture(
                         key = handler,
                         layoutDirection = layoutDirection,
-                        isEligible = { activeKeys.size == 1 },
-                        onStart = handler::onDragStarted,
-                        onProgress = handler::onDragProgressed,
-                        onCommit = handler::onDragCommit,
-                        onCancel = handler::onDragCancel,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .then(
-                if (modalDismissMounted) {
-                    Modifier.miuixModalSwipeDismissGesture(
-                        key = handler,
                         isEligible = { activeKeys.size == 1 },
                         onStart = handler::onDragStarted,
                         onProgress = handler::onDragProgressed,

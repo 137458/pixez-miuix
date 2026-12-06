@@ -1,7 +1,8 @@
 package com.perol.pixez.shared.ui.coui.component
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -27,12 +28,14 @@ internal data class CouiFilterChip(
  * COUI 辅助胶囊：可独立选中，用于作品标签、互不排斥的快捷筛选（排序、AI 过滤、筛选入口）与面包屑。
  * 互斥单选的页签与分类栏统一使用 [CouiSegmentedTabs] / [CouiTopBarSegmentedTabs] / [CouiChipTabRow]。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CouiAssistChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val scheme = CouiTheme.colorScheme
     val pressInteraction = remember { MutableInteractionSource() }
@@ -41,11 +44,12 @@ internal fun CouiAssistChip(
             .clip(CouiCapsuleShape)
             .background(if (selected) scheme.accent else scheme.container)
             .couiPressFeedback(pressInteraction, list = false)
-            .clickable(
+            .combinedClickable(
                 interactionSource = pressInteraction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
+                onLongClick = onLongClick,
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,

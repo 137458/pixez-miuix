@@ -132,8 +132,8 @@ class RobustDohDnsTest {
             doh = mockDoh,
             fallback = mockFallback,
             hasProxyProvider = { false },
-            // "ech" 为应用内网络模式真实默认值（SettingsRepository.DEFAULT_NETWORK_MODE）。
-            modeProvider = { "ech" },
+            // MODE_COMPAT 为应用内网络模式真实默认值（SettingsRepository.DEFAULT_NETWORK_MODE）。
+            modeProvider = { HttpEngineDefaults.MODE_COMPAT },
         )
 
         val result = dns.lookup("app-api.pixiv.net")
@@ -174,8 +174,8 @@ class RobustDohDnsTest {
             hasProxyProvider = { false },
             modeProvider = { isOauthHost ->
                 capturedFlags += isOauthHost
-                // OAuth 域配置为 standard（走系统 DNS），API 域配置为 ech（走 DoH）。
-                if (isOauthHost) HttpEngineDefaults.MODE_STANDARD else "ech"
+                // OAuth 域配置为 standard（走系统 DNS），API 域配置为 compat（走 DoH）。
+                if (isOauthHost) HttpEngineDefaults.MODE_STANDARD else HttpEngineDefaults.MODE_COMPAT
             },
         )
 
@@ -184,7 +184,7 @@ class RobustDohDnsTest {
         val accountsResult = dns.lookup("accounts.pixiv.net")
         assertEquals("5.6.7.8", accountsResult.first().hostAddress, "accounts 域应视为 OAuth 域")
         val apiResult = dns.lookup("app-api.pixiv.net")
-        assertEquals("1.2.3.4", apiResult.first().hostAddress, "API 域应按 apiNetworkMode=ech 走 DoH")
+        assertEquals("1.2.3.4", apiResult.first().hostAddress, "API 域应按 apiNetworkMode=compat 走 DoH")
 
         assertEquals(listOf(true, true, false), capturedFlags, "主机启发式应正确区分 OAuth 域与 API 域")
         assertEquals(1, mockDoh.callCount)
@@ -204,7 +204,7 @@ class RobustDohDnsTest {
             doh = failingDoh,
             fallback = mockFallback,
             hasProxyProvider = { false },
-            modeProvider = { "ech" },
+            modeProvider = { HttpEngineDefaults.MODE_COMPAT },
             circuitBreakerDurationMillis = 60_000L,
             circuitState = circuitState,
         )
@@ -215,7 +215,7 @@ class RobustDohDnsTest {
             doh = healthyDoh,
             fallback = mockFallback,
             hasProxyProvider = { false },
-            modeProvider = { "ech" },
+            modeProvider = { HttpEngineDefaults.MODE_COMPAT },
             circuitBreakerDurationMillis = 60_000L,
             circuitState = circuitState,
         )

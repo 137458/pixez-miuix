@@ -31,11 +31,11 @@ class AndroidRobustDohDnsTest {
         val failingDoh = MockDns("1.2.3.4", shouldThrow = true)
         val mockFallback = MockDns("5.6.7.8")
 
-        // 按当前 Android 实际构造面构造：ech 模式（非 standard）走 DoH。
+        // 按当前 Android 实际构造面构造：compat 模式（非 standard）走 DoH。
         val dns = RobustDohDns(
             doh = failingDoh,
             fallback = mockFallback,
-            modeProvider = { "ech" },
+            modeProvider = { HttpEngineDefaults.MODE_COMPAT },
         )
 
         // 第一次解析：DoH 失败，回退系统 DNS 仍要给出结果。

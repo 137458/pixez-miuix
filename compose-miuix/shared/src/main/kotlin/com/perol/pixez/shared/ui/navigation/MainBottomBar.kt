@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.components.IosLiquidGlassNavigationBar
 import com.perol.pixez.shared.ui.components.backdropBlur
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
@@ -34,14 +33,13 @@ val LocalTabGesturePosition = compositionLocalOf { mutableStateOf<Float?>(null) 
  * - 悬浮模式 (isFloating = true)：与 InstallerX-Revived / compose-miuix-ui 对齐的 Liquid Glass 液态玻璃悬浮导航栏。
  * - 标准模式 (isFloating = false)：使用原生 MIUIX NavigationBar + 背景毛玻璃模糊。
  *
- * 标签文案、图标与徽标条件统一读 [MAIN_TAB_DESCRIPTORS]（nav13），与侧栏 [MainNavigationRail]
+ * 标签文案与图标统一读 [MAIN_TAB_DESCRIPTORS]（nav13），与侧栏 [MainNavigationRail]
  * 及 Pager（MainContent）同源，本文件不再维护第二份标签表。
  */
 @Composable
 fun MainBottomBar(
     activeTab: RootComponent.MainTab,
     onTabSelected: (RootComponent.MainTab) -> Unit,
-    hasUnreadFeedBadge: Boolean,
     modifier: Modifier = Modifier,
     isFloating: Boolean = true,
     backdrop: Backdrop? = null,
@@ -68,16 +66,6 @@ fun MainBottomBar(
             },
             backdrop = backdrop,
             modifier = modifier,
-            badge = { index ->
-                val descriptor = descriptors.getOrNull(index)
-                if (descriptor != null &&
-                    shouldShowUnreadFeedBadge(descriptor, activeTab, hasUnreadFeedBadge)
-                ) {
-                    { Badge() }
-                } else {
-                    null
-                }
-            },
         )
     } else {
         // 标准固定底栏：应用 Backdrop Blur 96% 高密度毛玻璃与顶部分割线
@@ -116,11 +104,6 @@ fun MainBottomBar(
                     },
                     icon = descriptor.icon,
                     label = descriptor.label(strings),
-                    badge = if (shouldShowUnreadFeedBadge(descriptor, activeTab, hasUnreadFeedBadge)) {
-                        { Badge() }
-                    } else {
-                        null
-                    },
                 )
             }
         }

@@ -196,6 +196,35 @@ class CouiSearchAndDetailFixTest {
         )
     }
 
+    @Test
+    fun couiScaffoldProvidesSystemCardBackgroundFromCouiSurface() {
+        val scaffoldSource = locateSharedSourceFile("ui/coui/core/CouiScaffold.kt").readText()
+        assertTrue(
+            "CouiScaffold must provide LocalSystemCardBackgroundColor from the COUI surface color",
+            scaffoldSource.contains("LocalSystemCardBackgroundColor provides CouiTheme.colorScheme.surface"),
+        )
+        assertFalse(
+            "CouiScaffold must not provide the MIUIX surface color as the system card background",
+            scaffoldSource.contains("LocalSystemCardBackgroundColor provides MiuixTheme.colorScheme.surface"),
+        )
+
+        val commentsSource = locateSharedSourceFile("ui/coui/page/CouiCommentsScreen.kt").readText()
+        val overlaysSource = locateSharedSourceFile("ui/coui/component/CouiRootOverlays.kt").readText()
+        assertTrue(
+            "ProvideCouiTransitionLocals must be internal so pages outside the scaffold can reuse it",
+            scaffoldSource.contains("internal fun ProvideCouiTransitionLocals("),
+        )
+        assertTrue(
+            "CouiCommentsScreen must wrap its own Scaffold with the COUI transition locals",
+            commentsSource.contains("ProvideCouiTransitionLocals {") &&
+                !commentsSource.contains("ProvideTransitionViewportScope {"),
+        )
+        assertTrue(
+            "CouiNavigationRail must provide the COUI surface color for system card transitions",
+            overlaysSource.contains("LocalSystemCardBackgroundColor provides scheme.surface"),
+        )
+    }
+
     private fun locateSharedSourceFile(relativePath: String): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         val suffix = "src/main/kotlin/com/perol/pixez/shared/$relativePath"

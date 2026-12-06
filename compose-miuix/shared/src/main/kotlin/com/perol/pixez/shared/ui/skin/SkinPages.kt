@@ -12,11 +12,10 @@ import com.perol.pixez.shared.ui.state.MainFeedRestore
 import com.perol.pixez.shared.ui.state.NovelBrowsePageState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
 
-/** 底栏单项：文案、图标与未读标记由一级标签目录求值后传入，避免皮肤层反向依赖导航目录。 */
+/** 底栏单项：文案与图标由一级标签目录求值后传入，避免皮肤层反向依赖导航目录。 */
 internal data class SkinNavItem(
     val title: String,
     val icon: ImageVector,
-    val showBadge: Boolean,
     val tab: RootComponent.MainTab? = null,
 )
 

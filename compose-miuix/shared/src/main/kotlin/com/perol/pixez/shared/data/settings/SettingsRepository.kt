@@ -120,45 +120,7 @@ class SettingsRepository(
         get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.IS_AMOLED, false)
         set(value) { settings[SettingsKeys.IS_AMOLED] = value; notifyChanged() }
 
-    /**
-     * MIUIX 调色板风格索引，对应 [top.yukonga.miuix.kmp.theme.ThemePaletteStyle.entries] 顺序。
-     * 默认 0 即 TonalSpot，与 MIUIX 默认行为保持一致。
-     */
-    var miuixPaletteStyle: Int
-        get() = tracked().getIntWithLegacyFallback(SettingsKeys.MIUIX_PALETTE_STYLE, 0)
-        set(value) { settings[SettingsKeys.MIUIX_PALETTE_STYLE] = value; notifyChanged() }
-
-    /**
-     * 是否使用 Material 2025 色彩规范（Spec2025）。
-     * 仅在部分调色板风格下生效，其余风格会由 MIUIX 自动回退到 Spec2021。
-     */
-    var miuixUseSpec2025: Boolean
-        get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.MIUIX_USE_SPEC_2025, false)
-        set(value) { settings[SettingsKeys.MIUIX_USE_SPEC_2025] = value; notifyChanged() }
-
     // region 保存与下载
-    var saveMode: Int
-        get() {
-            // 旧版首次安装默认 0；若曾经设置过 is_helplessway，则按旧逻辑回退 1/2
-            val explicit: Int? = settings[SettingsKeys.SAVE_MODE]
-            if (explicit != null) return explicit
-            val isHelplessWay: Boolean? = settings.getBooleanWithLegacyFallbackOrNull(
-                SettingsKeys.IS_HELPLESS_WAY,
-            )
-            return when (isHelplessWay) {
-                true -> SAVE_MODE_LEGACY_HELPLESS
-                false -> SAVE_MODE_LEGACY_SAFE
-                else -> SAVE_MODE_DEFAULT
-            }
-        }
-        set(value) {
-            // Multiplatform Settings 各平台底层（SharedPreferences.Editor/NSUserDefaults 等）
-            // 对连续写入已做事务或延迟提交，先删旧键再写新键，避免异常路径下旧键残留导致读取歧义。
-            settings.remove(SettingsKeys.IS_HELPLESS_WAY)
-            settings[SettingsKeys.SAVE_MODE] = value
-            notifyChanged()
-        }
-
     var storePath: String?
         get() = tracked().getStringWithLegacyFallbackOrNull(SettingsKeys.STORE_PATH)
         set(value) { settings[SettingsKeys.STORE_PATH] = value; notifyChanged() }
@@ -214,16 +176,6 @@ class SettingsRepository(
     var languageNum: Int
         get() = tracked().getIntWithLegacyFallback(SettingsKeys.LANGUAGE_NUM, 0)
         set(value) { settings[SettingsKeys.LANGUAGE_NUM] = value; notifyChanged() }
-
-    /**
-     * 动态/关注页是否显示未读红点标记。
-     */
-    var hasUnreadFeedBadge: Boolean
-        get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.HAS_UNREAD_FEED_BADGE, false)
-        set(value) {
-            settings[SettingsKeys.HAS_UNREAD_FEED_BADGE] = value
-            notifyChanged()
-        }
 
     /**
      * 是否已完成初次启动向导流程。
@@ -348,15 +300,18 @@ class SettingsRepository(
         set(value) { settings[SettingsKeys.AUTO_TAG_WHEN_STAR] = value; notifyChanged() }
 
     /**
-     * 桌面小部件推荐类型：recom / day / week / month / day_male / day_female / news / follow。
+     * 桌面小部件推荐类型：recom / day / week / month / day_male / day_female / follow_illust。
+     * 历史取值 news / follow 与 rank 一律经 [normalizeWidgetIllustType] 归一，未知值回落 recom。
      */
     var widgetIllustType: String
-        get() = tracked().getStringWithLegacyFallback(
-            SettingsKeys.WIDGET_ILLUST_TYPE,
-            DEFAULT_WIDGET_ILLUST_TYPE,
+        get() = normalizeWidgetIllustType(
+            tracked().getStringWithLegacyFallback(
+                SettingsKeys.WIDGET_ILLUST_TYPE,
+                DEFAULT_WIDGET_ILLUST_TYPE,
+            ),
         )
         set(value) {
-            settings[SettingsKeys.WIDGET_ILLUST_TYPE] = value
+            settings[SettingsKeys.WIDGET_ILLUST_TYPE] = normalizeWidgetIllustType(value)
             notifyChanged()
         }
 
@@ -476,17 +431,6 @@ class SettingsRepository(
         }
 
     /**
-     * 平板模式：0=V:H, 1=V:V, 2=H:H。
-     */
-    var padMode: Int
-        get() = tracked().getIntWithLegacyFallback(SettingsKeys.PAD_MODE, 0)
-            .coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
-        set(value) {
-            settings[SettingsKeys.PAD_MODE] = value.coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
-            notifyChanged()
-        }
-
-    /**
      * 竖屏固定网格列数（2-6）。
      */
     var crossCount: Int
@@ -516,21 +460,6 @@ class SettingsRepository(
         get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.USE_FLOATING_BOTTOM_BAR, true)
         set(value) {
             settings[SettingsKeys.USE_FLOATING_BOTTOM_BAR] = value
-            notifyChanged()
-        }
-
-    /**
-     * 悬浮底栏液态玻璃折射强度等级。
-     * 0: 弱 (16dp)
-     * 1: 标准 (24dp)
-     * 2: 强 (36dp - 默认)
-     * 3: 超强 (48dp)
-     * 4: 极致 (64dp)
-     */
-    var liquidRefractionLevel: Int
-        get() = tracked().getIntWithLegacyFallback(SettingsKeys.LIQUID_REFRACTION_LEVEL, 2)
-        set(value) {
-            settings[SettingsKeys.LIQUID_REFRACTION_LEVEL] = value
             notifyChanged()
         }
 
@@ -626,23 +555,21 @@ class SettingsRepository(
 
     /**
      * 系统级原生窗口卡片转场协议模式（`"auto"` / `"official"` / `"oplus_legacy"` / `"vivo_oneshot"` / `"xiaomi_rounded"` / `"off"`）。
+     * 读写均归一化：未知值与空值回落 `"auto"`。
      */
     var systemCardTransitionMode: String
-        get() = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
-            .fromStorageValue(settings.getStringWithLegacyFallbackOrNull("system_card_transition_mode"))
+        get() = SystemCardTransitionPreference
+            .fromStorageValue(settings.getStringWithLegacyFallbackOrNull(SettingsKeys.SYSTEM_CARD_TRANSITION_MODE))
             .storageValue
         set(value) {
-            val normalized = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
-                .fromStorageValue(value)
-                .storageValue
-            settings["system_card_transition_mode"] = normalized
+            val normalized = SystemCardTransitionPreference.fromStorageValue(value).storageValue
+            settings[SettingsKeys.SYSTEM_CARD_TRANSITION_MODE] = normalized
             notifyChanged()
         }
 
     /** 读取强类型系统级卡片转场偏好。 */
-    var systemCardTransitionPreference: com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
-        get() = com.perol.pixez.shared.ui.navigation.animation.system.SystemCardTransitionPreference
-            .fromStorageValue(systemCardTransitionMode)
+    var systemCardTransitionPreference: SystemCardTransitionPreference
+        get() = SystemCardTransitionPreference.fromStorageValue(systemCardTransitionMode)
         set(value) {
             systemCardTransitionMode = value.storageValue
         }
@@ -668,9 +595,9 @@ class SettingsRepository(
     }
 
     companion object {
-        // 与旧版 lib/store/user_setting.dart 中 ImageHost / NetworkMode.ech 保持一致
+        // 与旧版 lib/store/user_setting.dart 中 ImageHost 保持一致；网络模式默认走兼容档（历史默认 ech 已归一）
         private const val DEFAULT_PICTURE_SOURCE = "i.pximg.net"
-        private const val DEFAULT_NETWORK_MODE = "ech"
+        private const val DEFAULT_NETWORK_MODE = HttpEngineDefaults.MODE_COMPAT
         private const val DEFAULT_WELCOME_PAGE_TYPE = "home"
         private const val DEFAULT_WIDGET_ILLUST_TYPE = "recom"
 
@@ -680,21 +607,12 @@ class SettingsRepository(
         // 默认保存格式，与原 Flutter 版 intialFormat 保持一致
         private const val DEFAULT_SAVE_FORMAT = "{illust_id}_p{part}"
 
-        // 旧版 save_mode 取值：0 默认、1 旧安全模式、2 旧 helpless 模式
-        private const val SAVE_MODE_DEFAULT = 0
-        private const val SAVE_MODE_LEGACY_SAFE = 1
-        private const val SAVE_MODE_LEGACY_HELPLESS = 2
-
         // 跨适配宽度阈值范围与默认自适应基准宽度（160dp：手机竖屏 2 列，平板/横屏 3~6 列）
         private const val DEFAULT_CROSS_ADAPTER_WIDTH = 160
 
         /** 跨适配网格宽度阈值上下限（dp）：仓库读写 coerce 与设置页滑杆共用同一来源。 */
         const val CROSS_ADAPTER_WIDTH_MIN = 50
         const val CROSS_ADAPTER_WIDTH_MAX = 2160
-
-        // 平板模式取值范围：0=V:H, 1=V:V, 2=H:H
-        private const val PAD_MODE_MIN = 0
-        private const val PAD_MODE_MAX = 2
 
         // 固定网格列数范围
         const val CROSS_COUNT_MIN = 2
@@ -703,10 +621,24 @@ class SettingsRepository(
         /** 固定网格列数下拉选项，设置页与仓库夹取范围共用同一来源。 */
         val CROSS_COUNT_OPTIONS: List<String> = (CROSS_COUNT_MIN..CROSS_COUNT_MAX).map(Int::toString)
 
-        /** 统一把引导页历史取值（direct / sni）收敛为网络层与设置页约定的契约值。 */
+        /**
+         * 小组件推荐类型归一：news / follow 合并为 follow_illust（关注用户新作），rank 归一为 day，
+         * 其余未知值回落 recom。
+         */
+        fun normalizeWidgetIllustType(type: String): String = when (type) {
+            "news", "follow", "follow_illust" -> WIDGET_ILLUST_TYPE_FOLLOW
+            "rank", "day" -> "day"
+            "recom", "week", "month", "day_male", "day_female" -> type
+            else -> DEFAULT_WIDGET_ILLUST_TYPE
+        }
+
+        /** 小组件「动态」存储值：关注用户新作（与上游 follow_illust 一致）。 */
+        const val WIDGET_ILLUST_TYPE_FOLLOW = "follow_illust"
+
+        /** 统一把历史取值（direct / sni / ech）收敛为网络层与设置页约定的契约值。 */
         fun normalizeNetworkMode(mode: String): String = when (mode) {
             "direct" -> HttpEngineDefaults.MODE_STANDARD
-            "sni" -> DEFAULT_NETWORK_MODE
+            "sni", "ech" -> HttpEngineDefaults.MODE_COMPAT
             else -> mode
         }
     }

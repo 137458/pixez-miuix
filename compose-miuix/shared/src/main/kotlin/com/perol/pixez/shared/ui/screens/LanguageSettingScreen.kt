@@ -87,7 +87,6 @@ fun LanguageSettingScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
-                    SmallTitle(text = strings.settingLanguage)
                     top.yukonga.miuix.kmp.basic.Card(
                         modifier = Modifier
                             .fillMaxWidth()

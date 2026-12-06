@@ -34,9 +34,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +73,7 @@ import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
+import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardBackgroundColor
 import kotlinx.coroutines.delay
 
 /** 将 [CouiTheme.colorScheme] 适配为 [MarkdownTextColors]，避免 COUI 页面回退读取 MIUIX 主题色。 */
@@ -260,6 +261,9 @@ internal fun CouiNavigationRail(
     val strings = LocalStrings.current
     val safeIndex = selectedIndex.coerceIn(0, items.lastIndex)
 
+    // 侧栏直接挂在根层、在任何页面骨架之外：系统卡片转场的垫底色必须在这里改取 COUI 表面色，
+    // 否则搜索入口的圆角透明边缘会垫到根层 MIUIX 表面色。
+    CompositionLocalProvider(LocalSystemCardBackgroundColor provides scheme.surface) {
     Row(modifier = modifier.fillMaxHeight()) {
         val railInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
         Column(
@@ -302,15 +306,6 @@ internal fun CouiNavigationRail(
                             colorFilter = ColorFilter.tint(tint),
                             modifier = Modifier.size(22.dp),
                         )
-                        if (item.showBadge) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(scheme.accent),
-                            )
-                        }
                     }
                     BasicText(
                         text = item.title,
@@ -376,5 +371,6 @@ internal fun CouiNavigationRail(
                 .fillMaxHeight()
                 .background(scheme.outlineVariant),
         )
+    }
     }
 }

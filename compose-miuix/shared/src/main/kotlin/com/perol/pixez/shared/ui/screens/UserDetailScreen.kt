@@ -52,6 +52,7 @@ import com.perol.pixez.shared.ui.components.actionFailureMessage
 import com.perol.pixez.shared.ui.components.buildUserCopyInfo
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.runClipboardShare
+import com.perol.pixez.shared.ui.mirrorInRtl
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.GridScrollPosition
@@ -348,6 +349,7 @@ private fun UserDetailTopAppBar(
                         Icon(
                             imageVector = MiuixIcons.Back,
                             contentDescription = strings.back,
+                            modifier = Modifier.mirrorInRtl(),
                         )
                     }
                 }

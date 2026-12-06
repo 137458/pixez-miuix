@@ -54,9 +54,9 @@ internal fun CouiLanguageSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_language", contentType = "section") {
-            CouiSettingSection(title = strings.settingLanguage) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
-                    title = strings.settingLanguage,
+                    title = strings.languageSettingRowTitle,
                     items = languageLabels,
                     selectedIndex = selectedIndex,
                     summary = selectedLanguage.code,

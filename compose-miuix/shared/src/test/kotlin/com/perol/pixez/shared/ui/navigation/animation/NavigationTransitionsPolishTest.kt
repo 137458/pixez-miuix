@@ -2,12 +2,12 @@ package com.perol.pixez.shared.ui.navigation.animation
 
 import android.os.Build
 import androidx.compose.ui.unit.LayoutDirection
-import com.perol.pixez.shared.data.model.SpotlightArticle
 import com.perol.pixez.shared.ui.navigation.Config
-import com.perol.pixez.shared.ui.navigation.isModalRoute
+import com.perol.pixez.shared.ui.navigation.ContainerTargetIds
+import com.perol.pixez.shared.ui.navigation.toTransitionTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NavigationTransitionsPolishTest {
@@ -61,21 +61,26 @@ class NavigationTransitionsPolishTest {
     }
 
     @Test
-    fun `resolveModalDismissOutcome 与 isModalRoute 规则一致`() {
-        assertEquals(DragBackOutcome.COMMIT, resolveModalDismissOutcome(progress = 0.22f, velocityYPxPerSec = 0f))
-        assertEquals(DragBackOutcome.CANCEL, resolveModalDismissOutcome(progress = 0.21f, velocityYPxPerSec = 0f))
-        assertEquals(DragBackOutcome.COMMIT, resolveModalDismissOutcome(progress = 0.05f, velocityYPxPerSec = 1400f))
-        assertEquals(DragBackOutcome.CANCEL, resolveModalDismissOutcome(progress = 0.05f, velocityYPxPerSec = 1399f))
+    fun `无锚点容器路由不再分配转场目标`() {
+        // 这些容器路由没有任何 containerTransitionBounds 锚点登记，分配目标只会得到恒假的 canAttempt
+        assertNull(Config.AISetting(showAI = true).toTransitionTarget())
+        assertNull(Config.Thanks.toTransitionTarget())
+        assertNull(Config.RecomUserList.toTransitionTarget())
+        assertNull(Config.RelatedIllusts(illustId = 1L).toTransitionTarget())
+        assertNull(Config.IllustSeries(seriesId = 1L).toTransitionTarget())
+        assertNull(Config.UserFollowList(userId = 1L).toTransitionTarget())
+        assertNull(Config.UserFollowerList(userId = 1L).toTransitionTarget())
+        assertNull(Config.UserRelatedList(userId = 1L).toTransitionTarget())
+        assertNull(Config.UserNovelList(userId = 1L).toTransitionTarget())
 
-        // 评论页已切为以评论卡片为锚点的卡片展开转场
-        assertFalse(Config.Comments(illustId = 1L).isModalRoute())
-        assertFalse(Config.Comments(illustId = 1L, isNovel = true).isModalRoute())
-        assertFalse(Config.IllustDetail(1L).isModalRoute())
-        assertFalse(Config.NovelViewer(1L).isModalRoute())
-        assertFalse(
-            Config.SpotlightDetail(
-                SpotlightArticle(1L, "t", "t", "u", "a", "d"),
-            ).isModalRoute(),
+        // 已登记锚点的容器路由保持稳定唯一目标
+        assertEquals(
+            TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SETTINGS),
+            Config.Settings.toTransitionTarget(),
+        )
+        assertEquals(
+            TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SEARCH),
+            Config.Search("miku").toTransitionTarget(),
         )
     }
 

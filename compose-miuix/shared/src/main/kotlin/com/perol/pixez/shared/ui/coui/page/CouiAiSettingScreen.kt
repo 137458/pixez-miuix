@@ -64,7 +64,7 @@ internal fun CouiAiSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_ai_display", contentType = "section") {
-            CouiSettingSection(title = strings.aiDisplayOptions) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
                     title = strings.aiDisplayOptions,
                     items = options.map { it.second.first },

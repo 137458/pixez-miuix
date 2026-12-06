@@ -2,8 +2,6 @@ package com.perol.pixez.shared.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -13,8 +11,8 @@ import kotlin.test.assertTrue
 /**
  * 主题策略纯函数（nav10）回归：设置快照 -> 主题参数的映射与渲染结果逐字段等价。
  *
- * 断言的是从 RootContent 原样搬迁过来的映射规则，覆盖明暗三态、AMOLED、
- * 动态色开关与 palette 索引越界；这些组合正是主题设置页会写出的取值。
+ * 断言的是从 RootContent 原样搬迁过来的映射规则，覆盖明暗三态、AMOLED 与动态色开关；
+ * 这些组合正是主题设置页会写出的取值。
  */
 class AppThemeSpecTest {
 
@@ -23,15 +21,11 @@ class AppThemeSpecTest {
         isAmoled: Boolean = false,
         useDynamicColor: Boolean = false,
         seedColor: Int = 0xFF3482FF.toInt(),
-        paletteStyleIndex: Int = 0,
-        useSpec2025: Boolean = false,
     ) = AppThemeSettings(
         themeMode = themeMode,
         isAmoled = isAmoled,
         useDynamicColor = useDynamicColor,
         seedColor = seedColor,
-        paletteStyleIndex = paletteStyleIndex,
-        useSpec2025 = useSpec2025,
     )
 
     @Test
@@ -106,40 +100,8 @@ class AppThemeSpecTest {
     }
 
     @Test
-    fun `palette 索引越界回退 TonalSpot 且有效索引按枚举顺序映射`() {
-        assertEquals(
-            ThemePaletteStyle.TonalSpot,
-            resolveAppThemeSpec(settings(paletteStyleIndex = -1), systemInDarkTheme = false).paletteStyle,
-            "负索引回退默认调色板",
-        )
-        assertEquals(
-            ThemePaletteStyle.TonalSpot,
-            resolveAppThemeSpec(settings(paletteStyleIndex = 999), systemInDarkTheme = false).paletteStyle,
-            "越界索引回退默认调色板",
-        )
-        val valid = ThemePaletteStyle.entries.size - 1
-        assertEquals(
-            ThemePaletteStyle.entries[valid],
-            resolveAppThemeSpec(settings(paletteStyleIndex = valid), systemInDarkTheme = false).paletteStyle,
-            "有效索引按 ThemePaletteStyle 枚举顺序映射",
-        )
-    }
-
-    @Test
-    fun `Spec2025 开关决定色彩规范`() {
-        assertEquals(
-            ThemeColorSpec.Spec2021,
-            resolveAppThemeSpec(settings(useSpec2025 = false), systemInDarkTheme = false).colorSpec,
-        )
-        assertEquals(
-            ThemeColorSpec.Spec2025,
-            resolveAppThemeSpec(settings(useSpec2025 = true), systemInDarkTheme = false).colorSpec,
-        )
-    }
-
-    @Test
     fun `主题参数整体对同一快照稳定`() {
-        val snapshot = settings(themeMode = 2, isAmoled = true, paletteStyleIndex = 2, useSpec2025 = true)
+        val snapshot = settings(themeMode = 2, isAmoled = true)
         val first = resolveAppThemeSpec(snapshot, systemInDarkTheme = false)
         val second = resolveAppThemeSpec(snapshot, systemInDarkTheme = false)
         assertTrue(first == second, "同一设置快照必须解析出相等结果（remember 键稳定）")

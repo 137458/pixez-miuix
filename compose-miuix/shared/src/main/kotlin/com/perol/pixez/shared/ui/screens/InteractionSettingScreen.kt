@@ -32,7 +32,6 @@ import com.perol.pixez.shared.ui.navigation.animation.system.label
 import com.perol.pixez.shared.ui.navigation.animation.system.resolveSystemCardTransitionSummary
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.foundation.background
@@ -51,6 +50,7 @@ fun InteractionSettingScreen(
     // 页面状态：从 SettingsRepository 读取当前交互相关设置，用于驱动 Switch 的显示与回写。
     var isReturnAgainToExit by remember { mutableStateOf(settingsRepository.isReturnAgainToExit) }
     var swipeChangeArtwork by remember { mutableStateOf(settingsRepository.swipeChangeArtwork) }
+    var longPressSaveConfirm by remember { mutableStateOf(settingsRepository.longPressSaveConfirm) }
     var systemCardPreference by remember { mutableStateOf(settingsRepository.systemCardTransitionPreference) }
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     val hostContext = LocalContext.current
@@ -96,7 +96,6 @@ fun InteractionSettingScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
-                    SmallTitle(text = strings.interactionSettingTitle)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         SwitchPreference(
                             title = strings.interactionSettingSwipeChange,
@@ -114,6 +113,15 @@ fun InteractionSettingScreen(
                             onCheckedChange = { checked ->
                                 isReturnAgainToExit = checked
                                 settingsRepository.isReturnAgainToExit = checked
+                            },
+                        )
+                        SwitchPreference(
+                            title = strings.longPressSaveConfirm,
+                            summary = if (longPressSaveConfirm) strings.longPressSaveConfirmSummaryOn else strings.longPressSaveConfirmSummaryOff,
+                            checked = longPressSaveConfirm,
+                            onCheckedChange = { checked ->
+                                longPressSaveConfirm = checked
+                                settingsRepository.longPressSaveConfirm = checked
                             },
                         )
                         OverlayDropdownPreference(

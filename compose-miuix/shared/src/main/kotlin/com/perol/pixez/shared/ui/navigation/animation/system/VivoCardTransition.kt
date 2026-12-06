@@ -7,11 +7,9 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.WindowManager
 import com.itgsa.animation.sharedview.ViewAnimationListener
 import com.itgsa.animation.sharedview.ViewAnimationManager
 import io.github.aakira.napier.Napier
-import java.lang.ref.WeakReference
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -26,7 +24,6 @@ internal object VivoCardTransition {
         val started: Class<*>,
         val finished: Class<*>,
         val blur: Method?,
-        val cancelReturn: Method?,
     )
 
     private val protocol: Protocol? by lazy {
@@ -52,12 +49,6 @@ internal object VivoCardTransition {
                 started,
                 finished,
                 optional(ActivityOptions::class.java, "setOneShotEnableBlur", Boolean::class.javaPrimitiveType!!),
-                optional(
-                    WindowManager::class.java,
-                    "onViewPositionChanged",
-                    Int::class.javaPrimitiveType!!,
-                    Int::class.javaPrimitiveType!!,
-                ),
             )
         } catch (_: ClassNotFoundException) {
             null
@@ -78,7 +69,6 @@ internal object VivoCardTransition {
     val available: Boolean get() = protocol != null
     val configurableBlur: Boolean get() = protocol?.blur != null
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var runningReturn = WeakReference<Opening>(null)
 
     internal class CallbackPhase(val open: Boolean) {
         var started = false
@@ -86,25 +76,18 @@ internal object VivoCardTransition {
     }
 
     internal class Opening internal constructor(
-        source: Activity,
         private val listener: ViewAnimationListener,
     ) {
-        private val source = WeakReference(source)
         lateinit var options: Bundle
             internal set
         private var pendingReturn: Bundle? = null
         private var suppressReturn = false
-        private var returnRunning = false
-        private var cancellationRequested = false
         private var abandoned = false
         private var returnPhase: CallbackPhase? = null
 
         internal fun beginPhase(open: Boolean): CallbackPhase = CallbackPhase(open).also {
             if (!open) {
                 returnPhase = it
-                returnRunning = false
-                cancellationRequested = false
-                if (runningReturn.get() === this) runningReturn.clear()
             }
         }
 
@@ -113,11 +96,6 @@ internal object VivoCardTransition {
             if (started && phase.started) return
             if (started) phase.started = true else phase.finished = true
             val mode = if (phase.open) ViewAnimationManager.ANIM_MODE_OPEN else ViewAnimationManager.ANIM_MODE_BACK
-            if (!phase.open) {
-                returnRunning = started
-                if (started) runningReturn = WeakReference(this)
-                else if (runningReturn.get() === this) runningReturn.clear()
-            }
             if (started) listener.onAnimationStart(mode) else listener.onAnimationEnd(mode)
         }
 
@@ -129,9 +107,6 @@ internal object VivoCardTransition {
             blurEnabled: Boolean,
         ) {
             returnPhase = null
-            returnRunning = false
-            cancellationRequested = false
-            if (runningReturn.get() === this) runningReturn.clear()
             suppressReturn = !enabled
             pendingReturn = if (enabled && bounds != null) {
                 makeOptions(this, bitmap, bounds, radius, open = false, blurEnabled = blurEnabled)?.toBundle()
@@ -160,33 +135,13 @@ internal object VivoCardTransition {
             }
         }
 
-        internal fun cancelReturn(requester: Activity): Boolean {
-            if (abandoned || !returnRunning || cancellationRequested || source.get() !== requester ||
-                !requester.window.decorView.hasWindowFocus()
-            ) return false
-            val cancel = protocol?.cancelReturn ?: return false
-            return try {
-                cancel.invoke(requester.windowManager, 0, 0)
-                cancellationRequested = true
-                true
-            } catch (error: ReflectiveOperationException) {
-                Napier.w(tag = TAG, throwable = cause(error)) { "OneShot 收回取消请求失败" }
-                false
-            } catch (error: SecurityException) {
-                Napier.w(tag = TAG, throwable = error) { "系统拒绝 OneShot 收回取消请求" }
-                false
-            }
-        }
-
         fun abandon() {
             abandoned = true
             pendingReturn = null
-            if (runningReturn.get() === this) runningReturn.clear()
         }
     }
 
     fun open(
-        source: Activity,
         bitmap: Bitmap,
         bounds: Rect,
         radius: Float,
@@ -194,14 +149,12 @@ internal object VivoCardTransition {
         listener: ViewAnimationListener,
     ): Opening? {
         if (protocol == null) return null
-        val opening = Opening(source, listener)
+        val opening = Opening(listener)
         val options = makeOptions(opening, bitmap, bounds, radius, open = true, blurEnabled = blurEnabled)
             ?: return null
         opening.options = options.toBundle()
         return opening
     }
-
-    fun cancelRunningReturn(source: Activity): Boolean = runningReturn.get()?.cancelReturn(source) == true
 
     private fun makeOptions(
         opening: Opening,

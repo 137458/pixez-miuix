@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
+import com.perol.pixez.shared.ui.coui.core.ProvideCouiTransitionLocals
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -274,7 +274,7 @@ internal fun CouiCommentsScreen(
         if (inputFocused) showEmojiPanel = false
     }
 
-    ProvideTransitionViewportScope {
+    ProvideCouiTransitionLocals {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()

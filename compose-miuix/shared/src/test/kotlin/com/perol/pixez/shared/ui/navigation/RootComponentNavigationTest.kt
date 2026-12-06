@@ -174,22 +174,6 @@ class RootComponentNavigationTest {
         collector.cancel()
     }
 
-    @Test
-    fun `切到动态标签经点击与滑动两个入口都清除未读标记`() {
-        val settings = newSettings("com/perol/pixez/test/nav/tab/badge")
-        val component = createComponent(settings)
-
-        settings.hasUnreadFeedBadge = true
-        component.onMainTabSelected(RootComponent.MainTab.New)
-        assertEquals(RootComponent.MainTab.New, component.selectedTab.value)
-        assertFalse(settings.hasUnreadFeedBadge, "点击切到动态标签应清除未读标记")
-
-        // 重置标记后从 Pager 滑动入口再验证一次。
-        settings.hasUnreadFeedBadge = true
-        component.onPageSwiped(RootComponent.MainTab.New)
-        assertFalse(settings.hasUnreadFeedBadge, "滑动切到动态标签应清除未读标记")
-    }
-
     // endregion
 
     // region 返回：onBack 消费语义

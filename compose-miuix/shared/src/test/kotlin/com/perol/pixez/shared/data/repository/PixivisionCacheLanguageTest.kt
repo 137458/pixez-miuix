@@ -1,6 +1,7 @@
 package com.perol.pixez.shared.data.repository
 
 import com.perol.pixez.shared.data.settings.SettingsRepository
+import com.perol.pixez.shared.testutil.InMemorySettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond

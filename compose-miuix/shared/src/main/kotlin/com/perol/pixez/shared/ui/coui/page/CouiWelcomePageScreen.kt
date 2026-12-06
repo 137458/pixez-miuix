@@ -1,6 +1,7 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,14 @@ internal fun CouiWelcomePageScreen(
         )
     }
 
+    // 旧版本可能把欢迎页存成已下线的搜索页：初始化时一次性迁移回首页，
+    // 否则切回 MIUIX 皮肤仍会落到搜索页。
+    LaunchedEffect(Unit) {
+        if (settingsRepository.welcomePageType == "search") {
+            settingsRepository.welcomePageType = "home"
+        }
+    }
+
     val options = remember(strings) {
         listOf(
             "home" to strings.tabRecommend,
@@ -46,7 +55,7 @@ internal fun CouiWelcomePageScreen(
         item(key = "coui_welcome_page", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionStartup) {
                 CouiMenuSelectRow(
-                    title = strings.settingWelcomePage,
+                    title = strings.welcomePageRowTitle,
                     items = options.map { it.second },
                     selectedIndex = options.indexOfFirst { it.first == selectedType }.coerceAtLeast(0),
                     onSelect = { index ->

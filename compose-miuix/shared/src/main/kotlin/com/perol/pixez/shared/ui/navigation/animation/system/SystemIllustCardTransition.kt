@@ -204,12 +204,6 @@ object SystemIllustCardTransition {
 
     fun canAttempt(
         activity: ComponentActivity,
-        illustId: Long,
-        preference: SystemCardTransitionPreference = SystemCardTransitionPreference.AUTO,
-    ): Boolean = canAttempt(activity, TransitionTarget(TransitionTargetKind.Illust, illustId), preference)
-
-    fun canAttempt(
-        activity: ComponentActivity,
         target: TransitionTarget,
         preference: SystemCardTransitionPreference = SystemCardTransitionPreference.AUTO,
     ): Boolean {
@@ -223,8 +217,6 @@ object SystemIllustCardTransition {
             capabilityAvailable = capability?.available == true,
         )
     }
-
-    fun hasSession(token: String?): Boolean = token != null && token in sessions
 
     fun updateDisplayedIllust(
         token: String?,
@@ -249,21 +241,6 @@ object SystemIllustCardTransition {
         val target = config.toTransitionTarget() ?: return false
         return tryOpen(activity, target, buildIntent, isCurrent, preference)
     }
-
-    /** false 表示未启动系统窗口，调用方回退原有 CardExpandLayer 导航。 */
-    suspend fun tryOpen(
-        activity: ComponentActivity,
-        illustId: Long,
-        buildIntent: (sessionToken: String) -> Intent,
-        isCurrent: () -> Boolean,
-        preference: SystemCardTransitionPreference = SystemCardTransitionPreference.AUTO,
-    ): Boolean = tryOpen(
-        activity = activity,
-        target = TransitionTarget(TransitionTargetKind.Illust, illustId),
-        buildIntent = buildIntent,
-        isCurrent = isCurrent,
-        preference = preference,
-    )
 
     /** false 表示未启动系统窗口，调用方回退原有 CardExpandLayer 导航。 */
     suspend fun tryOpen(
@@ -390,7 +367,7 @@ object SystemIllustCardTransition {
             }
             val optionsBundle = when (capability.method) {
                 SystemCardTransitionMethod.VIVO_ONESHOT ->
-                    VivoCardTransition.open(activity, thumbnail, bounds, radius, blurEnabled = true, listener)
+                    VivoCardTransition.open(thumbnail, bounds, radius, blurEnabled = true, listener)
                         ?.also { session.vivoOpening = it }?.options
                 SystemCardTransitionMethod.OPLUS_LEGACY ->
                     OplusCardTransition.open(activity, thumbnail, bounds, radius, sourceBackgroundColor, listener)
@@ -415,7 +392,8 @@ object SystemIllustCardTransition {
             latestWindowRequestToken = token
             while (sessions.size >= MAX_SESSIONS) {
                 val oldestKey = sessions.entries.firstOrNull()?.key ?: break
-                sessions.remove(oldestKey)?.vivoOpening?.abandon()
+                val evicted = sessions.remove(oldestKey) ?: break
+                evictSession(oldestKey, evicted)
             }
             sessions[token] = session
             var launched = false
@@ -473,6 +451,46 @@ object SystemIllustCardTransition {
             }
         }
     }
+
+    /**
+     * 淘汰最旧会话：按该会话实际命中的系统协议结束其未完成的窗口动画，
+     * 并在确认位图已无在途引用后释放，避免会话数触顶时大位图长期滞留。
+     */
+    private fun evictSession(token: String, session: Session) {
+        session.vivoOpening?.abandon()
+        if (hasUnfinishedWindowAnimation(session)) {
+            when (session.method) {
+                SystemCardTransitionMethod.OPLUS_LEGACY -> OplusCardTransition.cancel()
+                SystemCardTransitionMethod.OFFICIAL -> runCatching {
+                    ViewAnimationManager.cancelCurrentViewAnimation()
+                }
+                else -> Unit
+            }
+        }
+        if (hasInFlightThumbnailReference(token, session)) return
+        runCatching {
+            if (!session.thumbnail.isRecycled) session.thumbnail.recycle()
+        }.onFailure { error ->
+            Napier.w(tag = TAG, throwable = error) { "淘汰会话位图释放失败 session=$token" }
+        }
+    }
+
+    /** 该会话是否仍可能有未完成的系统窗口动画；协议取消接口是全局语义，只在确有在途动画时调用。 */
+    private fun hasUnfinishedWindowAnimation(session: Session): Boolean =
+        when (session.motionTracker.currentPhase) {
+            SystemWindowMotionPhase.RETURNED,
+            SystemWindowMotionPhase.RETURN_CANCELLED -> false
+            else -> true
+        }
+
+    /**
+     * 位图是否仍可能被系统窗口转场持有：最新一次窗口请求尚未收尾、
+     * 其他会话共享同一张位图，或该会话窗口动画尚未进入终态（系统侧仍可能读取该位图）。
+     */
+    private fun hasInFlightThumbnailReference(token: String, session: Session): Boolean =
+        latestWindowRequestToken == token ||
+            sessions.values.any { it.thumbnail === session.thumbnail } ||
+            hasUnfinishedWindowAnimation(session)
 
     fun refreshReturn(
         activity: Activity,

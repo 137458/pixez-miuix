@@ -22,6 +22,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.i18n.formatFileSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,13 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
-import com.perol.pixez.shared.data.model.BoardInfo
-import com.perol.pixez.shared.data.repository.ReleaseInfo
 import com.perol.pixez.shared.platform.openDefaultAppSettings
 import com.perol.pixez.shared.AppInfo
 import com.perol.pixez.shared.ui.components.LocalToastSink
@@ -73,11 +73,15 @@ import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.squircle.squircleClip
 
 /**
- * 设置页：分组展示账号、启动、通用、主题、交互、网络、屏蔽、隐私、收藏、分享、画质、保存、显示、下载、存储、关于等入口。
+ * 设置页：按 7 个分组展示入口。
  *
- * 账号分组包含账号信息入口（已登录时）；通用分组包含语言设置、小部件推荐类型、历史记录；
- * 交互分组包含异形屏/H 限制/返回再退出/滑动切换作品开关；显示分组包含「跨适配设置」与「布局设置」；
- * 下载分组包含下载设置、下载历史、下载任务；存储分组包含清除缓存与应用数据；关于分组包含公告板、更新设置、关于 PixEz。
+ * 1 账号管理（账号卡片、我的资料与收藏、账号管理、账号信息；凭证失效时给出重新登录入口）；
+ * 2 外观与显示（主题、布局、语言、欢迎页、分享格式、新手向导）；
+ * 3 画质与保存（画质、下载设置、下载任务、下载历史）；
+ * 4 浏览与交互（交互设置、小部件推荐类型、历史记录、收藏标签）；
+ * 5 内容过滤与屏蔽（屏蔽设置）；
+ * 6 网络、缓存与数据（默认打开链接、网络、清除缓存、数据导出）；
+ * 7 关于与更新（公告板、更新设置、关于 PixEz）。
  */
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
@@ -139,6 +143,8 @@ fun SettingsScreen(
     var boardList by remember(boardRepository) { mutableStateOf(boardRepository.cachedBoardList) }
     val settingsRepository = LocalSettingsRepository.current
     var releaseInfo by remember(updateRepository) { mutableStateOf(updateRepository.cachedReleaseInfo) }
+    // 订阅设置变更版本号：忽略某版本后 ignoreUpdateVersion 变化时更新行的徽标要随之刷新。
+    val changeVersion = settingsRepository.changeVersion.collectAsState().value
 
     // 页面进入时异步加载公告列表与最新版本信息。
     LaunchedEffect(boardRepository) {
@@ -187,7 +193,7 @@ fun SettingsScreen(
                 ) {
 
             // ── 1. 账号管理 ──
-            item {
+            item(key = "settings_account", contentType = "section") {
                 SmallTitle(text = strings.settingSectionAccount)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     AccountSection(
@@ -248,9 +254,9 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 2. 界面与个性化 ──
-            item {
-                SmallTitle(text = strings.settingSectionTheme)
+            // ── 2. 外观与显示 ──
+            item(key = "settings_appearance", contentType = "section") {
+                SmallTitle(text = strings.settingSectionAppearance)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
                         title = strings.settingTheme,
@@ -291,7 +297,7 @@ fun SettingsScreen(
             }
 
             // ── 3. 画质与保存 ──
-            item {
+            item(key = "settings_quality", contentType = "section") {
                 SmallTitle(text = strings.settingSectionQualitySave)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
@@ -322,7 +328,7 @@ fun SettingsScreen(
             }
 
             // ── 4. 浏览与交互 ──
-            item {
+            item(key = "settings_general", contentType = "section") {
                 SmallTitle(text = strings.settingSectionGeneral)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
@@ -353,7 +359,7 @@ fun SettingsScreen(
             }
 
             // ── 5. 内容过滤与屏蔽 ──
-            item {
+            item(key = "settings_shield", contentType = "section") {
                 SmallTitle(text = strings.settingSectionShieldPrivacy)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
@@ -365,9 +371,9 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 6. 系统与数据 ──
-            item {
-                SmallTitle(text = strings.settingSectionStorage)
+            // ── 6. 网络、缓存与数据 ──
+            item(key = "settings_system_network", contentType = "section") {
+                SmallTitle(text = strings.settingSectionSystemNetwork)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     BasicComponent(
                         title = strings.platformSettingDefaultOpenLinks,
@@ -427,7 +433,7 @@ fun SettingsScreen(
             }
 
             // ── 7. 关于与更新 ──
-            item {
+            item(key = "settings_about", contentType = "section") {
                 SmallTitle(text = strings.settingSectionAbout)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     if (!boardList.isNullOrEmpty()) {
@@ -438,7 +444,10 @@ fun SettingsScreen(
                             modifier = Modifier.containerTransitionBounds(Config.Board),
                         )
                     }
-                    val hasNewUpdate = releaseInfo?.isNew == true && releaseInfo?.versionName != settingsRepository.ignoreUpdateVersion
+                    val hasNewUpdate = remember(releaseInfo, settingsRepository.ignoreUpdateVersion, changeVersion) {
+                        releaseInfo?.isNew == true &&
+                            releaseInfo?.versionName != settingsRepository.ignoreUpdateVersion
+                    }
                     ArrowPreference(
                         title = strings.settingUpdate,
                         summary = if (hasNewUpdate) strings.updateFoundNew.format(releaseInfo?.versionName ?: "", AppInfo.VERSION_NAME) else strings.settingUpdateSummary,
@@ -519,14 +528,20 @@ private fun AccountSection(
                     Text(
                         text = account.name,
                         style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "@${account.account}",
+                        text = strings.accountHandle.format(account.account),
                         style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "ID: ${account.userId}",
+                        text = strings.accountIdLabel.format(account.userId),
                         style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

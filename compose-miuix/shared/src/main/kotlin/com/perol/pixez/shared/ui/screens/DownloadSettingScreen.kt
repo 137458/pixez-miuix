@@ -28,6 +28,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.repository.DownloadRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
+import com.perol.pixez.shared.ui.components.LocalToastSink
+import com.perol.pixez.shared.ui.components.ToastData
+import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.platform.rememberDirectoryPicker
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
@@ -53,8 +56,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 
 /**
- * 下载设置页：管理保存路径、保存模式、保存格式、脚本文件名、
- * Sanity 文件夹、同时下载任务数、单文件夹模式。
+ * 下载设置页：管理保存路径、在文件夹中定位、保存格式、同时下载任务数、
+ * 单文件夹模式、Sanity 文件夹与收藏保存联动开关。
  *
  * @param onBack 返回上一级页面。
  */
@@ -65,6 +68,7 @@ fun DownloadSettingScreen(
     // 中-9：设置仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val settingsRepository = LocalSettingsRepository.current
     val strings = LocalStrings.current
+    val toastSink = LocalToastSink.current
 
     // 页面状态：从 SettingsRepository 读取当前各项下载设置。
     var storePath by remember { mutableStateOf(settingsRepository.storePath.orEmpty()) }
@@ -136,14 +140,16 @@ fun DownloadSettingScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
-                    SmallTitle(text = strings.dialogSavePath)
+                    SmallTitle(text = strings.downloadSectionSavePath)
                     top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         ArrowPreference(
                             title = strings.dialogSavePath,
                             summary = effectiveStorePath,
                             onClick = { pickDirectory() },
                         )
-                        if (effectiveStorePath.isNotBlank()) {
+                        // 只对绝对文件路径拆面包屑：SAF 非 primary:/raw: 分支返回完整 content:// URI，
+                        // 按 / 拆分会写出 content: 之类非法路径。
+                        if (effectiveStorePath.startsWith("/") && !effectiveStorePath.contains("://")) {
                             val breadcrumbs = remember(effectiveStorePath) {
                                 val isWindows = effectiveStorePath.contains('\\') || (effectiveStorePath.length >= 2 && effectiveStorePath[1] == ':')
                                 val separator = if (isWindows) "\\" else "/"
@@ -178,14 +184,29 @@ fun DownloadSettingScreen(
                         }
                         ArrowPreference(
                             title = strings.downloadTaskShowInFolder,
-                            summary = effectiveStorePath,
+                            summary = null,
                             onClick = {
-                                runCatching {
+                                val opened = runCatching {
+                                    com.perol.pixez.shared.platform.FileLocator().showInFileManager(effectiveStorePath)
+                                }.onFailure {
+                                    Napier.e("打开所在文件夹失败 storePath=$effectiveStorePath", it)
+                                }.getOrDefault(false)
+                                val openedAfterCreate = opened || runCatching {
                                     okio.FileSystem.SYSTEM.createDirectories(
                                         with(okio.Path) { effectiveStorePath.toPath() },
                                     )
                                     com.perol.pixez.shared.platform.FileLocator().showInFileManager(effectiveStorePath)
-                                }.onFailure { Napier.e("打开所在文件夹失败 storePath=$effectiveStorePath", it) }
+                                }.onFailure {
+                                    Napier.e("创建目录后打开所在文件夹失败 storePath=$effectiveStorePath", it)
+                                }.getOrDefault(false)
+                                if (!openedAfterCreate) {
+                                    toastSink(
+                                        ToastData(
+                                            strings.openFolderFailed,
+                                            ToastType.Error,
+                                        )
+                                    )
+                                }
                             },
                         )
                         SwitchPreference(
@@ -210,7 +231,7 @@ fun DownloadSettingScreen(
                 }
 
                 item {
-                    SmallTitle(text = strings.dialogSaveFormat)
+                    SmallTitle(text = strings.downloadSectionSaveFormat)
                     top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         ArrowPreference(
                             title = strings.dialogSaveFormat,
@@ -231,7 +252,11 @@ fun DownloadSettingScreen(
                 }
 
                 item {
-                    SmallTitle(text = strings.settingSectionBookmarkShare)
+                    FileNameEvalSettingSection()
+                }
+
+                item {
+                    SmallTitle(text = strings.downloadSectionBookmarkActions)
                     top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         SwitchPreference(
                             title = strings.defaultPrivateLike,
@@ -285,7 +310,7 @@ fun DownloadSettingScreen(
 
         val formatPlaceholderChips = listOf(
             FormatPlaceholderChip(label = strings.copyTextChipIllustId, text = "{illust_id}"),
-            FormatPlaceholderChip(label = "part", text = "{part}"),
+            FormatPlaceholderChip(label = strings.copyTextChipPart, text = "{part}"),
             FormatPlaceholderChip(label = strings.copyTextChipTitle, text = "{title}"),
             FormatPlaceholderChip(label = strings.copyTextChipUserId, text = "{user_id}"),
             FormatPlaceholderChip(label = strings.copyTextChipUserName, text = "{user_name}"),

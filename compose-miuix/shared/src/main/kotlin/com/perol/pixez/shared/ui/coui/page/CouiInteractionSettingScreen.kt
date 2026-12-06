@@ -32,6 +32,7 @@ internal fun CouiInteractionSettingScreen(
     val strings = LocalStrings.current
     var isReturnAgainToExit by remember { mutableStateOf(settingsRepository.isReturnAgainToExit) }
     var swipeChangeArtwork by remember { mutableStateOf(settingsRepository.swipeChangeArtwork) }
+    var longPressSaveConfirm by remember { mutableStateOf(settingsRepository.longPressSaveConfirm) }
     var systemCardPreference by remember { mutableStateOf(settingsRepository.systemCardTransitionPreference) }
     val hostContext = LocalContext.current
     val hostActivity = remember(hostContext) { hostContext.findComponentActivity() }
@@ -55,7 +56,7 @@ internal fun CouiInteractionSettingScreen(
         onBack = onBack,
     ) {
         item(key = "coui_interaction", contentType = "section") {
-            CouiSettingSection(title = strings.interactionSettingTitle) {
+            CouiSettingSection {
                 CouiToggleRow(
                     title = strings.interactionSettingSwipeChange,
                     checked = swipeChangeArtwork,
@@ -81,6 +82,20 @@ internal fun CouiInteractionSettingScreen(
                         strings.interactionSettingDoubleBackExitSummaryOn
                     } else {
                         strings.interactionSettingDoubleBackExitSummaryOff
+                    },
+                )
+                CouiRowDivider()
+                CouiToggleRow(
+                    title = strings.longPressSaveConfirm,
+                    checked = longPressSaveConfirm,
+                    onCheckedChange = { checked ->
+                        longPressSaveConfirm = checked
+                        settingsRepository.longPressSaveConfirm = checked
+                    },
+                    summary = if (longPressSaveConfirm) {
+                        strings.longPressSaveConfirmSummaryOn
+                    } else {
+                        strings.longPressSaveConfirmSummaryOff
                     },
                 )
                 CouiRowDivider()

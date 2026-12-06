@@ -144,10 +144,11 @@ import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
 import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemTransitionSessionToken
-import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
+import com.perol.pixez.shared.ui.coui.core.ProvideCouiTransitionLocals
 import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardTransition
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import com.perol.pixez.shared.ui.screens.IllustDetailActions
+import com.perol.pixez.shared.ui.screens.appendBookTag
 import com.perol.pixez.shared.ui.screens.rememberIllustDetailActions
 import com.perol.pixez.shared.ui.screens.rememberSyncedDetailToggle
 import com.perol.pixez.shared.ui.screens.starAfterSaveIfNeeded
@@ -512,7 +513,7 @@ private fun CouiIllustDetailSingle(
     val contentBackdrop = rememberCouiBackdrop()
     val imageBoundsTracker = remember(illust?.id) { DetailImageBoundsTracker() }
 
-    ProvideTransitionViewportScope {
+    ProvideCouiTransitionLocals {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -674,7 +675,25 @@ private fun CouiIllustDetailSingle(
                                         title = strings.tags,
                                         modifier = chromeAlphaModifier,
                                     ) {
-                                        CouiDetailTagFlow(tags = illust.tags, onTagClick = onTagClick)
+                                        CouiDetailTagFlow(
+                                            tags = illust.tags,
+                                            strings = strings,
+                                            onTagClick = onTagClick,
+                                            onBanTag = { tag ->
+                                                coroutineScope.launch {
+                                                    suspendRunCatchingNonCancel {
+                                                        banRepository.insertBanTag(
+                                                            name = tag.name,
+                                                            translateName = tag.translatedName.orEmpty(),
+                                                        )
+                                                        settings.notifyFilterChanged()
+                                                    }
+                                                }
+                                            },
+                                            onBookmarkTag = { tag ->
+                                                settings.bookTagList = appendBookTag(settings.bookTagList, tag.name)
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -1626,7 +1645,10 @@ private fun CouiDetailSectionCard(
 @Composable
 private fun CouiDetailTagFlow(
     tags: List<IllustTag>,
+    strings: AppStrings,
     onTagClick: (String) -> Unit,
+    onBanTag: (IllustTag) -> Unit,
+    onBookmarkTag: (IllustTag) -> Unit,
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1642,11 +1664,34 @@ private fun CouiDetailTagFlow(
                     append(tag.translatedName)
                 }
             }
-            CouiAssistChip(
-                text = tagText,
-                selected = false,
-                onClick = { onTagClick(tag.name) },
-            )
+            // 长按菜单贴着当前 chip 弹出（标题=标签名，两个选项：屏蔽 / 收藏标签）。
+            val menuAnchor = rememberCouiMenuAnchor()
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.couiMenuAnchor(menuAnchor)) {
+                CouiAssistChip(
+                    text = tagText,
+                    selected = false,
+                    onClick = { onTagClick(tag.name) },
+                    onLongClick = { menuAnchor.open { menuExpanded = true } },
+                )
+                Menu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    anchor = menuAnchor,
+                    headerText = tag.name,
+                    items = listOf(
+                        CouiMenuItem(value = "ban_tag", text = strings.menuBanTag),
+                        CouiMenuItem(value = "bookmark_tag", text = strings.settingBookTags),
+                    ),
+                    onItemClick = { item ->
+                        menuExpanded = false
+                        when (item.value) {
+                            "ban_tag" -> onBanTag(tag)
+                            "bookmark_tag" -> onBookmarkTag(tag)
+                        }
+                    },
+                )
+            }
         }
     }
 }

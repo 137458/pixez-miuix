@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.mirrorInRtl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -88,7 +89,7 @@ internal fun IllustDetailTopBarHeader(
                 imageVector = MiuixIcons.Back,
                 contentDescription = strings.back,
                 tint = dynamicIconTint,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(22.dp).mirrorInRtl(),
             )
         }
 

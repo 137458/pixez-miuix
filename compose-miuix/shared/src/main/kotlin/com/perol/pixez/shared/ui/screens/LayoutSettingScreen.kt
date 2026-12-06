@@ -57,7 +57,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.perol.pixez.shared.data.settings.parseCrossAdapterWidthInput
 
 /**
- * 布局设置页：管理底栏模式、平板模式、竖屏自适应/固定列数、横屏自适应/固定列数。
+ * 布局设置页：管理悬浮底栏、屏幕刷新率、竖屏与横屏的自适应/固定列数。
  *
  * @param onBack 返回上一级页面。
  */
@@ -116,22 +116,25 @@ fun LayoutSettingScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
-                    SmallTitle(text = strings.floatingBottomBar)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        // MIUIX 浮动底栏在 API 31-33 有 Blur 兜底，开关不置灰；COUI 侧才按 API 34 置灰。
                         SwitchPreference(
                             title = strings.floatingBottomBar,
-                            summary = if (useFloatingBottomBar) strings.floatingBottomBarSummaryOn else strings.floatingBottomBarSummaryOff,
+                            summary = if (useFloatingBottomBar) {
+                                strings.floatingBottomBarSummaryOn
+                            } else {
+                                strings.floatingBottomBarSummaryOff
+                            },
                             checked = useFloatingBottomBar,
-                            onCheckedChange = {
-                                useFloatingBottomBar = it
-                                settingsRepository.useFloatingBottomBar = it
+                            onCheckedChange = { checked ->
+                                useFloatingBottomBar = checked
+                                settingsRepository.useFloatingBottomBar = checked
                             },
                         )
                     }
                 }
 
                 item {
-                    SmallTitle(text = strings.dialogDisplayMode)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         OverlayDropdownPreference(
                             title = strings.dialogDisplayMode,
@@ -146,7 +149,7 @@ fun LayoutSettingScreen(
                 }
 
                 item {
-                    SmallTitle(text = strings.crossCountPortrait)
+                    SmallTitle(text = strings.couiLayoutPortraitSection)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         SwitchPreference(
                             title = strings.crossAdaptAuto,
@@ -181,7 +184,7 @@ fun LayoutSettingScreen(
                 }
 
                 item {
-                    SmallTitle(text = strings.crossCountLandscape)
+                    SmallTitle(text = strings.couiLayoutLandscapeSection)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         SwitchPreference(
                             title = strings.crossAdaptAuto,
@@ -259,7 +262,7 @@ private fun AdapterWidthSlider(
                     if (!editing) {
                         // 数值即入口：点击切换为行内输入，避免小屏长距离拖动才能命中目标阈值。
                         Text(
-                            text = "${sliderValue.toInt()} dp",
+                            text = strings.unitDp.format(sliderValue.toInt()),
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier

@@ -5,9 +5,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
@@ -20,16 +18,12 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
  * @param isAmoled 是否开启 AMOLED 纯黑深色模式。
  * @param useDynamicColor 是否使用 Monet 动态颜色。
  * @param seedColor 非动态色模式下的种子色（ARGB）。
- * @param paletteStyleIndex 调色板风格索引，对应 [ThemePaletteStyle] 枚举顺序。
- * @param useSpec2025 是否使用 Material 2025 色彩规范。
  */
 internal data class AppThemeSettings(
     val themeMode: Int,
     val isAmoled: Boolean,
     val useDynamicColor: Boolean,
     val seedColor: Int,
-    val paletteStyleIndex: Int,
-    val useSpec2025: Boolean,
 )
 
 /**
@@ -37,8 +31,6 @@ internal data class AppThemeSettings(
  *
  * @param colorSchemeMode 明暗/动态色策略，直接交给 MIUIX 主题控制器。
  * @param keyColor 非动态色模式下的种子色；动态色模式下为 null（由系统取色）。
- * @param paletteStyle 调色板风格。
- * @param colorSpec 色彩规范。
  * @param lightColors 固定浅色色板。
  * @param darkColors AMOLED 深色色板；未开启 AMOLED 时为 null，沿用 MIUIX 默认深色。
  * @param resolvedDark 当前实际明暗（AMOLED 与动态色均不影响明暗判定，与 colorSchemeMode 同源）。
@@ -46,8 +38,6 @@ internal data class AppThemeSettings(
 internal data class AppThemeSpec(
     val colorSchemeMode: ColorSchemeMode,
     val keyColor: Color?,
-    val paletteStyle: ThemePaletteStyle,
-    val colorSpec: ThemeColorSpec,
     val lightColors: Colors,
     val darkColors: Colors?,
     val resolvedDark: Boolean,
@@ -57,8 +47,7 @@ internal data class AppThemeSpec(
  * 把设置快照解析为主题策略的纯函数（nav10）。
  *
  * 逐条映射规则与原 RootContent.buildThemeController 完全一致：
- * 明暗三态 -> [ColorSchemeMode]（动态色开关切换 Monet 族）、种子色仅在非动态色模式注入、
- * palette 索引越界回退 [ThemePaletteStyle.TonalSpot]、AMOLED 才覆盖深色色板。
+ * 明暗三态 -> [ColorSchemeMode]（动态色开关切换 Monet 族）、种子色仅在非动态色模式注入、AMOLED 才覆盖深色色板。
  *
  * @param systemInDarkTheme 系统明暗（themeMode = 0 时采用）；组合层由 isSystemInDarkTheme() 提供。
  */
@@ -87,9 +76,6 @@ internal fun resolveAppThemeSpec(
     return AppThemeSpec(
         colorSchemeMode = colorSchemeMode,
         keyColor = if (settings.useDynamicColor) null else Color(settings.seedColor),
-        paletteStyle = ThemePaletteStyle.entries.getOrNull(settings.paletteStyleIndex)
-            ?: ThemePaletteStyle.TonalSpot,
-        colorSpec = if (settings.useSpec2025) ThemeColorSpec.Spec2025 else ThemeColorSpec.Spec2021,
         lightColors = AppLightColors,
         darkColors = if (settings.isAmoled) AppAmoledDarkColors else null,
         resolvedDark = resolvedDark,
@@ -111,16 +97,12 @@ internal fun AppThemeSpec.toThemeController(): ThemeController {
             keyColor = keyColor,
             lightColors = effectiveLightColors,
             darkColors = effectiveDarkColors,
-            colorSpec = colorSpec,
-            paletteStyle = paletteStyle,
         )
     } else {
         ThemeController(
             colorSchemeMode = colorSchemeMode,
             keyColor = keyColor,
             lightColors = effectiveLightColors,
-            colorSpec = colorSpec,
-            paletteStyle = paletteStyle,
         )
     }
 }

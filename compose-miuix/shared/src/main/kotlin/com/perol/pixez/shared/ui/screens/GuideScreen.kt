@@ -352,9 +352,9 @@ private fun GuideNetworkStep(
                         summary = "${strings.guideNetworkSniDesc} • ${strings.guideSniRecommendCn}",
                         selected = currentNetworkMode != HttpEngineDefaults.MODE_STANDARD,
                         onClick = {
-                            currentNetworkMode = "ech"
-                            settingsRepository.apiNetworkMode = "ech"
-                            settingsRepository.oauthNetworkMode = "ech"
+                            currentNetworkMode = HttpEngineDefaults.MODE_COMPAT
+                            settingsRepository.apiNetworkMode = HttpEngineDefaults.MODE_COMPAT
+                            settingsRepository.oauthNetworkMode = HttpEngineDefaults.MODE_COMPAT
                         },
                     )
                 }

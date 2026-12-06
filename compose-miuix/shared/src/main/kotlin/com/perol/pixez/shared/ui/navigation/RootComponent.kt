@@ -38,12 +38,6 @@ class RootComponent(
 
     private val navigation = StackNavigation<Config>()
 
-    /**
-     * 系统级原生窗口转场拦截器：返回 true 表示已异步接管打开独立详情窗口（失败时自行调用 fallback）；
-     * 返回 false 时直接走既有 Decompose 入栈与 CardExpandLayer。
-     */
-    var illustWindowInterceptor: ((illustId: Long, fallback: () -> Unit) -> Boolean)? = null
-
     /** 通用系统卡片窗口转场拦截器，支持插画/小说/特辑/用户卡片进入独立窗口。 */
     var cardWindowInterceptor: ((config: Config, fallback: () -> Unit) -> Boolean)? = null
 
@@ -143,9 +137,6 @@ class RootComponent(
      * 否则更新选中标签，驱动 Pager 平滑滚动。
      */
     fun onMainTabSelected(tab: MainTab) {
-        if (tab == MainTab.New) {
-            settingsRepository.hasUnreadFeedBadge = false
-        }
         val active = stack.value.active.instance
         if (active !is Config.Main) {
             navigation.navigate { currentStack ->
@@ -164,9 +155,6 @@ class RootComponent(
      * 用户手势滑动 Pager 时同步组件选中标签。
      */
     fun onPageSwiped(tab: MainTab) {
-        if (tab == MainTab.New) {
-            settingsRepository.hasUnreadFeedBadge = false
-        }
         _selectedTab.value = tab
     }
 
@@ -192,9 +180,6 @@ class RootComponent(
 
     private fun pushWithCardWindow(config: Config) {
         val fallback = { navigation.pushToFront(config) }
-        if (config is Config.IllustDetail && illustWindowInterceptor?.invoke(config.illustId, fallback) == true) {
-            return
-        }
         if (cardWindowInterceptor?.invoke(config, fallback) == true) {
             return
         }

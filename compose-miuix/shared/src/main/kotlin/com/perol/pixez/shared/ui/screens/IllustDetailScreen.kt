@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
+import com.perol.pixez.shared.data.model.IllustTag
 import com.perol.pixez.shared.data.model.isR18
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.data.repository.BookmarkRepository
@@ -72,6 +73,7 @@ import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -405,6 +407,20 @@ private fun IllustDetailSingleContent(
                         onRelatedIllustsClick = onRelatedIllustsClick,
                         onIllustSeriesClick = onIllustSeriesClick,
                         onTagClick = onTagClick,
+                        onBanTag = { tag ->
+                            coroutineScope.launch {
+                                suspendRunCatchingNonCancel {
+                                    banRepository.insertBanTag(
+                                        name = tag.name,
+                                        translateName = tag.translatedName.orEmpty(),
+                                    )
+                                    settings.notifyFilterChanged()
+                                }
+                            }
+                        },
+                        onBookmarkTag = { tag ->
+                            settings.bookTagList = appendBookTag(settings.bookTagList, tag.name)
+                        },
                         onIllustClick = onIllustClick,
                         onNovelClick = onNovelClick,
                         imageBoundsTracker = imageBoundsTracker,
@@ -499,6 +515,14 @@ private fun IllustDetailSingleContent(
 }
 
 /**
+ * 收藏标签写入语义：把标签名追加到 [SettingsRepository.bookTagList]。
+ *
+ * 已存在则忽略（去重），新增项追加到末尾（原有顺序不变）。两套皮肤共用，避免各写一份去重逻辑。
+ */
+internal fun appendBookTag(existing: List<String>, tag: String): List<String> =
+    if (existing.contains(tag)) existing else existing + tag
+
+/**
  * 作品详情页主列表：沉浸式图片页、作品信息卡、简介卡、标签卡与互动卡。
  *
  * 仅负责 LazyColumn 骨架与子组件编排，所有页面级状态由 [IllustDetailSingleContent] 通过参数下发。
@@ -528,6 +552,8 @@ private fun IllustDetailContentList(
     onRelatedIllustsClick: (Long) -> Unit,
     onIllustSeriesClick: (Long) -> Unit,
     onTagClick: (String) -> Unit,
+    onBanTag: (IllustTag) -> Unit,
+    onBookmarkTag: (IllustTag) -> Unit,
     onIllustClick: ((Long) -> Unit)?,
     onNovelClick: ((Long) -> Unit)?,
     imageBoundsTracker: DetailImageBoundsTracker? = null,
@@ -629,6 +655,8 @@ private fun IllustDetailContentList(
                         tags = illust.tags,
                         strings = strings,
                         onTagClick = onTagClick,
+                        onBanTag = onBanTag,
+                        onBookmarkTag = onBookmarkTag,
                     )
                 }
             }

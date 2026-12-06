@@ -55,8 +55,7 @@ fun WidgetRecommendSettingScreen(
             WidgetIllustOption(type = "month", label = strings.rankingMonth),
             WidgetIllustOption(type = "day_male", label = strings.rankingDayMale),
             WidgetIllustOption(type = "day_female", label = strings.rankingDayFemale),
-            WidgetIllustOption(type = "news", label = strings.tabNew),
-            WidgetIllustOption(type = "follow", label = strings.widgetSourceFollow),
+            WidgetIllustOption(type = "follow_illust", label = strings.tabNew),
         )
     }
 

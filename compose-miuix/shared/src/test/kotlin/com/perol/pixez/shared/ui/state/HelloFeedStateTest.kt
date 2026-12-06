@@ -40,15 +40,45 @@ class HelloFeedStateTest {
             IllustPagedPage(listOf(illust(1)), null)
         })
 
-        // 复刻算子接线：isLoggedIn 为 null（账号检测未完成）时不发起加载。
-        val isLoggedIn: Boolean? = null
-        if (isLoggedIn == null) {
-            assertNull(state.filteredIllusts, "登录态未判定时不应有列表")
-            assertTrue(requested.isEmpty(), "登录态未判定时不得发起请求")
-            assertEquals(0, state.generation, "未加载时代数应保持 0")
-            return@runTest
-        }
-        error("不可达：登录态必须为 null")
+        // 驱动真实算子：静默恢复进行中且账号无完整凭证 → 登录态未决（HelloFeedState.kt resolveHelloFeedLoggedInState）。
+        val undecided = resolveHelloFeedLoggedInState(
+            account = null,
+            isRefreshingSession = true,
+        )
+        assertNull(undecided, "静默恢复期间登录态必须保持未决")
+
+        // 复刻算子 LaunchedEffect 早退（HelloFeedState.kt:198）：未决时不调用 loadFirst。
+        if (undecided != null) state.loadFirst()
+
+        assertNull(state.filteredIllusts, "登录态未判定时不应有列表")
+        assertTrue(requested.isEmpty(), "登录态未判定时不得发起请求")
+        assertEquals(0, state.generation, "未加载时代数应保持 0")
+
+        // 对照：登录态判定为已登录后，同一状态机必须真正发起首屏请求并推进代数。
+        val decided = resolveHelloFeedLoggedInState(
+            account = AccountPersist(
+                userId = "100",
+                userImage = "",
+                accessToken = "at",
+                refreshToken = "rt",
+                deviceToken = "",
+                name = "tester",
+                account = "tester",
+                mailAddress = "t@example.com",
+                passWord = "",
+                isPremium = 0,
+                xRestrict = 0,
+                isMailAuthorized = 1,
+            ),
+            isRefreshingSession = false,
+        )
+        assertEquals(true, decided, "持有完整凭证应判定为已登录")
+
+        if (decided != null) state.loadFirst()
+
+        assertEquals(listOf<String?>(null), requested, "判定完成后必须以 null 游标发起首屏请求")
+        assertEquals(1, state.generation, "首屏加载应推进代数")
+        assertEquals(listOf(1L), state.filteredIllusts?.map { it.id }, "判定完成后应写入首屏列表")
     }
 
     @Test

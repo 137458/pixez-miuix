@@ -10,23 +10,11 @@ enum class SystemCardTransitionMethod {
     NONE,
 }
 
-/** 用户在设置中选择的系统级卡片转场协议偏好。 */
-enum class SystemCardTransitionPreference(val storageValue: String) {
-    AUTO("auto"),
-    OFFICIAL("official"),
-    OPLUS_LEGACY("oplus_legacy"),
-    VIVO_ONESHOT("vivo_oneshot"),
-    XIAOMI_ROUNDED("xiaomi_rounded"),
-    OFF("off"),
-    ;
-
-    companion object {
-        fun fromStorageValue(raw: String?): SystemCardTransitionPreference {
-            val normalized = raw?.trim()?.lowercase() ?: return AUTO
-            return entries.firstOrNull { it.storageValue == normalized } ?: AUTO
-        }
-    }
-}
+/**
+ * 偏好枚举本体位于 data 层（[com.perol.pixez.shared.data.settings.SystemCardTransitionPreference]），
+ * 此处仅为动画包内保持原有简单名引用，避免设置仓储反向依赖 ui 层。
+ */
+typealias SystemCardTransitionPreference = com.perol.pixez.shared.data.settings.SystemCardTransitionPreference
 
 /** 系统窗口级卡片转场的生命周期阶段。 */
 enum class SystemWindowMotionPhase(val returning: Boolean) {

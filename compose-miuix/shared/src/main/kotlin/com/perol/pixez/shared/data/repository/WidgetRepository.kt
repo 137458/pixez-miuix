@@ -153,8 +153,8 @@ class WidgetRepository(
             "month" -> illustRepo.getRanking(mode = "month")
             "day_male" -> illustRepo.getRanking(mode = "day_male")
             "day_female" -> illustRepo.getRanking(mode = "day_female")
-            "news" -> illustRepo.getRanking(mode = "day")
-            "follow" -> illustRepo.getFollowIllusts()
+            // 「动态」= 关注用户新作：上游存储值为 follow_illust，news / follow 为历史遗留值，一律走同一数据源。
+            "follow_illust", "news", "follow" -> illustRepo.getFollowIllusts()
             else -> {
                 try {
                     illustRepo.getRecommended(forceRefresh = true)

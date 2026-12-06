@@ -103,6 +103,25 @@ fun IllustActionMenu(
 }
 
 /**
+ * 长按菜单「保存」动作的确认闸门。
+ *
+ * [SaveNow] 与既有行为完全一致，直接执行保存；[RequireConfirm] 先弹确认框，
+ * 只有显式点「确定」才继续，取消、点击外部与返回键一律中止。
+ */
+internal enum class LongPressSaveGate {
+    SaveNow,
+    RequireConfirm,
+}
+
+/**
+ * 判定长按菜单的保存动作是否需要二次确认。
+ *
+ * 纯逻辑收口在此，供 MIUIX 与 COUI 两侧菜单共用，避免两套皮肤各写一份判定。
+ */
+internal fun resolveLongPressSaveGate(longPressSaveConfirm: Boolean): LongPressSaveGate =
+    if (longPressSaveConfirm) LongPressSaveGate.RequireConfirm else LongPressSaveGate.SaveNow
+
+/**
  * 插画卡片快捷操作集合：下载、复制信息/图片/链接、分享链接、屏蔽作品。
  *
  * 只描述动作，不承担菜单视觉；MIUIX 用 [IllustActionMenu] + `WindowBottomSheet`，

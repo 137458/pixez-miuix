@@ -173,7 +173,7 @@ fun ShieldScreen(
             ) {
                 // ── 1. 分级与敏感内容过滤 ──
                 item {
-                    SmallTitle(text = strings.settingPrivacy)
+                    SmallTitle(text = strings.shieldSectionContentFilter)
                     top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         top.yukonga.miuix.kmp.preference.SwitchPreference(
                             title = strings.interactionSettingHNotAllow,
@@ -220,7 +220,7 @@ fun ShieldScreen(
                         )
                         top.yukonga.miuix.kmp.preference.ArrowPreference(
                             title = strings.userAISettings,
-                            summary = if (isLoadingAISetting) strings.loading else strings.userAISettings,
+                            summary = if (isLoadingAISetting) strings.loading else strings.userAISettingsSummary,
                             onClick = {
                                 if (isLoadingAISetting) return@ArrowPreference
                                 coroutineScope.launch {
@@ -300,7 +300,7 @@ fun ShieldScreen(
 
             // 作品分组：仅展示与删除。
             item {
-                SmallTitle(text = strings.includedWorks)
+                SmallTitle(text = strings.shieldSectionBannedWorks)
                 top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Text(
                         text = strings.banIllustCount.format(banIllusts.size),

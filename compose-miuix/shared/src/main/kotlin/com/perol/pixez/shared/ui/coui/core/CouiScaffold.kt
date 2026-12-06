@@ -87,6 +87,7 @@ import com.itos.coui.topappbar.TopAppBarButtonGroup
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
+import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardBackgroundColor
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -113,6 +114,20 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
  * 避免在 `Scaffold` 内部二次套壳 `couiBackdrop` 造成双层全屏离屏录制。
  */
 internal val LocalCouiSharedBackdrop = staticCompositionLocalOf<CouiBackdrop?> { null }
+
+/**
+ * COUI 皮肤下的转场作用域：在视口状态之外，把系统级卡片转场的垫底色改取 COUI 表面色。
+ * 根层只提供 MIUIX 表面色，COUI 皮肤下圆角卡片透明边缘会垫到错误皮肤的底色。
+ *
+ * internal：骨架之外的 COUI 页面（评论区、详情页、根级侧栏等自带容器或直接挂在根层的实现）
+ * 必须复用同一入口，否则这些页面的系统卡片转场仍会读到根层 MIUIX 表面色。
+ */
+@Composable
+internal fun ProvideCouiTransitionLocals(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSystemCardBackgroundColor provides CouiTheme.colorScheme.surface) {
+        ProvideTransitionViewportScope(content)
+    }
+}
 
 private enum class SingleBackdropScaffoldSlot {
     Content,
@@ -487,7 +502,7 @@ internal fun CouiCompactScaffold(
             if (topBarBottom != null) topBarBottom()
         }
     }
-    ProvideTransitionViewportScope {
+    ProvideCouiTransitionLocals {
         if (topBarBottom != null) {
             CouiSingleBackdropScaffold(
                 modifier = scaffoldModifier,
@@ -613,7 +628,7 @@ private fun CouiCollapsingScaffold(
             if (topBarBottom != null) topBarBottom()
         }
     }
-    ProvideTransitionViewportScope {
+    ProvideCouiTransitionLocals {
         if (topBarBottom != null) {
             CouiSingleBackdropScaffold(
                 modifier = scaffoldModifier,
@@ -655,7 +670,7 @@ internal fun CouiSearchScaffold(
     val density = LocalDensity.current
     val bottomReserve = LocalBottomBarContentPadding.current
     val bar = behavior.state
-    ProvideTransitionViewportScope {
+    ProvideCouiTransitionLocals {
         Scaffold(
             modifier = modifier
                 .fillMaxSize()

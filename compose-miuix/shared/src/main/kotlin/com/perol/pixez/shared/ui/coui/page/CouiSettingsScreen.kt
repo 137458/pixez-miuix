@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
@@ -48,9 +49,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.data.model.AccountPersist
-import com.perol.pixez.shared.data.model.BoardInfo
 import com.perol.pixez.shared.data.model.isLoggedIn
-import com.perol.pixez.shared.data.repository.ReleaseInfo
 import com.perol.pixez.shared.platform.openDefaultAppSettings
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -177,6 +176,7 @@ internal fun CouiSettingsScreen(
                             title = strings.settingMyProfileAndBookmarks,
                             summary = strings.settingMyProfileAndBookmarksSummary,
                             onClick = { onUserBookmarksClick(currentUserId) },
+                            modifier = Modifier.containerTransitionBounds(Config.UserDetail(currentUserId, initialTab = 1)),
                         )
                     }
                     CouiRowDivider()
@@ -214,7 +214,7 @@ internal fun CouiSettingsScreen(
 
         // ── 2. 界面与个性化 ──
         item(key = "coui_settings_theme", contentType = "section") {
-            CouiSettingSection(title = strings.settingSectionTheme) {
+            CouiSettingSection(title = strings.settingSectionAppearance) {
                 CouiValueRow(title = strings.settingTheme, summary = strings.settingThemeSummary, onClick = onThemeSettingClick, modifier = Modifier.containerTransitionBounds(Config.ThemeSetting))
                 CouiRowDivider()
                 CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick, modifier = Modifier.containerTransitionBounds(Config.LayoutSetting))
@@ -279,6 +279,7 @@ internal fun CouiSettingsScreen(
                     title = strings.platformSettingDefaultOpenLinks,
                     summary = strings.platformSettingDefaultOpenLinksSummary,
                     onClick = { openDefaultAppSettings() },
+                    trailingIndicator = CouiRowIndicator.None,
                 )
                 CouiRowDivider()
                 CouiValueRow(title = strings.settingNetwork, summary = strings.settingNetworkSummary, onClick = onNetworkSettingClick, modifier = Modifier.containerTransitionBounds(Config.NetworkSetting))
@@ -291,6 +292,7 @@ internal fun CouiSettingsScreen(
                         val sizeStr = formatFileSize(cacheSizeBytes, gbDecimals = 2)
                         "${strings.settingClearCacheSummary} ($sizeStr)"
                     },
+                    trailingIndicator = CouiRowIndicator.None,
                     onClick = {
                         if (isClearingCache) return@CouiValueRow
                         coroutineScope.launch {
@@ -341,7 +343,6 @@ internal fun CouiSettingsScreen(
                 }
                 CouiValueRow(
                     title = strings.settingUpdate,
-                    value = if (hasNewUpdate) "v${releaseInfo?.versionName.orEmpty()}" else null,
                     summary = if (hasNewUpdate) {
                         strings.updateFoundNew.format(
                             releaseInfo?.versionName ?: "",
@@ -368,11 +369,12 @@ internal fun CouiSettingsScreen(
 /**
  * 分组：官方 Group（标题 + 卡片 + 内部分隔线），几何与间距全部交给库。
  *
- * 保留本函数名与签名，是因为 19 个页面共 53 处调用都指向它；实现已换成官方版式。
+ * 保留本函数名，是因为 18 个 COUI 设置页共 44 处调用都指向它；实现已换成官方版式。
+ * 标题可省略：分组标题与页面标题重复时传 null。
  */
 @Composable
 internal fun CouiSettingSection(
-    title: String,
+    title: String? = null,
     content: @Composable () -> Unit,
 ) {
     CouiSettingsGroup(title = title, content = { content() })
@@ -476,13 +478,13 @@ private fun CouiAccountSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "@${account.account}",
+                        text = strings.accountHandle.format(account.account),
                         kind = CouiTextKind.ItemSummary,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                     Text(
-                        text = "ID: ${account.userId}",
+                        text = strings.accountIdLabel.format(account.userId),
                         kind = CouiTextKind.ItemSummary,
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
@@ -537,6 +539,7 @@ private fun CouiSettingsButton(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
+                role = Role.Button,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,

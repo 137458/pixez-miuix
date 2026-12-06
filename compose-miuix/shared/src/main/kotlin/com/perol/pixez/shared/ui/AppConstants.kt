@@ -55,7 +55,7 @@ object AppConstants {
      * 站外链接与社群地址。
      *
      * 主机字面量一律由 [PixivHosts.WEB_ORIGIN] 与
-     * [com.perol.pixez.shared.network.GitHubReleaseEndpoints.OFFICIAL_REPO_PATH] 派生，
+     * [com.perol.pixez.shared.network.GitHubReleaseEndpoints] 的 WEB_ORIGIN / OWNER / OFFICIAL_REPO_PATH 派生，
      * 避免同一域名在本文件与 network 层各存一份。
      */
     object Urls {
@@ -73,7 +73,7 @@ object AppConstants {
         /** 小说 id 在部分调用点以 Int 传入（如对旧版接口字段的解包结果），保留重载避免调用方手写转换。 */
         fun pixivNovelUrl(id: Int): String = PIXIV_NOVEL_PREFIX + id
 
-        const val GITHUB_REPO = "https://github.com/" + GitHubReleaseEndpoints.OFFICIAL_REPO_PATH
+        const val GITHUB_REPO = GitHubReleaseEndpoints.WEB_ORIGIN + "/" + GitHubReleaseEndpoints.OFFICIAL_REPO_PATH
 
         const val PIXIV_PRIVACY = PixivHosts.WEB_ORIGIN + "/policies/privacy.html"
 
@@ -81,9 +81,9 @@ object AppConstants {
 
         const val PIXIV_LEAVE_ACCOUNT = PixivHosts.WEB_ORIGIN + "/leave_pixiv.php"
 
-        const val AUTHOR_NOTSFSSSF = "https://github.com/Notsfsssf"
+        const val AUTHOR_NOTSFSSSF = GitHubReleaseEndpoints.WEB_ORIGIN + "/Notsfsssf"
 
-        const val AUTHOR_ROSEMARY = "https://github.com/" + GitHubReleaseEndpoints.OWNER
+        const val AUTHOR_ROSEMARY = GitHubReleaseEndpoints.WEB_ORIGIN + "/" + GitHubReleaseEndpoints.OWNER
 
         const val FEEDBACK_EMAIL = "PxezFeedBack@outlook.com"
 

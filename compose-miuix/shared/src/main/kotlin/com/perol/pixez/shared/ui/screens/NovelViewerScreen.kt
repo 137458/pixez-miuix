@@ -59,6 +59,7 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.mirrorInRtl
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
@@ -294,6 +295,7 @@ fun NovelViewerScreen(
                             Icon(
                                 imageVector = MiuixIcons.Back,
                                 contentDescription = strings.back,
+                                modifier = Modifier.mirrorInRtl(),
                             )
                         }
                     },

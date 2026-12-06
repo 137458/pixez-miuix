@@ -80,6 +80,7 @@ fun IllustCard(
 
     val hapticFeedback = LocalHapticFeedback.current
     var showActionMenu by remember { mutableStateOf(false) }
+    var showSaveConfirm by remember { mutableStateOf(false) }
 
     // 快捷操作无条件组合：helper 内部持有 rememberCoroutineScope，
     // 若挂在 showActionMenu 条件组内，菜单关闭瞬间作用域随之取消，
@@ -90,12 +91,36 @@ fun IllustCard(
             show = true,
             showBan = true,
             onDismissRequest = { showActionMenu = false },
-            onDownload = quickActions.onDownload,
+            onDownload = {
+                when (resolveLongPressSaveGate(settings.longPressSaveConfirm)) {
+                    LongPressSaveGate.SaveNow -> quickActions.onDownload()
+                    LongPressSaveGate.RequireConfirm -> {
+                        showActionMenu = false
+                        showSaveConfirm = true
+                    }
+                }
+            },
             onCopyInfo = quickActions.onCopyInfo,
             onCopyImage = quickActions.onCopyImage,
             onCopyLink = quickActions.onCopyLink,
             onShareLink = quickActions.onShareLink,
             onBan = quickActions.onBan,
+        )
+    }
+
+    // 长按保存确认：只有显式点「确定」才继续保存，取消、点击外部与返回键一律中止。
+    // 条件组合：卡片在网格里成批出现，弹窗只在真正需要确认时才进入组合。
+    if (showSaveConfirm) {
+        ConfirmDialog(
+            show = true,
+            title = strings.download,
+            summary = illust.title,
+            confirmText = strings.confirm,
+            onConfirm = {
+                showSaveConfirm = false
+                quickActions.onDownload()
+            },
+            onDismiss = { showSaveConfirm = false },
         )
     }
 

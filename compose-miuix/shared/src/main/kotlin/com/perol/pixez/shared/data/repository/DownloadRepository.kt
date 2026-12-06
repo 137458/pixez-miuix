@@ -10,8 +10,12 @@ import com.perol.pixez.shared.network.PixivApiException
 import com.perol.pixez.shared.network.PixivHosts
 import com.perol.pixez.shared.network.StreamingDownload
 import com.perol.pixez.shared.platform.DownloadNotifier
+import com.perol.pixez.shared.platform.FileNameEvalPolicy
 import com.perol.pixez.shared.platform.FileNamePolicy
+import com.perol.pixez.shared.platform.IllustEvalPayload
 import com.perol.pixez.shared.platform.IllustFileSaver
+import com.perol.pixez.shared.platform.JsNameEvaluator
+import com.perol.pixez.shared.platform.WebViewJsNameEvaluator
 import com.perol.pixez.shared.platform.IllustSaver
 import com.perol.pixez.shared.platform.mapToPictureSource
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
@@ -58,6 +62,8 @@ class DownloadRepository(
     private val settingsRepository: SettingsRepository,
     /** 流式下载大小上限（字节），防恶意/异常服务器无限写盘；默认与更新器上限对齐。 */
     private val maxDownloadBytes: Long = DEFAULT_MAX_DOWNLOAD_BYTES,
+    /** 脚本文件名求值引擎：生产默认走 WebView（主线程），单测注入替身。 */
+    private val nameEvaluator: JsNameEvaluator = WebViewJsNameEvaluator,
 ) {
     // P-5：任务状态变更事件（下载中/成功/失败写入历史后发出）。
     // UI 层收集后触发列表刷新，替代秒级全表轮询；tryEmit 无订阅者时丢弃（刷新非关键路径）。
@@ -97,7 +103,7 @@ class DownloadRepository(
      */
     private suspend fun downloadPage(illust: Illust, pageIndex: Int): TaskOutcome {
         val remoteUrl = resolveOriginalUrl(illust, pageIndex)
-        val fileName = buildFileName(illust, pageIndex, remoteUrl)
+        val fileName = resolveFileName(illust, pageIndex, remoteUrl)
         val (subDir, customBasePath) = resolveSubDirAndBasePath(illust)
         val singlePageTask = illust.pageCount <= 1
         val pendingTask = DownloadTask(
@@ -319,6 +325,37 @@ class DownloadRepository(
         return "${safeName}.${ext}"
     }
 
+    /**
+     * 解析最终保存文件名：脚本模式优先，脚本未启用 / 不可用 / 返回空时回落 [buildFileName] 模板。
+     *
+     * 契约（与上游 Flutter 版一致）：脚本返回值即最终文件名（含扩展名），
+     * **不追加扩展名、不过滤非法字符**；因此含 `/`、`..` 或控制字符的返回值会在保存阶段
+     * 被 [FileNamePolicy.requireSafeBaseName] 拒绝，表现为下载失败而不是静默改名。
+     */
+    suspend fun resolveFileName(illust: Illust, pageIndex: Int, remoteUrl: String): String {
+        val scriptName = evaluateScriptFileName(illust, pageIndex, extractExtension(remoteUrl))
+        return scriptName ?: buildFileName(illust, pageIndex, remoteUrl)
+    }
+
+    /**
+     * 执行脚本文件名；未启用、脚本为空或引擎失败/返回空时返回 null（调用方回落模板）。
+     *
+     * [mime] 为不带前导点的扩展名（jpg / png / gif / zip）。
+     * 脚本为空时把 [SettingsRepository.fileNameEval] 自愈复位为 false，避免开关长期悬空。
+     */
+    private suspend fun evaluateScriptFileName(illust: Illust, pageIndex: Int, mime: String): String? {
+        val script = settingsRepository.nameEval
+        if (FileNameEvalPolicy.requiresSelfHeal(settingsRepository.fileNameEval, script)) {
+            settingsRepository.fileNameEval = false
+        }
+        if (!FileNameEvalPolicy.scriptActive(settingsRepository.fileNameEval, script)) return null
+        val raw = suspendRunCatchingNonCancel {
+            nameEvaluator.eval(IllustEvalPayload.of(illust), script, pageIndex, mime)
+        }.onFailure { Napier.w("脚本文件名求值失败 illustId=${illust.id} page=$pageIndex", it) }
+            .getOrNull()
+        return FileNameEvalPolicy.acceptScriptResult(raw)
+    }
+
     private fun resolveSubDirAndBasePath(
         userName: String,
         userId: Long,
@@ -378,7 +415,8 @@ class DownloadRepository(
         zipUrl: String,
         saveAction: suspend (fileName: String, subDir: String?, customBasePath: String?) -> String,
     ): String {
-        val fileName = "${illust.id}_ugoira.zip"
+        val fileName = evaluateScriptFileName(illust, pageIndex = 0, mime = "zip")
+            ?: "${illust.id}_ugoira.zip"
         val (subDir, customBasePath) = resolveSubDirAndBasePath(illust)
         val pendingTask = DownloadTask(
             illustId = illust.id,

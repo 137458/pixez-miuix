@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -50,8 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.couiNavigationFeedback
-import com.itos.coui.motion.couiScaleVisibility
-import com.itos.coui.motion.rememberCouiScaleVisibility
 import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarDefaults
 import com.itos.coui.navigation.CouiNavigationItem
@@ -69,12 +65,11 @@ import com.perol.pixez.shared.ui.coui.component.COUI_NAVIGATION_BAR_MIN_SDK
  */
 internal val LocalCouiFloatingBackdrop = compositionLocalOf<CouiBackdrop?> { null }
 
-/** 底栏条目：标题、未选中图标、选中图标与未读标记。 */
+/** 底栏条目：标题、未选中图标与选中图标。 */
 internal data class CouiBarItem(
     val title: String,
     val icon: ImageVector,
     val selectedIcon: ImageVector = icon,
-    val showBadge: Boolean = false,
 )
 
 /** 底栏左右两侧圆形附件配置。 */
@@ -93,8 +88,14 @@ internal fun shouldUseOfficialCouiNavigationBar(
 ): Boolean = sdkInt >= COUI_NAVIGATION_BAR_MIN_SDK && isFloating && hasBackdrop && hasRenderer
 
 /**
- * 计算当前环境下是否实际以浮动底栏形态呈现（用于底栏内容留白与皮肤底栏模式对齐）：
- * COUI 皮肤在非宽屏且低于 API 34 时强制退回贴底栏，此时不再多预留浮动底栏高度。
+ * 计算当前环境下是否实际以浮动底栏形态呈现（用于底栏内容留白与皮肤底栏模式对齐）。
+ *
+ * 口径按皮肤实际能力分判，且与两个布局设置页的开关门控严格一致：
+ * - COUI：官方浮动 [NavigationBar] 依赖 API 34 的 [CouiFloatingRenderer]（AGSL RuntimeShader）
+ *   与 backdrop 采样，低于 34 无论宽窄屏都只能退回贴底栏，因此 COUI 设置页在 API<34 置灰开关；
+ * - MIUIX：浮动底栏在 RuntimeShader 不可用时有 Blur 兜底（FloatingBottomBar），
+ *   API 31-33 同样可浮动，因此 MIUIX 设置页不置灰。
+ * [isWideScreen] 不参与判定：宽屏不提供任何额外能力。
  */
 internal fun resolveCouiEffectiveFloatingBottomBar(
     isCouiSkin: Boolean,
@@ -103,8 +104,7 @@ internal fun resolveCouiEffectiveFloatingBottomBar(
     useFloatingBottomBar: Boolean,
 ): Boolean {
     if (!useFloatingBottomBar) return false
-    if (!isCouiSkin || isWideScreen) return true
-    return sdkInt >= COUI_NAVIGATION_BAR_MIN_SDK
+    return !isCouiSkin || sdkInt >= COUI_NAVIGATION_BAR_MIN_SDK
 }
 
 /**
@@ -124,7 +124,6 @@ internal fun CouiBottomBar(
     visible: Boolean = true,
     leftAccessory: CouiBarAccessory? = null,
     rightAccessory: CouiBarAccessory? = null,
-    badgeOverlay: (@Composable BoxScope.(itemCount: Int) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
     val backdrop = LocalCouiFloatingBackdrop.current
@@ -156,7 +155,6 @@ internal fun CouiBottomBar(
             visible = visible,
             leftAccessory = leftAccessory,
             rightAccessory = rightAccessory,
-            badgeOverlay = badgeOverlay,
             modifier = modifier,
         )
     } else {
@@ -189,7 +187,6 @@ private fun CouiOfficialNavigationBar(
     visible: Boolean,
     leftAccessory: CouiBarAccessory?,
     rightAccessory: CouiBarAccessory?,
-    badgeOverlay: (@Composable BoxScope.(itemCount: Int) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val navItems = remember(items) {
@@ -231,18 +228,6 @@ private fun CouiOfficialNavigationBar(
             lightColor = Color.White,
             onSelection = onSelect,
         )
-        if (badgeOverlay != null && items.any { it.showBadge }) {
-            val badgeVisibility = rememberCouiScaleVisibility(visible)
-            if (badgeVisibility.isPresent) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .couiScaleVisibility(badgeVisibility),
-                ) {
-                    badgeOverlay(items.size)
-                }
-            }
-        }
     }
 }
 
@@ -309,15 +294,6 @@ private fun CouiPlainDockedBottomBar(
                             colorFilter = ColorFilter.tint(tint),
                             modifier = Modifier.size(24.dp),
                         )
-                        if (item.showBadge) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(scheme.accent),
-                            )
-                        }
                     }
                     Spacer(Modifier.height(2.dp))
                     BasicText(

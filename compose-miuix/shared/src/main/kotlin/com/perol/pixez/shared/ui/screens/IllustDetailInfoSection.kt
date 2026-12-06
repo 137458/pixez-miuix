@@ -1,7 +1,9 @@
 package com.perol.pixez.shared.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,10 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +47,7 @@ import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
  * 作品详情页的信息卡片区块：作品信息卡、简介卡、标签卡与互动卡，以及标签胶囊 [TagCapsuleChip]。
@@ -297,7 +304,11 @@ internal fun IllustDetailTagsCard(
     tags: List<IllustTag>,
     strings: AppStrings,
     onTagClick: (String) -> Unit,
+    onBanTag: (IllustTag) -> Unit,
+    onBookmarkTag: (IllustTag) -> Unit,
 ) {
+    // 长按菜单的当前标签：非空即弹出（标题=标签名，两个选项：屏蔽 / 收藏标签）。
+    var menuTag by remember { mutableStateOf<IllustTag?>(null) }
     Spacer(modifier = Modifier.height(10.dp))
     Card(
         modifier = Modifier
@@ -325,8 +336,33 @@ internal fun IllustDetailTagsCard(
                     TagCapsuleChip(
                         tag = tag,
                         onClick = { onTagClick(tag.name) },
+                        onLongClick = { menuTag = tag },
                     )
                 }
+            }
+        }
+    }
+    menuTag?.let { tag ->
+        WindowBottomSheet(
+            show = true,
+            title = tag.name,
+            onDismissRequest = { menuTag = null },
+        ) {
+            Column {
+                BasicComponent(
+                    title = strings.menuBanTag,
+                    onClick = {
+                        menuTag = null
+                        onBanTag(tag)
+                    },
+                )
+                BasicComponent(
+                    title = strings.settingBookTags,
+                    onClick = {
+                        menuTag = null
+                        onBookmarkTag(tag)
+                    },
+                )
             }
         }
     }
@@ -374,10 +410,12 @@ internal fun IllustDetailInteractionCard(
 /**
  * 胶囊标签 Chip：圆角胶囊背景包裹，清晰展示标签与翻译名称。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TagCapsuleChip(
     tag: IllustTag,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     val tagText = buildString {
         append("#")
@@ -391,7 +429,10 @@ internal fun TagCapsuleChip(
         modifier = Modifier
             .clip(RoundedCornerShape(100.dp))
             .background(MiuixTheme.colorScheme.secondaryContainer)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {

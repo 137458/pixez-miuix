@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import com.perol.pixez.shared.network.GitHubReleaseEndpoints
 import com.perol.pixez.shared.platform.UpdateDownloadState
 import com.perol.pixez.shared.platform.forAsset
 import com.perol.pixez.shared.platform.installPathFor
+import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUpdateDownloader
 import com.perol.pixez.shared.ui.LocalUpdateRepository
@@ -110,7 +113,9 @@ fun UpdateSettingScreen(
         mutableStateOf(settingsRepository.hyperOs3Effect)
     }
 
-    var ignoredVersion by remember { mutableStateOf(settingsRepository.ignoreUpdateVersion) }
+    // 全局更新弹窗会写同一个 key：订阅设置变更版本号派生，避免页面快照与外部写入不同步。
+    val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
+    val ignoredVersion = remember(settingsChangeVersion) { settingsRepository.ignoreUpdateVersion }
     var autoCheckUpdate by remember { mutableStateOf(settingsRepository.autoCheckUpdate) }
 
     // 与更新弹窗共享同一个进程级下载器：页面不再自己起协程、也不再另存一套进度状态。
@@ -216,7 +221,10 @@ fun UpdateSettingScreen(
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .align(Alignment.TopCenter)
+                    .fillMaxHeight()
+                    .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxWidth()
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding(),
@@ -307,12 +315,13 @@ fun UpdateSettingScreen(
                             }
                         },
                         onIgnoreChange = { checked ->
-                            val newValue = if (checked) releaseInfo?.versionName else null
-                            coroutineScope.launch {
-                                withContext(Dispatchers.Default) {
-                                    settingsRepository.ignoreUpdateVersion = newValue
+                            if (hasNew) {
+                                val newValue = if (checked) releaseInfo?.versionName else null
+                                coroutineScope.launch {
+                                    withContext(Dispatchers.Default) {
+                                        settingsRepository.ignoreUpdateVersion = newValue
+                                    }
                                 }
-                                ignoredVersion = newValue
                             }
                         },
                     )
@@ -323,7 +332,6 @@ fun UpdateSettingScreen(
                     UpdateChannelSection(
                         strings = strings,
                         isChecking = isChecking,
-                        isOs3Effect = isOs3Effect,
                         onManualCheckClick = {
                             coroutineScope.launch {
                                 doCheck(userInitiated = true)
@@ -334,10 +342,22 @@ fun UpdateSettingScreen(
                                 toastSink(ToastData(message, ToastType.Error))
                             })
                         },
-                        onOs3EffectChange = {
-                        isOs3Effect = it
-                        settingsRepository.hyperOs3Effect = it
-                    },
+                    )
+                }
+
+                // ── 外观与显示 ──
+                item(key = "appearance") {
+                    UpdateAppearanceSection(
+                        strings = strings,
+                        isOs3Effect = isOs3Effect,
+                        onOs3EffectChange = { checked ->
+                            isOs3Effect = checked
+                            coroutineScope.launch {
+                                withContext(Dispatchers.Default) {
+                                    settingsRepository.hyperOs3Effect = checked
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -362,7 +382,6 @@ fun UpdateSettingScreen(
                         withContext(Dispatchers.Default) {
                             settingsRepository.ignoreUpdateVersion = ver
                         }
-                        ignoredVersion = ver
                     }
                     showDialog = false
                 },
@@ -433,7 +452,7 @@ private fun UpdateHeroSection(
             )
         } else {
             Text(
-                text = if (checkFailed) strings.loadFailed else strings.updateLatest.format(AppInfo.VERSION_NAME),
+                text = if (checkFailed) strings.updateCheckFailed else strings.updateLatest.format(AppInfo.VERSION_NAME),
                 color = if (checkFailed) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
@@ -490,7 +509,7 @@ private fun ChangelogCardSection(
                 updateDialogNotesState(displayChangelog, notesExpanded, UPDATE_PAGE_PREVIEW_LINES)
             }
             com.perol.pixez.shared.ui.components.MarkdownText(
-                markdown = notesState.visibleMarkdown,
+                markdown = notesState.visibleMarkdown.ifBlank { strings.updateChangelogEmpty },
                 modifier = Modifier.fillMaxWidth(),
                 baseFontSize = 14,
                 onLinkClick = onLinkClick,
@@ -583,7 +602,7 @@ private fun UpdateSettingsSection(
             title = strings.updateIgnoreVersion,
             summary = when {
                 isChecking -> strings.loading
-                !hasNew && checkFailed -> strings.loadFailed
+                !hasNew && checkFailed -> strings.updateCheckFailed
                 !hasNew -> strings.updateLatest.format(AppInfo.VERSION_NAME)
                 ignored -> strings.updateIgnoreVersionIgnored
                 else -> strings.updateIgnoreVersionSummary.format(releaseVersionName)
@@ -596,16 +615,14 @@ private fun UpdateSettingsSection(
 }
 
 /**
- * 版本通道与操作分组：手动检查更新、GitHub Releases 入口与 HyperOS 3 动效开关。
+ * 版本通道与操作分组：手动检查更新与 GitHub Releases 入口。
  */
 @Composable
 private fun UpdateChannelSection(
     strings: com.perol.pixez.shared.ui.i18n.AppStrings,
     isChecking: Boolean,
-    isOs3Effect: Boolean,
     onManualCheckClick: () -> Unit,
     onGithubClick: () -> Unit,
-    onOs3EffectChange: (Boolean) -> Unit,
 ) {
     SmallTitle(text = strings.updateSectionChannel)
     Card(
@@ -635,7 +652,24 @@ private fun UpdateChannelSection(
                 onGithubClick()
             },
         )
+    }
+}
 
+/**
+ * 外观与显示分组：HyperOS 3 背景光效开关。
+ */
+@Composable
+private fun UpdateAppearanceSection(
+    strings: com.perol.pixez.shared.ui.i18n.AppStrings,
+    isOs3Effect: Boolean,
+    onOs3EffectChange: (Boolean) -> Unit,
+) {
+    SmallTitle(text = strings.settingSectionAppearance)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
         SwitchPreference(
             title = strings.updateHyperOs3Effect,
             summary = strings.updateHyperOs3EffectSummary,

@@ -48,10 +48,8 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.skin.UiSkin
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 /**
  * 主题设置页：切换日间/夜间模式、AMOLED 纯黑、动态取色与自定义主题色。
@@ -69,8 +67,6 @@ fun ThemeSettingScreen(
     var isAmoled by remember { mutableStateOf(settingsRepository.isAmoled) }
     var useDynamicColor by remember { mutableStateOf(settingsRepository.useDynamicColor) }
     var seedColor by remember { mutableStateOf(settingsRepository.seedColor ?: 0xFF2196F3.toInt()) }
-    var paletteStyle by remember { mutableStateOf(settingsRepository.miuixPaletteStyle) }
-    var useSpec2025 by remember { mutableStateOf(settingsRepository.miuixUseSpec2025) }
     var uiSkinIndex by remember { mutableStateOf(settingsRepository.uiSkinIndex) }
 
     // 颜色选择对话框显示状态。
@@ -96,35 +92,10 @@ fun ThemeSettingScreen(
         settingsRepository.seedColor = value
     }
 
-    fun setPaletteStyle(value: Int) {
-        paletteStyle = value
-        settingsRepository.miuixPaletteStyle = value
-    }
-
-    fun setUseSpec2025(value: Boolean) {
-        useSpec2025 = value
-        settingsRepository.miuixUseSpec2025 = value
-    }
-
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
-
-    val paletteStyleOptions = remember {
-        listOf(
-            "TonalSpot (Material You)",
-            "Neutral",
-            "Vibrant",
-            "Expressive",
-            "Rainbow",
-            "FruitSalad",
-            "Monochrome",
-            "Fidelity",
-            "Content",
-            "CMF",
-        )
-    }
 
     BlurTopBarScaffold(
         modifier = Modifier.fillMaxSize(),
@@ -149,7 +120,6 @@ fun ThemeSettingScreen(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
-                    SmallTitle(text = strings.settingTheme)
                     top.yukonga.miuix.kmp.basic.Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -207,7 +177,7 @@ fun ThemeSettingScreen(
                 }
 
                 item {
-                    SmallTitle(text = strings.settingSectionDisplayLayout)
+                    SmallTitle(text = strings.themeSectionColorOptions)
                     top.yukonga.miuix.kmp.basic.Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -230,7 +200,6 @@ fun ThemeSettingScreen(
 
                 if (!useDynamicColor) {
                     item {
-                        SmallTitle(text = strings.dialogPickSeedColor)
                         top.yukonga.miuix.kmp.basic.Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -258,30 +227,6 @@ fun ThemeSettingScreen(
                     }
                 }
 
-                item {
-                    SmallTitle(text = strings.themePersonalization)
-                    top.yukonga.miuix.kmp.basic.Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                    ) {
-                        OverlayDropdownPreference(
-                            title = strings.dialogPaletteStyle,
-                            items = paletteStyleOptions,
-                            selectedIndex = paletteStyle.coerceIn(0, paletteStyleOptions.lastIndex),
-                            onSelectedIndexChange = { setPaletteStyle(it) },
-                        )
-                        val selectedStyle = ThemePaletteStyle.entries.getOrNull(paletteStyle)
-                        val supportsSpec2025 = selectedStyle in SPEC_2025_PALETTE_STYLES
-                        SwitchPreference(
-                            title = strings.themeSpec2025,
-                            summary = if (useSpec2025 && supportsSpec2025) strings.themeSpec2025SummaryOn else strings.themeSpec2025SummaryOff,
-                            checked = useSpec2025 && supportsSpec2025,
-                            enabled = supportsSpec2025,
-                            onCheckedChange = { setUseSpec2025(it) },
-                        )
-                    }
-                }
             }
         }
 
@@ -457,23 +402,16 @@ internal fun parseHexColor(hex: String): Int? {
     if (trimmed.isBlank()) return null
     val withoutHash = if (trimmed.startsWith("#")) trimmed.substring(1) else trimmed
     if (withoutHash.length != 6) return null
-    return try {
-        // 固定不透明（alpha = 0xFF），与 ColorPickPage 行为一致。
-        0xFF000000.toInt() or withoutHash.toInt(16)
-    } catch (e: NumberFormatException) {
-        null
-    }
+    // toInt(16) 会接受前导 +/- 号，必须先逐字符校验，否则 "+12345" 会被当成合法色值。
+    if (!withoutHash.all { it.isHexDigit() }) return null
+    // 固定不透明（alpha = 0xFF），与 ColorPickPage 行为一致。
+    return 0xFF000000.toInt() or withoutHash.toInt(16)
 }
+
+private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
 /**
  * 默认种子色：对齐 Flutter 版默认蓝色。
  */
 internal const val DEFAULT_SEED_COLOR = 0xFF2196F3.toInt()
 
-/** 支持 Material You 2025 色彩规范的调色板风格集合（对应 [ThemePaletteStyle] 前四项）。 */
-private val SPEC_2025_PALETTE_STYLES = setOf(
-    ThemePaletteStyle.TonalSpot,
-    ThemePaletteStyle.Neutral,
-    ThemePaletteStyle.Vibrant,
-    ThemePaletteStyle.Expressive,
-)

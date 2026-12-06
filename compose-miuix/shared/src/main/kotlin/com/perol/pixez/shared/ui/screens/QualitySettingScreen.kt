@@ -26,7 +26,6 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import androidx.compose.foundation.background
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 
@@ -109,7 +108,6 @@ fun QualitySettingScreen(
             ) {
                 // ── 1. 画质选择 ──
                 item {
-                    SmallTitle(text = strings.settingQuality)
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         OverlayDropdownPreference(
                             title = strings.feedPreviewQuality,

@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.luminance
 import com.perol.pixez.shared.ui.navigation.animation.miuixCardExpandPredictiveBackAnimatable
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import com.perol.pixez.shared.ui.navigation.animation.transitionViewportContainer
-import com.perol.pixez.shared.ui.navigation.animation.miuixModalPredictiveBackAnimatable
 import com.perol.pixez.shared.ui.navigation.animation.miuixSeekableStackAnimation
 import com.perol.pixez.shared.ui.navigation.animation.miuixPredictiveBackAnimation
 import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardBackgroundColor
@@ -58,7 +57,6 @@ import com.perol.pixez.shared.ui.navigation.animation.system.findComponentActivi
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.data.repository.ReleaseInfo
-import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.ProvideRepositories
 import com.perol.pixez.shared.ui.state.MainFeedRestore
 import com.perol.pixez.shared.ui.screens.DEFAULT_SEED_COLOR
@@ -111,8 +109,6 @@ fun RootContent(
         isAmoled = settingsRepository.isAmoled,
         useDynamicColor = settingsRepository.useDynamicColor,
         seedColor = settingsRepository.seedColor ?: DEFAULT_SEED_COLOR,
-        paletteStyleIndex = settingsRepository.miuixPaletteStyle,
-        useSpec2025 = settingsRepository.miuixUseSpec2025,
     )
     val systemInDarkTheme = isSystemInDarkTheme()
 
@@ -373,25 +369,17 @@ fun RootContent(
                                 backHandler = component.backHandler,
                                 fallbackAnimation = stackAnimation,
                                 selector = { initialBackEvent, exitChild, _ ->
-                                    if ((exitChild.configuration as? Config)?.isModalRoute() == true) {
-                                        miuixModalPredictiveBackAnimatable(
-                                            initialBackEvent = initialBackEvent,
-                                            containerGeometry = { containerGeometry },
-                                            isLightBackground = isLightBackground,
-                                        )
-                                    } else {
-                                        // 预测性返回手势来源页直接取自 exitChild 的 configuration，
-                                        // 覆盖插画详情页、小说阅读器、特辑详情与用户详情等卡片展开目标；无锚点则回退侧滑。
-                                        miuixCardExpandPredictiveBackAnimatable(
-                                            initialBackEvent = initialBackEvent,
-                                            registry = sharedBounds,
-                                            target = exitChild.configuration.toTransitionTarget(),
-                                            containerGeometry = { containerGeometry },
-                                            coverParallax = uiSkin.coverParallax,
-                                            isLightBackground = isLightBackground,
-                                            layoutDirection = layoutDirection,
-                                        )
-                                    }
+                                    // 预测性返回手势来源页直接取自 exitChild 的 configuration，
+                                    // 覆盖插画详情页、小说阅读器、特辑详情与用户详情等卡片展开目标；无锚点则回退侧滑。
+                                    miuixCardExpandPredictiveBackAnimatable(
+                                        initialBackEvent = initialBackEvent,
+                                        registry = sharedBounds,
+                                        target = exitChild.configuration.toTransitionTarget(),
+                                        containerGeometry = { containerGeometry },
+                                        coverParallax = uiSkin.coverParallax,
+                                        isLightBackground = isLightBackground,
+                                        layoutDirection = layoutDirection,
+                                    )
                                 },
                                 onBack = { component.onBack() },
                                 // 应用内拖拽线性关页：卡片展开目标页均启用（平台开关见 rememberDragBackGestureEnabled）。
@@ -402,7 +390,6 @@ fun RootContent(
                                         it is Config.SpotlightDetail ||
                                         it is Config.Comments
                                 },
-                                modalDismissEligible = { (it as? Config)?.isModalRoute() == true },
                             ),
                         ) { child ->
                             RootChildContent(
@@ -664,15 +651,9 @@ private fun MainChildSection(
     useFloatingBottomBar: Boolean,
     floatingBackdrop: LayerBackdrop?,
 ) {
-    // 设置仓储经 LocalSettingsRepository 读取（RootContent 根部 provide）。
-    // hasUnreadFeedBadge 是普通字段而非可观察状态，只有把 changeVersion 一并读进组合作用域，
-    // 未读红点才会在写入后立即刷新；导航条目同样以 changeVersion 为 remember 键。
-    val settingsRepository = LocalSettingsRepository.current
-    val changeVersion = settingsRepository.changeVersion.collectAsState().value
     val skinPages = LocalSkinPages.current
     val isCouiSkin = skinPages != null
     val strings = LocalStrings.current
-    val hasUnreadFeedBadge = settingsRepository.hasUnreadFeedBadge
     // COUI 皮肤将搜索拆出到右侧独立按钮；若从历史状态/HyperOS 皮肤切入且停在 Search 页签，切回首页。
     LaunchedEffect(isCouiSkin, activeTab) {
         if (isCouiSkin && activeTab == RootComponent.MainTab.Search) {
@@ -682,12 +663,11 @@ private fun MainChildSection(
     val visibleDescriptors = remember(isCouiSkin) {
         resolveVisibleMainTabDescriptors(isCouiSkin)
     }
-    val couiNavItems = remember(visibleDescriptors, strings, hasUnreadFeedBadge, activeTab, changeVersion) {
+    val couiNavItems = remember(visibleDescriptors, strings) {
         visibleDescriptors.map { descriptor ->
             SkinNavItem(
                 title = descriptor.label(strings),
                 icon = descriptor.icon,
-                showBadge = shouldShowUnreadFeedBadge(descriptor, activeTab, hasUnreadFeedBadge),
                 tab = descriptor.tab,
             )
         }
@@ -732,7 +712,6 @@ private fun MainChildSection(
                     MainNavigationRail(
                         activeTab = activeTab,
                         onTabSelected = component::onMainTabSelected,
-                        hasUnreadFeedBadge = hasUnreadFeedBadge,
                     )
                 }
             }
@@ -783,8 +762,9 @@ private fun MainChildSection(
                         MainBottomBar(
                             activeTab = activeTab,
                             onTabSelected = component::onMainTabSelected,
-                            hasUnreadFeedBadge = hasUnreadFeedBadge,
-                            isFloating = useFloatingBottomBar,
+                            // 与 COUI 皮肤同一口径：设置页在 API<34 置灰开关，组件也必须真的贴底，
+                            // 否则会出现「开关置灰但底栏仍浮动」与 100dp 预留不符。
+                            isFloating = effectiveFloatingBottomBar,
                             backdrop = floatingBackdrop,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)

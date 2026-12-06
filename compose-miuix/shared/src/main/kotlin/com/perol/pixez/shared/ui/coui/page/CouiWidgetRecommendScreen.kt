@@ -39,8 +39,7 @@ internal fun CouiWidgetRecommendScreen(
             "month" to strings.rankingMonth,
             "day_male" to strings.rankingDayMale,
             "day_female" to strings.rankingDayFemale,
-            "news" to strings.tabNew,
-            "follow" to strings.widgetSourceFollow,
+            "follow_illust" to strings.tabNew,
         )
     }
     val pictureSourceOptions = remember(strings) {
@@ -56,7 +55,7 @@ internal fun CouiWidgetRecommendScreen(
         onBack = onBack,
     ) {
         item(key = "coui_widget_options", contentType = "section") {
-            CouiSettingSection(title = strings.settingWidgetRecommend) {
+            CouiSettingSection {
                 CouiMenuSelectRow(
                     title = strings.settingWidgetFeedSection,
                     items = feedOptions.map { it.second },

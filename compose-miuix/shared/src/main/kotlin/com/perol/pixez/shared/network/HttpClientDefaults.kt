@@ -2,9 +2,14 @@ package com.perol.pixez.shared.network
 
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.logging.Logger
+import io.ktor.http.HttpMethod
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 /**
@@ -32,8 +37,17 @@ object HttpClientDefaults {
     const val WEB_CONNECT_TIMEOUT_MILLIS = 10_000L
     const val WEB_SOCKET_TIMEOUT_MILLIS = 10_000L
 
-    /** 网络层通用重试次数：连接失败或服务端错误时最多重试 2 次。 */
+    /** 网络层通用重试次数：连接失败或服务端错误时最多重试 2 次（仅幂等方法，见 [isIdempotentMethod]）。 */
     const val MAX_RETRIES = 2
+
+    /**
+     * 是否为可安全重试的幂等方法。
+     *
+     * 收藏、关注、评论、账号编辑与 OAuth token 刷新都是 POST：服务端已落库但返回 5xx 或连接中断时重试会造成重复提交，
+     * 因此重试只允许 GET/HEAD。
+     */
+    fun isIdempotentMethod(method: HttpMethod): Boolean =
+        method == HttpMethod.Get || method == HttpMethod.Head
 
     /**
      * 通用 JSON 配置：忽略未知字段、非法输入取默认值、宽松解析。
@@ -80,9 +94,31 @@ fun HttpClientConfig<*>.webTimeouts() {
 
 /**
  * 安装网络层通用重试：连接失败或服务端错误时最多重试 [HttpClientDefaults.MAX_RETRIES] 次。
+ *
+ * 重试限定在 [HttpClientDefaults.isIdempotentMethod] 允许的幂等方法上，避免 POST 写操作重复提交。
  */
 fun HttpClientConfig<*>.defaultRetry() {
     install(HttpRequestRetry) {
-        retryOnExceptionOrServerErrors(maxRetries = HttpClientDefaults.MAX_RETRIES)
+        maxRetries = HttpClientDefaults.MAX_RETRIES
+        retryIf { request, response ->
+            HttpClientDefaults.isIdempotentMethod(request.method) && response.status.value in 500..599
+        }
+        retryOnExceptionIf { request, cause ->
+            HttpClientDefaults.isIdempotentMethod(request.method) && cause.isRetryableFailure()
+        }
     }
+}
+
+/**
+ * 与 Ktor 默认 [HttpRequestRetry] 异常口径一致：超时与取消不重试。
+ *
+ * Ktor 的同名判定是插件内部私有扩展，这里按同一语义复刻，避免把超时当成可重试失败而放大等待。
+ */
+private fun Throwable.isRetryableFailure(): Boolean {
+    // 与 kotlinx unwrapCancellationException 同语义：取消异常若包着真实失败，按内层判定。
+    val cause = if (this is CancellationException) this.cause ?: this else this
+    return cause !is CancellationException &&
+        cause !is HttpRequestTimeoutException &&
+        cause !is ConnectTimeoutException &&
+        cause !is SocketTimeoutException
 }

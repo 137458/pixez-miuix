@@ -1,6 +1,8 @@
 package com.perol.pixez.shared.ui.screens
 
+import com.perol.pixez.shared.network.HttpEngineDefaults
 import com.perol.pixez.shared.network.PixivHosts
+import com.perol.pixez.shared.network.TrustedUrlPolicy
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 
@@ -8,7 +10,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,6 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
@@ -55,6 +55,15 @@ fun NetworkSettingScreen(
     var oauthNetworkMode by remember { mutableStateOf(settingsRepository.oauthNetworkMode) }
     var apiNetworkMode by remember { mutableStateOf(settingsRepository.apiNetworkMode) }
     var pictureSource by remember { mutableStateOf(settingsRepository.pictureSource) }
+    // 自定义图片源选中态：初始由仓库派生，进程重建后不会与仓库不符。
+    var isCustomHostSelected by remember {
+        mutableStateOf(
+            settingsRepository.pictureSource != DEFAULT_IMAGE_HOST &&
+                settingsRepository.pictureSource != MIRROR_IMAGE_HOST,
+        )
+    }
+    // standard 模式只隐藏图片源 UI，已选 Host 保留；首次切到 standard 时提示一次。
+    var standardNoticeShown by remember { mutableStateOf(false) }
 
     // 自定义 Host 输入框状态。
     var customHostInput by rememberSaveable(apiNetworkMode) {
@@ -68,6 +77,7 @@ fun NetworkSettingScreen(
     }
 
     val toastSink = LocalToastSink.current
+    val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
 
     // 当前 API 网络模式是否允许选择图片源（standard 模式不显示）。
     val allowsImageSource = apiNetworkMode != NETWORK_MODE_STANDARD
@@ -81,15 +91,14 @@ fun NetworkSettingScreen(
     }
 
     /**
-     * 设置 API 服务网络模式；切换到 standard 时自动将图片源重置为默认 Host。
+     * 设置 API 服务网络模式；standard 模式只隐藏图片源 UI，已选图片源（含自定义 Host）保留。
      */
     fun setApiNetworkMode(mode: String) {
         apiNetworkMode = mode
         settingsRepository.apiNetworkMode = mode
-        if (mode == NETWORK_MODE_STANDARD) {
-            pictureSource = DEFAULT_IMAGE_HOST
-            settingsRepository.pictureSource = DEFAULT_IMAGE_HOST
-            customHostInput = ""
+        if (mode == NETWORK_MODE_STANDARD && !standardNoticeShown && isCustomHostSelected) {
+            standardNoticeShown = true
+            toastSink(ToastData(strings.pictureSourceKeptInStandard, ToastType.Normal))
         }
     }
 
@@ -97,15 +106,15 @@ fun NetworkSettingScreen(
      * 设置图片源为预设 Host。
      */
     fun setPresetPictureSource(host: String) {
+        isCustomHostSelected = false
         pictureSource = host
         settingsRepository.pictureSource = host
         customHostInput = ""
     }
 
-    val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
-
     /**
-     * 设置图片源为自定义 Host，并进行基础校验。
+     * 设置图片源为自定义 Host：先做基础校验，再以 [TrustedUrlPolicy.normalizeImageHost]
+     * 的规范化结果为准，无法解析为合法 host 的写法一律拒绝写入。
      */
     fun setCustomPictureSource(host: String) {
         val trimmed = host.trim()
@@ -117,15 +126,20 @@ fun NetworkSettingScreen(
             toastSink(ToastData(strings.hostNoSpace, ToastType.Error))
             return
         }
-        pictureSource = trimmed
-        settingsRepository.pictureSource = trimmed
+        val normalized = TrustedUrlPolicy.normalizeImageHost(trimmed)
+        if (normalized == null) {
+            toastSink(ToastData(strings.hostInvalidFormat, ToastType.Error))
+            return
+        }
+        isCustomHostSelected = true
+        pictureSource = normalized
+        settingsRepository.pictureSource = normalized
     }
 
     // 网络模式选项数据：code -> (label, description)。
     val networkModes = listOf(
-        Triple("ech", "ECH", strings.networkModeEchSummary),
-        Triple("compat", strings.networkModeCompat, strings.networkModeCompatSummary),
-        Triple("standard", strings.networkModeStandard, strings.networkModeStandardSummary),
+        Triple(HttpEngineDefaults.MODE_COMPAT, strings.networkModeCompat, strings.networkModeCompatSummary),
+        Triple(HttpEngineDefaults.MODE_STANDARD, strings.networkModeStandard, strings.networkModeStandardSummary),
     )
 
     val scrollBehavior = MiuixScrollBehavior()
@@ -184,6 +198,12 @@ fun NetworkSettingScreen(
 
                 if (allowsImageSource) {
                     item {
+                        // 自定义项摘要：优先展示正在输入的内容，未输入时展示已生效的自定义 Host。
+                        val customHostSummary = customHostInput.ifBlank {
+                            pictureSource
+                                .takeIf { it != DEFAULT_IMAGE_HOST && it != MIRROR_IMAGE_HOST }
+                                .orEmpty()
+                        }
                         SmallTitle(text = strings.pictureSource)
                         top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                             RadioButtonPreference(
@@ -198,30 +218,30 @@ fun NetworkSettingScreen(
                                 selected = pictureSource == MIRROR_IMAGE_HOST,
                                 onClick = { setPresetPictureSource(MIRROR_IMAGE_HOST) },
                             )
+                            RadioButtonPreference(
+                                title = strings.customHost,
+                                summary = customHostSummary,
+                                selected = isCustomHostSelected,
+                                onClick = { isCustomHostSelected = true },
+                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(text = strings.customHost)
                                 TextField(
                                     value = customHostInput,
                                     onValueChange = { customHostInput = it },
                                     label = strings.customHost,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Row(
+                                TextButton(
+                                    text = strings.confirm,
+                                    onClick = { setCustomPictureSource(customHostInput) },
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    TextButton(
-                                        text = strings.confirm,
-                                        onClick = { setCustomPictureSource(customHostInput) },
-                                        modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
-                                }
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
                             }
                         }
                     }
@@ -244,4 +264,4 @@ internal const val MIRROR_IMAGE_HOST = PixivHosts.HOST_PIXIV_RE
 /**
  * standard 网络模式 code：该模式下不显示图片源选择。
  */
-internal const val NETWORK_MODE_STANDARD = "standard"
+internal const val NETWORK_MODE_STANDARD = HttpEngineDefaults.MODE_STANDARD

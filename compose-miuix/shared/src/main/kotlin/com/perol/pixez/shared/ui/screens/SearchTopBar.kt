@@ -34,6 +34,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.LiquidFilterChip
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.mirrorInRtl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
@@ -75,6 +76,7 @@ internal fun SearchTopAppBar(
                     Icon(
                         imageVector = MiuixIcons.Back,
                         contentDescription = strings.back,
+                        modifier = Modifier.mirrorInRtl(),
                     )
                 }
             }

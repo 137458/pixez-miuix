@@ -11,6 +11,9 @@ object HttpEngineDefaults {
     /** 网络模式「标准直连」取值：modeProvider 返回该值时跳过 DoH 走系统 DNS（RobustDohDns 契约值）。 */
     const val MODE_STANDARD = "standard"
 
+    /** 网络模式「兼容」取值：走 DoH 解析（可选代理提供方），历史取值 ech / sni 均归一到此。 */
+    const val MODE_COMPAT = "compat"
+
     const val HTTP_POOL_MAX_IDLE_CONNECTIONS = 32
     const val HTTP_POOL_KEEP_ALIVE_DURATION_MINUTES = 5L
     const val HTTP_DISPATCHER_MAX_REQUESTS = 128

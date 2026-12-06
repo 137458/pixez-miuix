@@ -149,7 +149,9 @@ internal fun couiColorSchemeOf(
     val accentOnSurfaceColor = seed?.let {
         if (isDark) lerp(it, Color.White, 0.25f) else it
     } ?: if (isDark) colors.onPrimaryVariant else colors.primary
-    val amoledPureBlack = isDark && isAmoled
+    // 动态取色开启时不再强制纯黑：MIUIX 侧 ThemeController 的 Monet 分支直接由系统调色板派生色板，
+    // 不读 darkColors（AMOLED 纯黑），此处与其对齐，两皮肤在「动态取色 + AMOLED」下表现一致。
+    val amoledPureBlack = isDark && isAmoled && !useDynamicColor
     val backgroundColor = if (amoledPureBlack) Color.Black else colors.surface
     val cardColor = if (amoledPureBlack) Color(0xFF141414) else colors.surfaceContainer
     val menuSurfaceColor = if (amoledPureBlack) Color(0xFF1C1C1E) else colors.surfaceContainer

@@ -6,9 +6,9 @@ import com.perol.pixez.shared.data.model.IllustUser
 import com.perol.pixez.shared.data.model.ImageUrls
 import com.perol.pixez.shared.data.repository.DownloadRepository
 import com.perol.pixez.shared.data.repository.IllustRepository
-import com.perol.pixez.shared.data.repository.InMemorySettings
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.platform.getAppCacheDirectory
+import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.testutil.TempDirIllustSaver
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
