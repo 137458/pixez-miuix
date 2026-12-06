@@ -32,6 +32,10 @@ import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.platform.rememberDirectoryPicker
+import com.perol.pixez.shared.platform.rememberSafTreePicker
+import com.perol.pixez.shared.platform.SafTreeUriDisplay
+import com.perol.pixez.shared.platform.SaveMode
+import com.perol.pixez.shared.platform.SettingsSafTreeUriStore
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
 import top.yukonga.miuix.kmp.basic.Button
@@ -78,6 +82,13 @@ fun DownloadSettingScreen(
     var format by remember { mutableStateOf(settingsRepository.format) }
     var singleFolder by remember { mutableStateOf(settingsRepository.singleFolder) }
     var overSanityLevelFolder by remember { mutableStateOf(settingsRepository.overSanityLevelFolder) }
+    // 保存方式：0 = MediaStore 系统相册，1 = SAF 自选目录（历史值 2 归一为 0）。
+    var saveModeIndex by remember { mutableIntStateOf(SaveMode.fromStorageValue(settingsRepository.saveMode).ordinal) }
+    val saveModeOptions = listOf(strings.downloadSaveModeMedia, strings.downloadSaveModeSaf)
+    // SAF 目录授权状态与保存流程共用 `saf_tree_uri` 键。
+    val safTreeUriStore = remember(settingsRepository) { SettingsSafTreeUriStore(settingsRepository) }
+    var safTreeUri by remember { mutableStateOf(safTreeUriStore.readTreeUri().orEmpty()) }
+    val safTreeSummary = SafTreeUriDisplay.label(safTreeUri).takeIf { it.isNotBlank() }
     // 并发档位与夹取边界由 DownloadRepository 单点派生（架构审查 R5）：设置页不再自建 1..6 字面列表。
     var maxRunningTask by remember { mutableIntStateOf(DownloadRepository.coerceParallelTasks(settingsRepository.maxRunningTask)) }
     val taskCountOptions = remember { DownloadRepository.PARALLEL_TASK_OPTIONS.map(Int::toString) }
@@ -110,6 +121,14 @@ fun DownloadSettingScreen(
         if (!pickedPath.isNullOrBlank()) {
             storePath = pickedPath
             settingsRepository.storePath = pickedPath
+        }
+    }
+
+    // SAF 目录选择：选中后立即持久化读写授权，供保存流程直接复用。
+    val pickSafTree = rememberSafTreePicker { pickedTreeUri ->
+        if (!pickedTreeUri.isNullOrBlank()) {
+            safTreeUri = pickedTreeUri
+            safTreeUriStore.writeTreeUri(pickedTreeUri)
         }
     }
 
@@ -181,6 +200,26 @@ fun DownloadSettingScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 )
                             }
+                        }
+                        OverlayDropdownPreference(
+                            title = strings.dialogSaveMode,
+                            items = saveModeOptions,
+                            selectedIndex = saveModeIndex,
+                            onSelectedIndexChange = { index ->
+                                val mode = index.coerceIn(
+                                    SaveMode.STORAGE_MEDIA_STORE,
+                                    SaveMode.STORAGE_SAF,
+                                )
+                                saveModeIndex = mode
+                                settingsRepository.saveMode = mode
+                            },
+                        )
+                        if (saveModeIndex == SaveMode.STORAGE_SAF) {
+                            ArrowPreference(
+                                title = strings.dialogSavePath,
+                                summary = safTreeSummary,
+                                onClick = { pickSafTree() },
+                            )
                         }
                         ArrowPreference(
                             title = strings.downloadTaskShowInFolder,

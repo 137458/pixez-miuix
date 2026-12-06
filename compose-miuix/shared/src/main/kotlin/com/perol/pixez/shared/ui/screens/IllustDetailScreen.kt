@@ -6,8 +6,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -34,6 +42,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.IllustTag
@@ -78,6 +87,41 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 平板模式档位：0 = V:H 跟随屏幕方向，1 = V:V 强制竖排，2 = H:H 强制横排。 */
+internal const val PAD_MODE_FOLLOW_ORIENTATION = 0
+internal const val PAD_MODE_FORCE_VERTICAL = 1
+internal const val PAD_MODE_FORCE_HORIZONTAL = 2
+
+/** 横排双栏信息列宽度上限（dp）：图片列占剩余宽度，信息列不超过该值。 */
+private const val DETAIL_HORIZONTAL_INFO_COLUMN_MAX_WIDTH_DP = 360
+
+/** 横排双栏信息列占可用宽度的比例上限：窄屏强制横排时按比例收缩，保证图片列仍有可用宽度。 */
+private const val DETAIL_HORIZONTAL_INFO_COLUMN_WIDTH_FRACTION = 0.42f
+
+/**
+ * 平板模式 → 作品详情页是否采用横排双栏（左图右文）。
+ *
+ * 0（V:H）跟随屏幕方向；1（V:V）强制竖排；2（H:H）强制横排；
+ * 越界值（负数、3 及以上）一律兜底为跟随方向，本仓库不允许出现空白页。
+ */
+internal fun shouldUseDetailHorizontalLayout(padMode: Int, isLandscape: Boolean): Boolean =
+    when (padMode) {
+        PAD_MODE_FORCE_VERTICAL -> false
+        PAD_MODE_FORCE_HORIZONTAL -> true
+        PAD_MODE_FOLLOW_ORIENTATION -> isLandscape
+        else -> isLandscape
+    }
+
+/**
+ * 横排双栏的信息列宽度（dp）：上限 360dp，窄屏强制横排时按容器宽度比例收缩，
+ * 两栏都允许收缩，图片列始终留有可用宽度。
+ */
+internal fun resolveDetailHorizontalInfoColumnWidthDp(containerWidthDp: Float): Float =
+    minOf(
+        DETAIL_HORIZONTAL_INFO_COLUMN_MAX_WIDTH_DP.toFloat(),
+        containerWidthDp * DETAIL_HORIZONTAL_INFO_COLUMN_WIDTH_FRACTION,
+    ).coerceAtLeast(0f)
 
 /**
  * 作品详情页：沉浸式大图展示、单一大标题、高对比度 MIUIX Card 容器与胶囊标签（Capsule Chips）。
@@ -302,19 +346,12 @@ private fun IllustDetailSingleContent(
 
     val detailBackdrop = rememberBlurBackdrop()
     val listState = rememberLazyListState()
+    // 横排双栏：图片列与信息列各自独立滚动，与单列态的 listState 互不干扰。
+    val wideImageListState = rememberLazyListState()
+    val wideInfoListState = rememberLazyListState()
     val density = LocalDensity.current
     // 直接依据 LazyListState 距顶部实际位置计算折叠进度，避免中途回拉提前清除顶部模糊（到顶才消失）。
     val scrollThresholdPx = with(density) { AppConstants.Layout.DETAIL_COLLAPSE_THRESHOLD_DP.dp.toPx() }
-
-    val collapseProgressState = remember(scrollThresholdPx) {
-        derivedStateOf {
-            CollapseGesture.resolveCollapseProgress(
-                firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                scrollOffset = listState.firstVisibleItemScrollOffset.toFloat(),
-                thresholdPx = scrollThresholdPx,
-            )
-        }
-    }
 
     val isRestricted = remember(illust, isBanned, settings.hIsNotAllow, changeVersion) {
         isBanned || (settings.hIsNotAllow == true && illust?.isR18() == true)
@@ -349,6 +386,44 @@ private fun IllustDetailSingleContent(
             containerWidthPx = constraints.maxWidth.toFloat(),
             containerHeightPx = constraints.maxHeight.toFloat(),
         )
+
+        // 平板模式决定详情页排布方向：0 跟随屏幕方向 / 1 强制竖排 / 2 强制横排（越界值兜底为跟随方向）。
+        // 宽度尚未测得（0dp）或无界时一律回退单列，避免出现零宽 / 无界宽度的空白页。
+        val isHorizontalLayout = maxWidth != Dp.Infinity && maxWidth > 0.dp && shouldUseDetailHorizontalLayout(
+            padMode = settings.padMode,
+            isLandscape = maxWidth > maxHeight,
+        )
+        val infoColumnWidth = resolveDetailHorizontalInfoColumnWidthDp(maxWidth.value).dp
+        val imageColumnWidth = (maxWidth - infoColumnWidth).coerceAtLeast(0.dp)
+        // 横排双栏的图片列按自身列宽全出血渲染（不再套用整屏宽屏收列规则），避免图片溢出左栏。
+        val imageViewport = if (isHorizontalLayout) {
+            IllustDetailViewport(
+                isWideScreen = false,
+                containerWidthPx = with(density) { imageColumnWidth.toPx() },
+                containerHeightPx = constraints.maxHeight.toFloat(),
+            )
+        } else {
+            detailViewport
+        }
+        val activeImageListState = if (isHorizontalLayout) wideImageListState else listState
+        // 折叠进度始终取「当前图片列」的实际位置：单列取 listState，横排双栏取图片列。
+        val collapseProgressState = remember(scrollThresholdPx, isHorizontalLayout) {
+            derivedStateOf {
+                if (isHorizontalLayout) {
+                    CollapseGesture.resolveCollapseProgress(
+                        firstVisibleItemIndex = wideImageListState.firstVisibleItemIndex,
+                        scrollOffset = wideImageListState.firstVisibleItemScrollOffset.toFloat(),
+                        thresholdPx = scrollThresholdPx,
+                    )
+                } else {
+                    CollapseGesture.resolveCollapseProgress(
+                        firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                        scrollOffset = listState.firstVisibleItemScrollOffset.toFloat(),
+                        thresholdPx = scrollThresholdPx,
+                    )
+                }
+            }
+        }
         when {
             result == null -> LoadingPlaceholder(modifier = Modifier.fillMaxSize())
             result.isSuccess && illust != null -> when {
@@ -386,11 +461,16 @@ private fun IllustDetailSingleContent(
                     IllustDetailContentList(
                         illust = illust,
                         illustAspectRatio = illustAspectRatio,
-                        viewport = detailViewport,
+                        viewport = imageViewport,
                         settings = settings,
                         listState = listState,
+                        wideImageListState = wideImageListState,
+                        wideInfoListState = wideInfoListState,
+                        isHorizontalLayout = isHorizontalLayout,
+                        imageColumnWidth = imageColumnWidth,
+                        infoColumnWidth = infoColumnWidth,
                         detailBackdrop = detailBackdrop,
-                        detailChromeAlpha = if (listState.firstVisibleItemIndex == 0) detailChromeAlpha else 1f,
+                        detailChromeAlpha = if (activeImageListState.firstVisibleItemIndex == 0) detailChromeAlpha else 1f,
                         repository = repository,
                         bookmarkRepository = bookmarkRepository,
                         isBookmarked = isBookmarked,
@@ -534,6 +614,11 @@ private fun IllustDetailContentList(
     viewport: IllustDetailViewport,
     settings: SettingsRepository?,
     listState: LazyListState,
+    wideImageListState: LazyListState,
+    wideInfoListState: LazyListState,
+    isHorizontalLayout: Boolean,
+    imageColumnWidth: Dp,
+    infoColumnWidth: Dp,
     detailBackdrop: LayerBackdrop?,
     detailChromeAlpha: Float = 1f,
     repository: IllustRepository,
@@ -563,12 +648,7 @@ private fun IllustDetailContentList(
     } else {
         Modifier
     }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .blurBackdropSource(detailBackdrop),
-    ) {
+    val imageItems: LazyListScope.() -> Unit = {
         // 1. 沉浸式顶部大图（从屏幕最顶端开始渲染，消除生硬的一刀切顶栏）
         if (illust.metaPages.isNotEmpty()) {
             items(
@@ -610,7 +690,9 @@ private fun IllustDetailContentList(
                 )
             }
         }
+    }
 
+    val infoItems: LazyListScope.() -> Unit = {
         // 2. 作品信息与画师卡片（单一清晰大标题、数据指标、画师头像名称与下载全部/系列入口）
         // 注意用 Column 而非 Box：卡片组件以「前置 Spacer + Card」平铺输出，Box 会把二者叠放导致卡片间距失效。
         item(key = "illust_info_card", contentType = "info_card") {
@@ -672,6 +754,44 @@ private fun IllustDetailContentList(
                     onRelatedIllustsClick = onRelatedIllustsClick,
                 )
             }
+        }
+    }
+
+    if (isHorizontalLayout) {
+        // 横排双栏：左栏图片/多页查看区、右栏作品信息与互动入口，两栏各自独立滚动；
+        // 顶部让出浮动顶栏高度，避免首屏内容被顶栏遮挡。
+        val topBarReserve = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
+        Row(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = wideImageListState,
+                modifier = Modifier
+                    .width(imageColumnWidth)
+                    .fillMaxHeight()
+                    .blurBackdropSource(detailBackdrop),
+                contentPadding = PaddingValues(top = topBarReserve),
+            ) {
+                imageItems()
+            }
+            LazyColumn(
+                state = wideInfoListState,
+                modifier = Modifier
+                    .width(infoColumnWidth)
+                    .fillMaxHeight()
+                    .blurBackdropSource(detailBackdrop),
+                contentPadding = PaddingValues(top = topBarReserve),
+            ) {
+                infoItems()
+            }
+        }
+    } else {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .blurBackdropSource(detailBackdrop),
+        ) {
+            imageItems()
+            infoItems()
         }
     }
 }

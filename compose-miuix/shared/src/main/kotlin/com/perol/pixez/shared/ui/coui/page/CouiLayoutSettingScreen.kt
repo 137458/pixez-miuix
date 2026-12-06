@@ -76,6 +76,7 @@ internal fun CouiLayoutSettingScreen(
     var hCrossAdapterWidth by remember { mutableIntStateOf(settingsRepository.hCrossAdapterWidth) }
     var useFloatingBottomBar by remember { mutableStateOf(settingsRepository.useFloatingBottomBar) }
     var displayMode by remember { mutableIntStateOf(settingsRepository.displayMode) }
+    var padMode by remember { mutableIntStateOf(settingsRepository.padMode) }
     // 悬浮底栏低于 API 34 一律不可用：官方浮动底栏依赖 API 34 的 RuntimeShader/凝光渲染，宽屏没有替代实现。
     // 组件侧 resolveCouiEffectiveFloatingBottomBar 与本开关同一口径，两皮肤一致。
     val floatingSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -89,6 +90,9 @@ internal fun CouiLayoutSettingScreen(
             strings.refreshRateHigh,
         )
     }
+
+    // 平板模式选项文案与上游一致使用字面量，不新增 i18n key。
+    val padModeLabels = remember { listOf("V:H", "V:V", "H:H") }
 
     CouiSettingsScaffold(
         title = strings.settingLayout,
@@ -124,6 +128,16 @@ internal fun CouiLayoutSettingScreen(
                     onSelect = { index ->
                         displayMode = index
                         settingsRepository.displayMode = index
+                    },
+                )
+                CouiRowDivider()
+                CouiMenuSelectRow(
+                    title = strings.padMode,
+                    items = padModeLabels,
+                    selectedIndex = padMode.coerceIn(0, padModeLabels.lastIndex),
+                    onSelect = { index ->
+                        padMode = index
+                        settingsRepository.padMode = index
                     },
                 )
             }

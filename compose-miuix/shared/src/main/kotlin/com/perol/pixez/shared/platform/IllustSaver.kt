@@ -167,13 +167,6 @@ class IllustSaver : IllustFileSaver {
         }
     }
 
-    private fun getMimeType(fileName: String): String {
-        return when (fileName.substringAfterLast('.', "").lowercase()) {
-            "zip" -> "application/zip"
-            "png" -> "image/png"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            else -> "image/jpeg"
-        }
-    }
+    // MIME 口径与 SAF 分支共用 [SaveMimeTypes]，两条保存路径不得各写一份映射。
+    private fun getMimeType(fileName: String): String = SaveMimeTypes.of(fileName)
 }

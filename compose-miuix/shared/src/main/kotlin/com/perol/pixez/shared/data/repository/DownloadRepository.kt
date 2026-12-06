@@ -17,6 +17,14 @@ import com.perol.pixez.shared.platform.IllustFileSaver
 import com.perol.pixez.shared.platform.JsNameEvaluator
 import com.perol.pixez.shared.platform.WebViewJsNameEvaluator
 import com.perol.pixez.shared.platform.IllustSaver
+import com.perol.pixez.shared.platform.AndroidSafDocumentTree
+import com.perol.pixez.shared.platform.AndroidSafTreePicker
+import com.perol.pixez.shared.platform.SafIllustSaver
+import com.perol.pixez.shared.platform.SafTreePicker
+import com.perol.pixez.shared.platform.SafTreeUriStore
+import com.perol.pixez.shared.platform.SaveMode
+import com.perol.pixez.shared.platform.SaveModeSaver
+import com.perol.pixez.shared.platform.SettingsSafTreeUriStore
 import com.perol.pixez.shared.platform.mapToPictureSource
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
@@ -64,7 +72,27 @@ class DownloadRepository(
     private val maxDownloadBytes: Long = DEFAULT_MAX_DOWNLOAD_BYTES,
     /** 脚本文件名求值引擎：生产默认走 WebView（主线程），单测注入替身。 */
     private val nameEvaluator: JsNameEvaluator = WebViewJsNameEvaluator,
+    /** SAF 目录选择器：未授权时在保存流程中拉起；单测注入替身。 */
+    private val safTreePicker: SafTreePicker = AndroidSafTreePicker,
+    /** SAF 保存器工厂：生产默认走 DocumentsContract；单测注入内存替身。 */
+    private val safSaverFactory: (SafTreeUriStore) -> IllustFileSaver = { store ->
+        SafIllustSaver(AndroidSafDocumentTree(), store)
+    },
 ) {
+    /** SAF 目录授权状态：与设置页共用 `saf_tree_uri` 键。 */
+    private val safTreeUriStore: SafTreeUriStore = SettingsSafTreeUriStore(settingsRepository)
+
+    /**
+     * 实际落盘入口：按 [SettingsRepository.saveMode] 在 MediaStore 与 SAF 之间路由。
+     * saveMode 为 0（默认）时完全等价于直接调用注入的 [saver]，既有行为与单测口径不变。
+     */
+    private val routedSaver: IllustFileSaver = SaveModeSaver(
+        modeProvider = { SaveMode.fromStorageValue(settingsRepository.saveMode) },
+        mediaStoreSaver = saver,
+        safSaver = safSaverFactory(safTreeUriStore),
+        treeUriStore = safTreeUriStore,
+        treePicker = safTreePicker,
+    )
     // P-5：任务状态变更事件（下载中/成功/失败写入历史后发出）。
     // UI 层收集后触发列表刷新，替代秒级全表轮询；tryEmit 无订阅者时丢弃（刷新非关键路径）。
     private val _taskEventFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -125,7 +153,7 @@ class DownloadRepository(
         ) {
             val tempPath = downloadToTempFile(remoteUrl, prefix = "dl_temp_${illust.id}_${pageIndex}_")
             try {
-                saver.saveFromTempFile(fileName, tempPath, subDir = subDir, customBasePath = customBasePath)
+                routedSaver.saveFromTempFile(fileName, tempPath, subDir = subDir, customBasePath = customBasePath)
                     .also { Napier.d("下载完成 path=$it") }
             } finally {
                 deleteTempFileQuietly(tempPath)
@@ -223,7 +251,7 @@ class DownloadRepository(
         ) {
             val tempPath = downloadToTempFile(history.remoteUrl, prefix = "dl_retry_${history.illustId}_${history.pageIndex}_")
             try {
-                saver.saveFromTempFile(
+                routedSaver.saveFromTempFile(
                     FileNamePolicy.requireSafeBaseName(history.fileName),
                     tempPath,
                     subDir = subDir,
@@ -389,7 +417,7 @@ class DownloadRepository(
      */
     suspend fun saveUgoiraZip(illust: Illust, bytes: ByteArray, zipUrl: String): String =
         runUgoiraSaveTask(illust, zipUrl) { fileName, subDir, customBasePath ->
-            saver.save(fileName, bytes, subDir = subDir, customBasePath = customBasePath)
+            routedSaver.save(fileName, bytes, subDir = subDir, customBasePath = customBasePath)
         }
 
     /**
@@ -400,7 +428,7 @@ class DownloadRepository(
     suspend fun saveUgoiraZipFromFile(illust: Illust, zipPath: Path, zipUrl: String): String =
         try {
             runUgoiraSaveTask(illust, zipUrl) { fileName, subDir, customBasePath ->
-                saver.saveFromTempFile(fileName, zipPath, subDir = subDir, customBasePath = customBasePath)
+                routedSaver.saveFromTempFile(fileName, zipPath, subDir = subDir, customBasePath = customBasePath)
             }
         } finally {
             deleteTempFileQuietly(zipPath)

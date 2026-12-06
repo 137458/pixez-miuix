@@ -52,6 +52,7 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
 import com.perol.pixez.shared.ui.animation.DampedDragAnimation
 import com.perol.pixez.shared.ui.animation.InteractiveHighlight
+import com.perol.pixez.shared.ui.effect.LiquidRefractionLevel
 import com.perol.pixez.shared.ui.libs.liquid.InnerShadow
 import com.perol.pixez.shared.ui.libs.liquid.innerShadow
 import com.perol.pixez.shared.ui.libs.liquid.lens
@@ -63,6 +64,9 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
+
+/** Blur 兜底路径的基础模糊半径（dp），实际半径按「液态折射强度」档位缩放。 */
+private const val BASE_FALLBACK_BLUR_DP = 25f
 
 /**
  * Layer 1：底层外壳。
@@ -82,6 +86,7 @@ internal fun BottomBarBaseLayer(
     dampedDragAnimation: DampedDragAnimation,
     baseHighlight: State<EdgeStroke>,
     interactiveHighlight: InteractiveHighlight?,
+    refractionLevel: Int,
     onSizeChanged: (IntSize) -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -113,9 +118,11 @@ internal fun BottomBarBaseLayer(
                                 padding = maxOf(padding, 40.dp.toPx())
                                 vibrancy()
                                 blur(4.dp.toPx(), 4.dp.toPx())
+                                // 折射半径按「液态折射强度」档位取值（16/24/36/48/64dp）。
+                                val refractionPx = LiquidRefractionLevel.refractionRadiusDp(refractionLevel).dp.toPx()
                                 lens(
-                                    refractionHeight = 24.dp.toPx(),
-                                    refractionAmount = 24.dp.toPx(),
+                                    refractionHeight = refractionPx,
+                                    refractionAmount = refractionPx,
                                 )
                             },
                             onDrawFront = {
@@ -138,7 +145,9 @@ internal fun BottomBarBaseLayer(
                             backdrop = backdrop,
                             shape = { pillShape },
                             effects = {
-                                blur(25.dp.toPx(), 25.dp.toPx())
+                                // 无 RuntimeShader 的 Blur 兜底：模糊半径按同一档位比例缩放。
+                                val blurPx = LiquidRefractionLevel.scaledBlurDp(BASE_FALLBACK_BLUR_DP, refractionLevel).dp.toPx()
+                                blur(blurPx, blurPx)
                             },
                             onDrawSurface = {
                                 drawRect(containerColor.copy(alpha = 0.65f))
@@ -172,6 +181,7 @@ internal fun BottomBarActiveTabsLayer(
     colors: FloatingBottomBarColors,
     containerColor: Color,
     interactiveHighlight: InteractiveHighlight?,
+    refractionLevel: Int,
     tabsBackdrop: LayerBackdrop,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -194,9 +204,11 @@ internal fun BottomBarActiveTabsLayer(
                         effects = {
                             vibrancy()
                             blur(4.dp.toPx(), 4.dp.toPx())
+                            // 与底壳同档位，保证录制层与显示层折射一致。
+                            val refractionPx = LiquidRefractionLevel.refractionRadiusDp(refractionLevel).dp.toPx()
                             lens(
-                                refractionHeight = 24.dp.toPx(),
-                                refractionAmount = 24.dp.toPx(),
+                                refractionHeight = refractionPx,
+                                refractionAmount = refractionPx,
                             )
                         },
                         onDrawSurface = { drawRect(containerColor) },
@@ -223,6 +235,7 @@ internal fun BottomBarIndicatorLayer(
     density: Density,
     isLiquidGlassMode: Boolean,
     combinedBackdrop: Backdrop?,
+    refractionLevel: Int,
     dampedDragAnimation: DampedDragAnimation,
     gesturePosition: State<Float?>,
     panelOffsetState: State<Float>,
@@ -251,9 +264,10 @@ internal fun BottomBarIndicatorLayer(
                         shape = { pillShape },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
+                            val scale = LiquidRefractionLevel.refractionScale(refractionLevel)
                             lens(
-                                refractionHeight = 10.dp.toPx() * progress,
-                                refractionAmount = 14.dp.toPx() * progress,
+                                refractionHeight = 10.dp.toPx() * progress * scale,
+                                refractionAmount = 14.dp.toPx() * progress * scale,
                                 depthEffect = true,
                                 chromaticAberration = 0.5f,
                             )

@@ -1,6 +1,10 @@
 package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.repository.BookmarkRepository
@@ -20,6 +24,32 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** 收藏请求的标签数量上限：与上游 addBookmark 的 10 个标签限制一致。 */
+internal const val BOOKMARK_TAG_LIMIT = 10
+
+/**
+ * 收藏标签多选弹窗的提交串：选中的收藏标签在前，作品标签（[autoTagWhenStar] 为真时）在后，
+ * 同名只保留第一次出现，整体截断到前 [BOOKMARK_TAG_LIMIT] 个，以单个空格拼接；空串返回 null。
+ *
+ * @param selectedBookTags 用户选中的收藏标签，调用方保证按 bookTagList 原顺序给出。
+ * @param illustTags 作品自带标签名。
+ * @param autoTagWhenStar 是否把作品标签一起提交。
+ */
+internal fun mergeBookmarkTags(
+    selectedBookTags: List<String>,
+    illustTags: List<String>,
+    autoTagWhenStar: Boolean,
+): String? {
+    val merged = (selectedBookTags + if (autoTagWhenStar) illustTags else emptyList()).distinct()
+    return merged.take(BOOKMARK_TAG_LIMIT).joinToString(" ").ifBlank { null }
+}
+
+/**
+ * 收藏标签列表为空（不弹窗）时的提交串：保持既有语义，作品标签取前 [BOOKMARK_TAG_LIMIT] 个直接拼接，不去重。
+ */
+internal fun legacyAutoBookmarkTags(illustTags: List<String>, autoTagWhenStar: Boolean): String? =
+    if (autoTagWhenStar) illustTags.take(BOOKMARK_TAG_LIMIT).joinToString(" ").ifBlank { null } else null
 
 /**
  * 作品详情页的三项业务动作（收藏 / 下载当前页 / 下载全部）。
@@ -59,66 +89,116 @@ internal fun rememberIllustDetailActions(
     onBookmarkErrorChange: (String?) -> Unit,
     onDownloadingChange: (Boolean) -> Unit,
     onToast: (ToastData?) -> Unit,
+    // 收藏标签多选弹窗插槽：MIUIX 顶栏区块复用默认值，COUI 详情页传入 COUI 弹窗。
+    bookTagSelectDialog: @Composable (
+        tags: List<String>,
+        onConfirm: (List<String>) -> Unit,
+        onDismiss: () -> Unit,
+    ) -> Unit = { tags, onConfirm, onDismiss ->
+        MiuixBookTagSelectDialog(tags, onConfirm, onDismiss)
+    },
 ): IllustDetailActions {
-    val performBookmark: () -> Unit = {
-        illust?.let { targetIllust ->
-            coroutineScope.launch {
-                try {
-                    onBookmarkLoadingChange(true)
-                    onBookmarkErrorChange(null)
-                    val wasBookmarked = isBookmarked
-                    suspendRunCatchingNonCancel {
-                        if (wasBookmarked) {
-                            bookmarkRepository.deleteBookmark(targetIllust.id)
+    // 收藏标签多选弹窗的候选列表：非 null 表示弹窗打开中，期间忽略新的收藏点击。
+    var pendingBookTags by remember { mutableStateOf<List<String>?>(null) }
+    // 弹窗打开瞬间的作品：确认时仍提交该作品，避免弹窗期间作品切换导致收藏错位。
+    var pendingIllust by remember { mutableStateOf<Illust?>(null) }
+
+    val submitBookmark: (Illust, List<String>, Boolean, Boolean?) -> Unit = {
+        targetIllust, selectedBookTags, useLegacyAutoTags, wasBookmarkedOverride ->
+        coroutineScope.launch {
+            try {
+                onBookmarkLoadingChange(true)
+                onBookmarkErrorChange(null)
+                val wasBookmarked = wasBookmarkedOverride ?: isBookmarked
+                suspendRunCatchingNonCancel {
+                    if (wasBookmarked) {
+                        bookmarkRepository.deleteBookmark(targetIllust.id)
+                    } else {
+                        val autoTagWhenStar = settings?.autoTagWhenStar == true
+                        val illustTagNames = targetIllust.tags.map { tag -> tag.name }
+                        val submitTags = if (useLegacyAutoTags) {
+                            legacyAutoBookmarkTags(illustTagNames, autoTagWhenStar)
                         } else {
-                            val autoTags = if (settings?.autoTagWhenStar == true) {
-                                targetIllust.tags.map { tag -> tag.name }.take(10).joinToString(" ").ifBlank { null }
-                            } else null
-                            bookmarkRepository.addBookmark(
-                                illustId = targetIllust.id,
-                                isPrivate = settings?.defaultPrivateLike ?: false,
-                                tags = autoTags,
-                            )
+                            mergeBookmarkTags(selectedBookTags, illustTagNames, autoTagWhenStar)
                         }
-                    }.onSuccess {
-                        performHapticFeedback(HapticType.Confirm)
-                        onBookmarkedChange(!wasBookmarked)
-                        if (!wasBookmarked) {
-                            if (settings?.saveAfterStar == true) {
-                                coroutineScope.launch {
-                                    onToast(ToastData("${strings.downloadStatusDownloading}…", ToastType.Normal))
-                                    val task = downloadRepository.download(targetIllust, pageIndex = 0)
-                                    onToast(
-                                        when (task.status) {
-                                            DownloadStatus.Success ->
-                                                ToastData(strings.downloadStatusSuccess, ToastType.Success)
-                                            DownloadStatus.Failed ->
-                                                ToastData(
-                                                    "${strings.downloadStatusFailed}: ${task.error.toLocalizedDownloadError(strings)}",
-                                                    ToastType.Error,
-                                                )
-                                            else -> null
-                                        },
-                                    )
-                                }
-                            }
-                            if (settings?.followAfterStar == true) {
-                                coroutineScope.launch {
-                                    suspendRunCatchingNonCancel {
-                                        bookmarkRepository.followUser(targetIllust.user.id)
-                                    }
-                                }
-                            }
-                        }
-                    }.onFailure { e ->
-                        performHapticFeedback(HapticType.Reject)
-                        onBookmarkErrorChange(PixivApiErrorFormatter.format(e, strings))
+                        bookmarkRepository.addBookmark(
+                            illustId = targetIllust.id,
+                            isPrivate = settings?.defaultPrivateLike ?: false,
+                            tags = submitTags,
+                        )
                     }
-                } finally {
-                    onBookmarkLoadingChange(false)
+                }.onSuccess {
+                    performHapticFeedback(HapticType.Confirm)
+                    onBookmarkedChange(!wasBookmarked)
+                    if (!wasBookmarked) {
+                        if (settings?.saveAfterStar == true) {
+                            coroutineScope.launch {
+                                onToast(ToastData("${strings.downloadStatusDownloading}…", ToastType.Normal))
+                                val task = downloadRepository.download(targetIllust, pageIndex = 0)
+                                onToast(
+                                    when (task.status) {
+                                        DownloadStatus.Success ->
+                                            ToastData(strings.downloadStatusSuccess, ToastType.Success)
+                                        DownloadStatus.Failed ->
+                                            ToastData(
+                                                "${strings.downloadStatusFailed}: ${task.error.toLocalizedDownloadError(strings)}",
+                                                ToastType.Error,
+                                            )
+                                        else -> null
+                                    },
+                                )
+                            }
+                        }
+                        if (settings?.followAfterStar == true) {
+                            coroutineScope.launch {
+                                suspendRunCatchingNonCancel {
+                                    bookmarkRepository.followUser(targetIllust.user.id)
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { e ->
+                    performHapticFeedback(HapticType.Reject)
+                    onBookmarkErrorChange(PixivApiErrorFormatter.format(e, strings))
                 }
+            } finally {
+                onBookmarkLoadingChange(false)
             }
         }
+    }
+
+    val performBookmark: () -> Unit = {
+        val targetIllust = illust
+        val bookTags = settings?.bookTagList.orEmpty()
+        // 弹窗打开期间忽略新的点击，避免重复触发收藏请求。
+        if (targetIllust != null && pendingBookTags == null) {
+            if (!isBookmarked && bookTags.isNotEmpty()) {
+                // 未收藏且存在收藏标签：先弹多选弹窗，确认后才提交。
+                pendingBookTags = bookTags
+                pendingIllust = targetIllust
+            } else {
+                // 已收藏（取消收藏）或收藏标签列表为空（一点即收藏）：行为与现状一致。
+                submitBookmark(targetIllust, emptyList(), bookTags.isEmpty(), null)
+            }
+        }
+    }
+
+    val pending = pendingBookTags
+    if (pending != null) {
+        bookTagSelectDialog(
+            pending,
+            { selected ->
+                val ordered = pending.filter { it in selected }
+                val target = pendingIllust
+                pendingBookTags = null
+                pendingIllust = null
+                target?.let { submitBookmark(it, ordered, false, false) }
+            },
+            {
+                pendingBookTags = null
+                pendingIllust = null
+            },
+        )
     }
 
     val performDownload: () -> Unit = {

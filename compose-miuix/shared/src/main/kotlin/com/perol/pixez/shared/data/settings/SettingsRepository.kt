@@ -121,6 +121,32 @@ class SettingsRepository(
         set(value) { settings[SettingsKeys.IS_AMOLED] = value; notifyChanged() }
 
     // region 保存与下载
+    /**
+     * 保存方式：0 = MediaStore 系统相册；1 = SAF 自选目录。
+     * 历史取值 2（旧 helpless 绝对路径）在 Android 11+ 分区存储下不可用，读写一律归一为 0（MediaStore）。
+     * 旧版 is_helplessway 回退逻辑保留：true（旧绝对路径）-> 0（MediaStore），false（旧安全模式）-> 1（SAF）。
+     */
+    var saveMode: Int
+        get() {
+            // 旧版首次安装默认 0；若曾经设置过 is_helplessway，则按旧逻辑回退
+            val explicit: Int? = settings[SettingsKeys.SAVE_MODE]
+            if (explicit != null) return normalizeSaveMode(explicit)
+            val isHelplessWay: Boolean? = settings.getBooleanWithLegacyFallbackOrNull(
+                SettingsKeys.IS_HELPLESS_WAY,
+            )
+            return when (isHelplessWay) {
+                false -> SAVE_MODE_SAF
+                else -> SAVE_MODE_MEDIA_STORE
+            }
+        }
+        set(value) {
+            // Multiplatform Settings 各平台底层（SharedPreferences.Editor/NSUserDefaults 等）
+            // 对连续写入已做事务或延迟提交，先删旧键再写新键，避免异常路径下旧键残留导致读取歧义。
+            settings.remove(SettingsKeys.IS_HELPLESS_WAY)
+            settings[SettingsKeys.SAVE_MODE] = normalizeSaveMode(value)
+            notifyChanged()
+        }
+
     var storePath: String?
         get() = tracked().getStringWithLegacyFallbackOrNull(SettingsKeys.STORE_PATH)
         set(value) { settings[SettingsKeys.STORE_PATH] = value; notifyChanged() }
@@ -431,6 +457,17 @@ class SettingsRepository(
         }
 
     /**
+     * 平板模式：0=V:H, 1=V:V, 2=H:H。
+     */
+    var padMode: Int
+        get() = tracked().getIntWithLegacyFallback(SettingsKeys.PAD_MODE, 0)
+            .coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
+        set(value) {
+            settings[SettingsKeys.PAD_MODE] = value.coerceIn(PAD_MODE_MIN, PAD_MODE_MAX)
+            notifyChanged()
+        }
+
+    /**
      * 竖屏固定网格列数（2-6）。
      */
     var crossCount: Int
@@ -460,6 +497,23 @@ class SettingsRepository(
         get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.USE_FLOATING_BOTTOM_BAR, true)
         set(value) {
             settings[SettingsKeys.USE_FLOATING_BOTTOM_BAR] = value
+            notifyChanged()
+        }
+
+    /**
+     * 悬浮底栏液态玻璃折射强度等级。
+     * 0: 弱 (16dp)
+     * 1: 标准 (24dp)
+     * 2: 强 (36dp - 默认)
+     * 3: 超强 (48dp)
+     * 4: 极致 (64dp)
+     */
+    var liquidRefractionLevel: Int
+        get() = tracked().getIntWithLegacyFallback(SettingsKeys.LIQUID_REFRACTION_LEVEL, 2)
+            .coerceIn(LIQUID_REFRACTION_LEVEL_MIN, LIQUID_REFRACTION_LEVEL_MAX)
+        set(value) {
+            settings[SettingsKeys.LIQUID_REFRACTION_LEVEL] =
+                value.coerceIn(LIQUID_REFRACTION_LEVEL_MIN, LIQUID_REFRACTION_LEVEL_MAX)
             notifyChanged()
         }
 
@@ -607,12 +661,31 @@ class SettingsRepository(
         // 默认保存格式，与原 Flutter 版 intialFormat 保持一致
         private const val DEFAULT_SAVE_FORMAT = "{illust_id}_p{part}"
 
+        // 保存方式：0 = MediaStore 系统相册；1 = SAF 自选目录
+        private const val SAVE_MODE_MEDIA_STORE = 0
+        private const val SAVE_MODE_SAF = 1
+
+        /**
+         * 保存方式存储值归一：仅 1（SAF）保留，其余（0、历史值 2、负值与未知值）一律回落 MediaStore。
+         * 注意不能用 coerceIn(0, 1)：历史值 2 会被夹成 1，等于把已不可用的旧绝对路径用户静默切到 SAF。
+         */
+        private fun normalizeSaveMode(value: Int): Int =
+            if (value == SAVE_MODE_SAF) SAVE_MODE_SAF else SAVE_MODE_MEDIA_STORE
+
         // 跨适配宽度阈值范围与默认自适应基准宽度（160dp：手机竖屏 2 列，平板/横屏 3~6 列）
         private const val DEFAULT_CROSS_ADAPTER_WIDTH = 160
 
         /** 跨适配网格宽度阈值上下限（dp）：仓库读写 coerce 与设置页滑杆共用同一来源。 */
         const val CROSS_ADAPTER_WIDTH_MIN = 50
         const val CROSS_ADAPTER_WIDTH_MAX = 2160
+
+        // 平板模式取值范围：0=V:H, 1=V:V, 2=H:H
+        private const val PAD_MODE_MIN = 0
+        private const val PAD_MODE_MAX = 2
+
+        // 液态折射强度档位范围：0 弱 ~ 4 极致
+        private const val LIQUID_REFRACTION_LEVEL_MIN = 0
+        private const val LIQUID_REFRACTION_LEVEL_MAX = 4
 
         // 固定网格列数范围
         const val CROSS_COUNT_MIN = 2

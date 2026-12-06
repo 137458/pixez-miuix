@@ -151,6 +151,7 @@ import com.perol.pixez.shared.ui.screens.IllustDetailActions
 import com.perol.pixez.shared.ui.screens.appendBookTag
 import com.perol.pixez.shared.ui.screens.rememberIllustDetailActions
 import com.perol.pixez.shared.ui.screens.rememberSyncedDetailToggle
+import com.perol.pixez.shared.ui.screens.shouldUseDetailHorizontalLayout
 import com.perol.pixez.shared.ui.screens.starAfterSaveIfNeeded
 import com.perol.pixez.shared.ui.state.CollapseGesture
 import com.perol.pixez.shared.ui.state.rememberAccountSession
@@ -228,7 +229,8 @@ private val CouiBookmarkActiveColor = Color(0xFFFF4D6A)
  * COUI 插画详情页：
  * - 参考 MIUIX 沉浸式交互：首屏顶部不展示作品名大标题，画作自屏幕顶端全出血展开，浮动圆形操作钮覆于画面上方，
  *   仅在上滑滚过画作后才平滑淡入顶栏底色与紧凑作品标题；
- * - 窄屏为顺畅单列流，宽屏（平板/折叠屏）自动切换为左右双栏（左画作流、右信息与互动，各自独立滚动）；
+ * - 排布方向由平板模式（SettingsRepository.padMode）决定：V:H 跟随屏幕方向、V:V 强制单列、H:H 强制左右双栏
+ *   （左画作流、右信息与互动，各自独立滚动），越界值兜底为跟随方向；
  * - 信息卡内置唯一作品标题、语义徽章、一键复制 ID、四合一快捷操作条（收藏/下载/评论/分享）与作者关注按钮；
  * - 全屏查看切入纯 COUI 看图器与 COUI 锚点菜单（[CouiIllustFullScreenOverlay]），零 MIUIX 残留。
  */
@@ -433,6 +435,10 @@ private fun CouiIllustDetailSingle(
         onBookmarkErrorChange = { bookmarkError = it },
         onDownloadingChange = { isDownloading = it },
         onToast = { data -> data?.let(toastSink) },
+        // 收藏标签多选弹窗走 COUI 皮肤；标签合并与提交仍由共享的收藏动作负责。
+        bookTagSelectDialog = { tags, onConfirm, onDismiss ->
+            CouiBookTagSelectDialog(tags = tags, onConfirm = onConfirm, onDismiss = onDismiss)
+        },
     )
 
     val onFollowToggle: () -> Unit = {
@@ -524,7 +530,12 @@ private fun CouiIllustDetailSingle(
                 }
             },
     ) {
-        val isWideScreen = maxWidth >= AppConstants.Layout.WIDE_SCREEN_MIN_WIDTH_DP.dp
+        // 平板模式决定详情页排布方向：0 跟随屏幕方向 / 1 强制竖排 / 2 强制横排（越界值兜底为跟随方向）。
+        // 宽度尚未测得（0dp）时一律回退单列，避免出现零宽空白页。
+        val isHorizontalLayout = maxWidth > 0.dp && shouldUseDetailHorizontalLayout(
+            padMode = settings.padMode,
+            isLandscape = maxWidth > maxHeight,
+        )
         val isShowingContent = result != null && illust != null && (!isRestricted || isTempView)
 
         Box(
@@ -727,7 +738,7 @@ private fun CouiIllustDetailSingle(
                             }
                         }
 
-                        if (isWideScreen) {
+                        if (isHorizontalLayout) {
                             // 宽屏双栏：左栏专注画作浏览，右栏承载信息、快捷操作、简介、标签与互动，各自独立滚动。
                             Row(modifier = Modifier.fillMaxSize()) {
                                 LazyColumn(
@@ -790,18 +801,18 @@ private fun CouiIllustDetailSingle(
 
         val fullScreenPage = fullScreenPageIndex
         if (fullScreenPage == null) {
-            val isImmersive = isShowingContent && !isWideScreen
+            val isImmersive = isShowingContent && !isHorizontalLayout
             val titleAlphaProvider: () -> Float = {
                 when {
                     isImmersive -> resolveCouiDetailTopBarTitleAlpha(collapseProgressState.value)
-                    isWideScreen && isShowingContent && wideInfoListState.firstVisibleItemIndex > 0 -> 1f
+                    isHorizontalLayout && isShowingContent && wideInfoListState.firstVisibleItemIndex > 0 -> 1f
                     else -> 0f
                 }
             }
             val blurAlphaProvider: () -> Float = {
                 when {
                     isImmersive -> resolveCouiDetailTopBarBlurAlpha(collapseProgressState.value)
-                    isWideScreen && isShowingContent && wideInfoListState.firstVisibleItemIndex > 0 -> 1f
+                    isHorizontalLayout && isShowingContent && wideInfoListState.firstVisibleItemIndex > 0 -> 1f
                     else -> 0f
                 }
             }

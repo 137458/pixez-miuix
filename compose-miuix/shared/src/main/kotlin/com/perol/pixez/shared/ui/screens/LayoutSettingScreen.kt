@@ -76,6 +76,7 @@ fun LayoutSettingScreen(
     var hCrossAdapterWidth by remember { mutableStateOf(settingsRepository.hCrossAdapterWidth) }
     var useFloatingBottomBar by remember { mutableStateOf(settingsRepository.useFloatingBottomBar) }
     var displayMode by remember { mutableIntStateOf(settingsRepository.displayMode) }
+    var padMode by remember { mutableIntStateOf(settingsRepository.padMode) }
 
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     val scrollBehavior = MiuixScrollBehavior()
@@ -92,6 +93,9 @@ fun LayoutSettingScreen(
             strings.refreshRateHigh,
         )
     }
+
+    // 平板模式选项文案与上游一致使用字面量，不新增 i18n key。
+    val padModeLabels = remember { listOf("V:H", "V:V", "H:H") }
 
     BlurTopBarScaffold(
         modifier = Modifier.fillMaxSize(),
@@ -134,6 +138,11 @@ fun LayoutSettingScreen(
                     }
                 }
 
+                // 液态折射强度只驱动 MIUIX 悬浮底栏与 Modifier.liquidGlass，COUI 皮肤不提供该项。
+                item {
+                    LiquidRefractionSettingSection()
+                }
+
                 item {
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         OverlayDropdownPreference(
@@ -143,6 +152,15 @@ fun LayoutSettingScreen(
                             onSelectedIndexChange = { index ->
                                 displayMode = index
                                 settingsRepository.displayMode = index
+                            },
+                        )
+                        OverlayDropdownPreference(
+                            title = strings.padMode,
+                            items = padModeLabels,
+                            selectedIndex = padMode.coerceIn(0, padModeLabels.lastIndex),
+                            onSelectedIndexChange = { index ->
+                                padMode = index
+                                settingsRepository.padMode = index
                             },
                         )
                     }

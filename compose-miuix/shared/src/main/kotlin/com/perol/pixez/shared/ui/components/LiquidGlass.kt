@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.perol.pixez.shared.ui.effect.LiquidRefractionLevel
 import com.perol.pixez.shared.ui.libs.liquid.lens
 import com.perol.pixez.shared.ui.libs.liquid.vibrancy
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -85,6 +86,9 @@ fun Modifier.blurBackdropSource(backdrop: LayerBackdrop?): Modifier =
 
 /**
  * Liquid Glass Modifier using MIUIX Blur & Shader pipeline.
+ *
+ * @param refractionLevel 「液态折射强度」档位（0..4），默认 [LiquidRefractionLevel.DEFAULT_LEVEL] 保持既有观感；
+ *  折射半径与模糊半径按档位比例同步缩放，档位越界由 [LiquidRefractionLevel] 收敛。
  */
 fun Modifier.liquidGlass(
     backdrop: Backdrop?,
@@ -92,14 +96,17 @@ fun Modifier.liquidGlass(
     blurRadius: Dp = 20.dp,
     tintColor: Color = Color.Unspecified,
     tintAlpha: Float = 0.45f,
+    refractionLevel: Int = LiquidRefractionLevel.DEFAULT_LEVEL,
 ): Modifier = if (backdrop != null) {
+    val scale = LiquidRefractionLevel.refractionScale(refractionLevel)
     this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
-            blur(blurRadius.toPx(), blurRadius.toPx())
-            lens(16.dp.toPx(), 20.dp.toPx())
+            val blurPx = blurRadius.toPx() * scale
+            blur(blurPx, blurPx)
+            lens(16.dp.toPx() * scale, 20.dp.toPx() * scale)
         },
         onDrawFront = {
             drawEdgeStroke(

@@ -24,6 +24,7 @@ class SettingsBridgeTest {
         assertEquals("compat", repo.apiNetworkMode)
         assertEquals("compat", repo.oauthNetworkMode)
         assertEquals("home", repo.welcomePageType)
+        assertEquals(0, repo.saveMode)
         assertFalse(repo.useDynamicColor)
         assertFalse(repo.isAmoled)
         assertEquals(2, repo.maxRunningTask)
@@ -82,6 +83,25 @@ class SettingsBridgeTest {
         // 写入新键后，新键优先
         repo.zoomQuality = 1
         assertEquals(1, repo.zoomQuality)
+    }
+
+    @Test
+    fun `saveMode falls back to legacy is_helplessway when save_mode is absent`() {
+        val backing = InMemorySettings()
+        val repo = SettingsRepository(backing)
+
+        // 旧版逻辑：is_helplessway == true -> saveMode 2，本轮取值范围归一为 0..1 后等同 MediaStore
+        repo.setBoolean("is_helplessway", true)
+        assertEquals(0, repo.saveMode)
+
+        // 一旦显式写入 save_mode，优先使用新值，并清除旧键
+        repo.saveMode = 0
+        assertEquals(0, repo.saveMode)
+        assertFalse(backing.getBoolean("is_helplessway", false))
+
+        // 显式历史值 2（旧 helpless 路径）同样归一为 MediaStore，而不是被夹成 SAF
+        backing.putInt("save_mode", 2)
+        assertEquals(0, repo.saveMode)
     }
 
     @Test
