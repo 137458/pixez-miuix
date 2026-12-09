@@ -28,7 +28,7 @@
 ## 一、项目声明与版本说明
 
 - **PixEz MIUIX**：基于 Kotlin 与 Jetpack Compose 构建的 Android 客户端，支持 HyperOS（MIUIX）与 ColorOS（COUI）双皮肤。
-- **版本标识**：当前版本名为 `0.9.110.1-miuix`，与 `compose-miuix/composeApp/build.gradle.kts` 中的 `versionName` 一致。
+- **版本标识**：当前版本名为 `0.9.111.1-miuix`，与 `compose-miuix/composeApp/build.gradle.kts` 中的 `versionName` 一致。
 - **关于本 FAQ**：本指南面向 PixEz MIUIX 版本的功能、设置项与常见问题。
 - **免责声明与版权提示**：
   - 本项目由个人及开源社区出于学习研究与技术交流目的开发，与 pixiv Inc. 无关联或商业合作。
@@ -91,7 +91,7 @@ PixEz MIUIX 提供两种登录方式：
 
 域名解析走 DoH（DNS over HTTPS），解析失败后熔断 5 分钟，冷却期内回退系统 DNS。图片 CDN 可选镜像 Host。
 
-网络模式分 `ech`、`compat`、`standard` 三档，账号接口与图片接口分别设置。ECH 与兼容档的差异由底层 TLS 协商承担，应用不修改 SNI。
+网络模式分 `compat`（兼容）与 `standard`（标准）两档，账号接口与图片接口分别设置。兼容档走 DoH 解析，标准档走系统 DNS 直连；历史 `ech` 与 `sni` 取值自动归一到兼容档。应用不提供 ECH 开关，也不修改 SNI。
 
 图源支持默认 Host、镜像 Host 与自定义 Host。`standard` 档强制使用默认 Host，并隐藏图源选项。
 
@@ -116,7 +116,9 @@ PixEz MIUIX 提供两种登录方式：
 
 ### 3. 保存路径与相册同步
 
-- 保存图片至系统公共 `Pictures/PixEz` 目录，ZIP 动图压缩包保存至公共 `Downloads/PixEz` 目录，两类文件同步至系统媒体库，可在系统相册查看（也可在下载设置中切换自定义目录）。
+- 保存方式可在下载设置中切换：系统相册（图片落 `Pictures/PixEz`，动图压缩包落 `Downloads/PixEz`，同步至系统媒体库）与自选目录（SAF，授权持久化、支持多级子目录）。
+- 文件名支持模板与 JavaScript 脚本两种。脚本在保存前试跑，返回空值时自动回落模板。
+- 可开启长按保存确认：从长按菜单点保存先弹确认框，取消、点击外部或返回键一律中止保存。
 
 ---
 
@@ -143,6 +145,7 @@ PixEz MIUIX 提供两种登录方式：
 - **双皮肤设计**：支持 HyperOS（MIUIX）与 ColorOS（COUI）两套视觉规范。切换入口为「设置 → 主题 → 界面皮肤」，切换后界面立即改用所选皮肤，无需重启。
 - **数据共享**：两套皮肤共用同一份账号、收藏、下载、历史与设置数据，切换皮肤不会影响已有内容。
 - **悬浮底栏**：液态玻璃折射与背景模糊由着色器渲染。Android 13（API 33）及以上使用系统 `RuntimeShader`，COUI 在 Android 14（API 34）及以上启用实时背景玻璃采样，低版本平滑退回背景模糊。
+- **皮肤能力差异**：HyperOS 皮肤在 Android 12 与 13 有模糊兜底；ColorOS 皮肤的浮动底栏需要 Android 14 及以上，低版本自动使用贴底栏。
 - **宽屏自适应**：宽屏下内容居中限宽，导航切换为侧边栏（`NavigationRail`）。瀑布流列数按宽度阈值自适应，默认 160 dp，可调范围 50～2160 dp。
 
 ---

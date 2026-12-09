@@ -4,7 +4,7 @@
 
 Klien pihak ketiga Pixiv untuk ponsel dan tablet Android, mendukung tema antarmuka Xiaomi HyperOS (MIUIX) dan ColorOS (COUI).
 
-Aplikasi menjangkau Pixiv dari Tiongkok Daratan tanpa proxy. Resolusi nama domain memakai DNS-over-HTTPS dengan cadangan DNS sistem, dan mirror sumber gambar bersifat opsional. Tingkat ECH dan kompatibilitas ditentukan oleh negosiasi TLS lapisan bawah; aplikasi tidak mengubah SNI.
+Aplikasi menjangkau Pixiv dari Tiongkok Daratan tanpa proxy. Mode kompatibilitas memakai DNS-over-HTTPS dengan cadangan DNS sistem, dan mirror sumber gambar bersifat opsional. Mode standar memakai DNS sistem langsung. Aplikasi tidak menyediakan sakelar ECH dan tidak mengubah SNI.
 
 ## Unduh
 
@@ -12,7 +12,7 @@ Aplikasi menjangkau Pixiv dari Tiongkok Daratan tanpa proxy. Resolusi nama domai
 | :--- | :--- |
 | Android | [`PixEz-MIUIX-v*.apk`](https://github.com/137458/pixez-miuix/releases) |
 
-Rilis saat ini: `0.9.110.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih baru untuk ponsel dan tablet.
+Rilis saat ini: `0.9.111.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih baru untuk ponsel dan tablet.
 
 ## Pratinjau
 
@@ -21,7 +21,7 @@ Rilis saat ini: `0.9.110.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih ba
 
 ## Tentang Repositori Ini
 
-PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 385 berkas Kotlin, termasuk 87 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.4, COUI 0.0.1-alpha12, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
+PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 411 berkas Kotlin, termasuk 87 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 0.0.1-alpha22, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
 
 Komponen utama:
 
@@ -34,6 +34,9 @@ Komponen utama:
 - Feed mengikuti menyertakan daftar pantauan serial manga; serial dapat dipantau atau batal dipantau langsung dari halaman serial.
 - Daftar mendukung tarik-turun untuk menyegarkan dan memuat lebih banyak konten secara otomatis saat mencapai dasar daftar.
 - URL API, gambar, Pixivision, dan aset rilis divalidasi terhadap daftar host tepercaya sebelum permintaan dikirim.
+- Transisi kartu tingkat sistem mendukung empat protokol (ITGSA, ColorOS, OriginOS OneShot, HyperOS) dan dapat dimatikan; kegagalan kembali ke transisi dalam aplikasi.
+- Unduhan: batas 256 MB per tugas, konkurensi 1 sampai 6 dengan bawaan 2. Simpan ke galeri sistem (MediaStore) atau folder pilihan pengguna (SAF). Nama berkas memakai templat atau skrip JavaScript.
+- Dialog tag favorit: daftar tag tidak kosong membuka pemilihan berganda, dan tag terpilih ikut dikirim bersama permintaan favorit.
 
 ## Kontribusi
 

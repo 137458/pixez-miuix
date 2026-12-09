@@ -23,7 +23,7 @@ PixEz（Pixiv 第三方客户端）Android 原生 Jetpack Compose + MIUIX / COUI
 | Android Debug APK | `./gradlew :composeApp:assembleDebug` |
 | Android Release APK | `./gradlew :composeApp:assembleRelease` |
 
-Android 单测只跑 JVM 单元测试，源集为 `shared/src/test` 与 `composeApp/src/test`（SQLDelight schema 位于 `shared/src/main/sqldelight`），不启动模拟器。任务名为 `:shared:testDebugUnitTest` 与 `:composeApp:testDebugUnitTest`，可用 `./gradlew :shared:tasks --all` 复核。
+Android 单测只跑 JVM 单元测试，源集为 `shared/src/test` 与 `composeApp/src/test`，SQLDelight schema 位于 `shared/src/main/sqldelight`，不启动模拟器。任务名为 `:shared:testDebugUnitTest` 与 `:composeApp:testDebugUnitTest`，可用 `./gradlew :shared:tasks --all` 复核。
 
 **发布前全量验证（单行）：**
 ```bash
@@ -40,7 +40,7 @@ Android 单测只跑 JVM 单元测试，源集为 `shared/src/test` 与 `compose
 ## 核心开发红线
 
 1. **组件约束**：MIUIX 皮肤仅使用 `top.yukonga.miuix.kmp`；COUI 皮肤（`ui/coui/`）仅使用 `com.itos.coui` 与 `CouiIcons`，禁止引入 Material 3（`androidx.compose.material3.*`）控件，且 `ui/coui/` 目录内禁止残留 MIUIX 引用。
-2. **多语言与常量**：UI 文本必须接入 `LocalStrings.current`，共 13 种语言，含波斯语 `fa` 与 RTL 排版。常量按层落位：网络与主机常量在 `network/`（`PixivHosts`、`HttpEngineDefaults`、`GitHubReleaseEndpoints`）；凭据常量在 `platform/TokenCipherDefaults`；下载平台常量在 `platform/DownloadPlatformDefaults`。`ui/AppConstants.kt` 只放 UI 常量与布局断点，URL 前缀引自上述常量，不另写字面量。
+2. **多语言与常量**：UI 文本必须接入 `LocalStrings.current`，共 13 种语言，含波斯语 `fa` 与 RTL 排版。常量按层落位：网络与主机常量在 `network/`（`PixivHosts`、`HttpEngineDefaults`、`GitHubReleaseEndpoints`），凭据常量在 `platform/TokenCipherDefaults`，下载平台常量在 `platform/DownloadPlatformDefaults`。`ui/AppConstants.kt` 只放 UI 常量与布局断点；URL 前缀引自上述常量，不另写字面量。
 3. **测试约束**：测试先行，不可篡改既有测试断言。
 
 ## 文档索引
@@ -61,5 +61,5 @@ Android 单测只跑 JVM 单元测试，源集为 `shared/src/test` 与 `compose
 | 本地留存 | `CONTEXT.md` | 本地会话记忆、系统安全不变量、环境踩坑与构建调优 |
 | 本地留存 | `RELEASE_NOTES_GUIDE.md` | CHANGELOG 维护准则、发版流程与 Release 模板 |
 
-> 本地留存项被 `.gitignore` 忽略：`Code_Wiki.md`、`CONTEXT.md`、`*Spec.md`、`*TODO.md`、`RELEASE_NOTES_GUIDE.md`、`release-notes-*.md`、`release/`、`docs/`、`compose-miuix/docs/`、`.agents/`。这些文档只在本机生效，改动不进提交，需自行备份。
+> 本地留存项被 `.gitignore` 忽略：`Code_Wiki.md`、`CONTEXT.md`、`*Spec.md`、`*TODO.md`、`RELEASE_NOTES_GUIDE.md`、`release-notes-*.md`、`release/`、`docs/`、`compose-miuix/docs/`、`.agents/`、`.goal/`。这些文档只在本机生效，改动不进提交，需自行备份。
 

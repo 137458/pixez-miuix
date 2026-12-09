@@ -22,7 +22,7 @@
 
 **PixEz MIUIX** is a rewrite of PixEz, a third-party Pixiv client focused on Android phones and tablets. It supports both Xiaomi HyperOS (MIUIX) and ColorOS (COUI) UI skins.
 
-The app reaches Pixiv from Mainland China without a proxy. Host resolution uses DNS-over-HTTPS and falls back to system DNS; an image mirror is optional. The ECH and compatibility tiers are decided by the underlying TLS negotiation, and the app does not modify SNI.
+The app reaches Pixiv from Mainland China without a proxy. Compatibility mode resolves hosts over DNS-over-HTTPS and falls back to system DNS; an image mirror is optional. Standard mode uses system DNS directly. The app offers no ECH toggle and does not modify SNI.
 
 ---
 
@@ -36,9 +36,15 @@ The app reaches Pixiv from Mainland China without a proxy. Host resolution uses 
 - The bottom bar carries five tabs: Recommend, Search, Ranking, Feed, and Spotlight.
 - Tablets and wide screens switch to a multi-column staggered grid. The floating bottom bar caps at 540 dp and stays centered; the content column caps at 760 dp.
 
+### System Card Transitions
+
+- Four system protocols: standard ITGSA, ColorOS seamless, OriginOS OneShot, and HyperOS rounded corners.
+- The protocol is switchable in interaction settings (auto, a specific protocol, or off); multi-window and capture failures fall back to in-app transitions.
+- Coverage includes illustrations, novels, user profiles, Pixivision, search, settings, and common feature lists.
+
 ### Android Architecture
 
-- `shared/src/main/kotlin` holds 385 Kotlin files, including 87 `*Screen.kt` (covering both HyperOS and ColorOS skins).
+- `shared/src/main/kotlin` holds 411 Kotlin files, including 87 `*Screen.kt` (covering both HyperOS and ColorOS skins).
 - Decompose drives routing and navigation.
 - Ktor Client handles networking: OAuth2 PKCE login, automatic token refresh with a retry of the original request, and multi-account switching.
 - SQLDelight stores local data; Coil 3 loads images.
@@ -56,7 +62,11 @@ The app reaches Pixiv from Mainland China without a proxy. Host resolution uses 
 - Search by image: pick a local file and find similar works through SauceNAO.
 - Content filtering: tag, artist, and work muting; NSFW masking; AI-generated work filtering.
 - Bookmark and download automation: auto-save on bookmark, auto-bookmark on save, auto-tag on bookmark, auto-follow the artist on bookmark.
-- Downloads: original images and per-page originals. Downloads and Ugoira archives share a 256 MB per-task cap; a task that exceeds the cap aborts and removes its temporary files. Queue concurrency runs from 1 to 6, default 2, and failed tasks can be retried. On Android, images go to the system gallery under `Pictures/PixEz`, and Ugoira archives under `Downloads/PixEz`.
+- Downloads: original images and per-page originals. Downloads and Ugoira archives share a 256 MB per-task cap; a task that exceeds the cap aborts and removes its temporary files. Queue concurrency runs from 1 to 6, default 2, and failed tasks can be retried.
+- Save target: the system gallery (MediaStore, `Pictures/PixEz` for images and `Downloads/PixEz` for Ugoira archives) or a user-picked folder through SAF, with persisted permission and nested subfolders.
+- File names: a template (`{illust_id}_p{part}`) or a JavaScript expression; the script is test-runnable and falls back to the template when it returns nothing.
+- Long-press save confirmation: when enabled, tapping save in the long-press menu asks first, and cancel or back aborts the save.
+- Bookmark tags: a non-empty tag list opens a multi-select dialog whose tags are submitted with the bookmark request; an empty list bookmarks in one tap.
 
 ---
 
@@ -79,7 +89,7 @@ The app reaches Pixiv from Mainland China without a proxy. Host resolution uses 
 
 ## Download & Installation
 
-Download the latest Android APK from [GitHub Releases](https://github.com/137458/pixez-miuix/releases). The current release is `0.9.110.1-miuix`.
+Download the latest Android APK from [GitHub Releases](https://github.com/137458/pixez-miuix/releases). The current release is `0.9.111.1-miuix`.
 
 ### Android
 
@@ -97,7 +107,7 @@ Install `PixEz-MIUIX-v*.apk` on the device. Android 12 (API 31) or later is requ
 | Gradle | 8.14.4, through the Wrapper |
 | Android Gradle Plugin | 8.13.0 |
 | Android SDK | `compileSdk = 36`, `targetSdk = 35`, `minSdk = 31` |
-| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.4, COUI 0.0.1-alpha12) |
+| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 0.0.1-alpha22) |
 
 ### Build Commands
 

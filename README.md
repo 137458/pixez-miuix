@@ -37,7 +37,7 @@
 
 **PixEz MIUIX** 是 Pixiv 第三方客户端 PixEz 的重制版本。项目使用 Jetpack Compose 与 Kotlin 开发，专注 Android 手机与平板端，支持 Xiaomi HyperOS（MIUIX）与 ColorOS（COUI）双界面皮肤。
 
-面向中国大陆网络环境改善连通性：兼容档域名经 DoH 解析（命中代理提供方时改由代理节点解析），图源可选镜像；标准档走系统 DNS 直连。应用不实现 ECH，也不修改 SNI。
+面向中国大陆网络环境改善连通性。兼容档域名经 DoH 解析，图源可选镜像。标准档走系统 DNS 直连。配置系统代理时请求经代理转发，目标域名由代理侧解析。应用不提供 ECH 开关，也不修改 SNI。
 
 ***
 
@@ -49,6 +49,10 @@
   - 着色器动效在 Android 13（API 33）及以上使用系统 `RuntimeShader`，COUI 在 Android 14（API 34）及以上支持实时背景采样玻璃材质，低版本平滑退回背景模糊。
   - 平板与宽屏启用多列瀑布流。
   - 悬浮底栏限宽居中，最大 540 dp；内容区最大宽度 760 dp。
+- **系统级卡片转场**：
+  - 支持标准 ITGSA 协议、ColorOS 无缝转场、OriginOS OneShot 与 HyperOS 圆角转场四种系统协议。
+  - 协议可在交互设置中切换为自动、指定协议或关闭；多窗口与捕获失败时回退应用内转场。
+  - 覆盖范围包含插画、小说、用户主页、特辑、搜索、设置与常用功能列表页。
 - **列表浏览**：
   - 首页、动态、搜索、排行、画师主页、系列与评论区均支持下拉刷新。
   - 列表触底时自动加载更多。
@@ -66,16 +70,20 @@
 - **收藏与下载联动**：
   - 设置中可开启收藏后自动保存与保存后自动收藏。
   - 亦可开启收藏时自动添加标签与收藏时自动关注画师。
+  - 收藏标签列表非空时，点收藏先弹多选弹窗，所选标签随收藏请求提交；列表为空时一点即收藏。
+  - 作品详情页长按标签可选择「屏蔽标签」或「收藏标签」。
 - **下载管理**：
   - 支持原图与分页原图下载。
   - 下载与动图压缩包共用 256 MB 单任务上限，超限中止并清理临时文件。
   - 下载队列并发数可在 1～6 之间调节，默认同时运行 2 个任务；失败任务可重试。
-  - Android 端可将图片保存到系统相册（`Pictures/PixEz` 与 `Downloads/PixEz`）。
+  - 保存方式两档：系统相册（MediaStore，图片落 `Pictures/PixEz`、动图压缩包落 `Downloads/PixEz`）与自选目录（SAF，授权持久化、支持多级子目录）。
+  - 文件名支持模板（`{illust_id}_p{part}`）与 JavaScript 脚本两种，脚本可试跑并在返回空值时回落模板。
+  - 可开启长按保存确认：从长按菜单点保存先弹确认框，取消或返回键即中止。
 - **账号与网络**：
   - OAuth2 PKCE 登录；令牌过期后自动刷新并重试原请求。
   - 支持多账号切换。
   - 网络模式分 `compat`（兼容）与 `standard`（标准）两档，账号接口与图片接口分别设置；历史 `ech` 取值自动迁移为 `compat`。
-  - 兼容档域名解析走 DoH，命中代理提供方时改由代理节点解析；DoH 失败后熔断 5 分钟，冷却期内回退系统 DNS。标准档直接走系统 DNS。
+  - 兼容档域名解析走 DoH；DoH 失败后熔断 5 分钟，冷却期内回退系统 DNS。标准档直接走系统 DNS。
   - 图源支持默认 Host、镜像 Host 与自定义 Host。
   - `standard` 档仅隐藏图源选项 UI，并在首次切换时提示一次；已选图片源（含自定义 Host）保留、不重置，切回其他模式后继续生效。
   - 分页、图片与特辑请求统一收敛到受信任域名后才放行。
@@ -96,7 +104,7 @@
 
 1. **登录账号**：启动后进入登录页，完成 Pixiv 网页端授权（OAuth2 PKCE）。应用自动换取令牌并保存。
 2. **浏览与发现**：
-   - 底部悬浮底栏提供「推荐」「搜索」「排行」「动态」「特辑」五个页签。
+   - 底部悬浮底栏提供「推荐」「搜索」「排行」「动态」「特辑」五个页签；ColorOS 皮肤把搜索拆为右侧独立圆钮。
    - 列表触底时自动加载更多，下拉即可刷新。
 3. **作品操作**：在详情页可收藏作品、下载原图、查看画师主页、阅读评论与相关推荐。
 4. **内容过滤**：在设置中配置标签屏蔽、画师屏蔽、用户屏蔽与 AI 生成作品过滤。
@@ -110,17 +118,18 @@ pixez-flutter-MIUIX/
 ├── compose-miuix/                      # Android 主工程（Kotlin + Compose）
 │   ├── composeApp/                     # 应用入口模块（MainActivity、小组件、清单与打包配置）
 │   ├── gradle/libs.versions.toml       # 依赖版本目录
-│   └── shared/                         # 共享业务与 UI 模块
-│       └── src/main/
-│           ├── res/                    # Android 资源（多语言与图标）
-│           ├── sqldelight/             # SQLDelight 数据库定义与迁移
-│           └── kotlin/com/perol/pixez/shared/
-│               ├── data/               # 数据模型、本地存储与仓库
-│               ├── navigation/         # Decompose 路由与导航
-│               ├── network/            # Ktor 客户端、OAuth 认证与令牌刷新
-│               ├── platform/           # 平台能力封装
-│               ├── ui/                 # 页面、MIUIX / COUI 组件与动效
-│               └── utils/              # 通用工具
+│   ├── shared/                         # 共享业务与 UI 模块
+│   │   └── src/main/
+│   │       ├── res/                    # Android 资源（多语言与图标）
+│   │       ├── sqldelight/             # SQLDelight 数据库定义与迁移
+│   │       └── kotlin/com/perol/pixez/shared/
+│   │           ├── data/               # 数据模型、本地存储与仓库
+│   │           ├── navigation/         # 壳层深链解析
+│   │           ├── network/            # Ktor 客户端、OAuth 认证与令牌刷新
+│   │           ├── platform/           # 平台能力封装
+│   │           ├── ui/                 # 页面、MIUIX / COUI 组件与动效
+│   │           └── utils/              # 通用工具
+│   └── system-animation-stubs/         # 系统卡片转场 API 桩
 ├── .github/                            # FAQ、多语言 README 与截图
 ├── AGENTS.md                           # Agent 约束与构建验证命令清单
 ├── CHANGELOG.md                        # 版本变更记录
@@ -129,7 +138,7 @@ pixez-flutter-MIUIX/
 └── README.md                           # 项目说明
 ```
 
-`shared/src/main/kotlin` 共 385 个 Kotlin 源文件，包含 87 个 `*Screen.kt`（涵盖 HyperOS 与 ColorOS 双皮肤页面）。
+`shared/src/main/kotlin` 共 411 个 Kotlin 源文件，包含 87 个 `*Screen.kt`（涵盖 HyperOS 与 ColorOS 双皮肤页面）。
 
 ### 技术栈
 
@@ -140,8 +149,8 @@ pixez-flutter-MIUIX/
 | Kotlin | 2.4.10 |
 | Android Gradle Plugin | 8.13.0 |
 | Jetpack Compose BOM | 2026.08.01 (`compose-bom-alpha`) |
-| MIUIX | 0.9.4 |
-| COUI | 0.0.1-alpha12 |
+| MIUIX | 0.9.5-rc02 |
+| COUI | 0.0.1-alpha22 |
 | Ktor | 3.1.2 |
 | Coil | 3.6.3 |
 | SQLDelight | 2.0.2 |
