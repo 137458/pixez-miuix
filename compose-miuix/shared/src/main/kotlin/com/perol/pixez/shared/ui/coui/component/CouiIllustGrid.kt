@@ -94,13 +94,20 @@ internal fun CouiIllustGrid(
             items(items = illusts, key = { it.id }, contentType = { "coui_illust" }) { illust ->
                 val menuAnchor = rememberCouiMenuAnchor()
                 var menuExpanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.couiMenuAnchor(menuAnchor)) {
-                    CouiIllustCard(
-                        illust = illust,
-                        changeVersion = changeVersion,
-                        onClick = { onIllustClick(illust.id) },
-                        onLongClick = { menuAnchor.open { menuExpanded = true } },
-                    )
+                // 菜单首次长按才挂载：未打开过的卡片不创建 Menu、展开弹簧与触摸形变对象。
+                // 关闭后保持挂载，库内收起动画仍能完整播放。
+                var menuMounted by remember { mutableStateOf(false) }
+                CouiIllustCard(
+                    illust = illust,
+                    changeVersion = changeVersion,
+                    onClick = { onIllustClick(illust.id) },
+                    onLongClick = {
+                        menuMounted = true
+                        menuAnchor.open { menuExpanded = true }
+                    },
+                    modifier = Modifier.couiMenuAnchor(menuAnchor),
+                )
+                if (menuMounted) {
                     CouiIllustActionMenu(
                         illust = illust,
                         expanded = menuExpanded,

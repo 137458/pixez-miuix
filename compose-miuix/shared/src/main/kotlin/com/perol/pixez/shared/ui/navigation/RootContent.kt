@@ -684,6 +684,9 @@ private fun MainChildSection(
         isWideScreen = isWideScreen,
         useFloatingBottomBar = useFloatingBottomBar,
     )
+    // COUI 浮动底栏玻璃采样源只在官方浮动底栏真正可用时登记：
+    // 低版本或关闭浮动底栏时底栏退回贴底形态，不再消费采样，挂载整页离屏录制层纯属白费。
+    val couiFloatingBarGlassActive = isCouiSkin && effectiveFloatingBottomBar
     // 底栏内容边距只在 Main 子树内提供且转场全程不随 active 翻转，
     // 消除进出详情页时列表因边距变化发生的重排；二级页面无底栏，
     // 回落为 CompositionLocal 默认值 16.dp。
@@ -730,8 +733,9 @@ private fun MainChildSection(
                     modifier = Modifier
                         .fillMaxSize()
                         .blurBackdropSource(floatingBackdrop)
-                        // COUI 皮肤开启时同一块正文再登记为 COUI 底栏的采样源（桌面端为空操作）。
-                        .skinFloatingBarSource()
+                        // COUI 皮肤且浮动底栏可用时，同一块正文再登记为 COUI 底栏的采样源；
+                        // 贴底形态不消费采样，跳过可省掉一层整页离屏录制。
+                        .then(if (couiFloatingBarGlassActive) Modifier.skinFloatingBarSource() else Modifier)
                         // 采样源内必须自带不透明底色：Pager 过滚/拖动露出的空白区在图层里是透明的，
                         // 底栏玻璃采到透明像素会渲染成黑块。
                         .background(MiuixTheme.colorScheme.surface),

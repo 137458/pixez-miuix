@@ -75,6 +75,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiSecondaryScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
+import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -829,12 +830,10 @@ private fun CouiUserTabBody(
     emptyText: String,
 ) {
     val strings = LocalStrings.current
-    val contentPadding = PaddingValues(
-        start = 10.dp,
-        top = padding.calculateTopPadding() + 4.dp,
-        end = 10.dp,
-        bottom = padding.calculateBottomPadding() + 8.dp,
-    )
+    // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
+    val contentPadding = remember(padding) {
+        padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
+    }
 
     when {
         illusts == null && initialError == null -> CouiUserTabPlaceholderList(

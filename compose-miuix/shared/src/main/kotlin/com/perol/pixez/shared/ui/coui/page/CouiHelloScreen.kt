@@ -3,7 +3,6 @@ package com.perol.pixez.shared.ui.coui.page
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +25,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiMainScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
+import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.IllustFeedRestoreCache
 import com.perol.pixez.shared.ui.state.rememberHelloFeedState
@@ -149,12 +149,10 @@ internal fun CouiHelloScreen(
                     .fillMaxSize()
                     .consumeWindowInsets(padding),
                 // 护栏进列表内层：内容可以滚进顶栏覆盖区，底部留白已含底栏占位。
-                contentPadding = PaddingValues(
-                    start = 10.dp,
-                    top = padding.calculateTopPadding() + 4.dp,
-                    end = 10.dp,
-                    bottom = padding.calculateBottomPadding() + 8.dp,
-                ),
+                // 惰性求值：折叠顶栏高度逐帧变化，若在组合期读取会把整页重组拖进每一帧。
+                contentPadding = remember(padding) {
+                    padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
+                },
                 hasMore = feed.listState.nextUrl != null,
                 isLoadingMore = feed.listState.isLoadingMore,
                 loadMoreError = feed.listState.loadMoreError,

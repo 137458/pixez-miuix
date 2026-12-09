@@ -57,6 +57,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsGroup
 import com.perol.pixez.shared.ui.coui.core.CouiSingleGroup
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
+import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.LocalBottomBarVisibility
@@ -240,10 +241,8 @@ internal fun CouiSearchScreen(
         }
 
         if (showingResults) {
-            val listPadding = PaddingValues(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 8.dp,
-            )
+            // 惰性求值：折叠搜索栏高度逐帧变化，组合期读取会把结果列表整页重组拖进每一帧。
+            val listPadding = remember(padding) { padding.withExtra(bottom = 8.dp) }
             when (core.searchTypeIndex) {
                 0 -> CouiIllustSearchResults(
                     query = core.query,
@@ -253,12 +252,9 @@ internal fun CouiSearchScreen(
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     onIllustClick = onIllustClick,
-                    contentPadding = PaddingValues(
-                        start = 8.dp,
-                        top = listPadding.calculateTopPadding(),
-                        end = 8.dp,
-                        bottom = listPadding.calculateBottomPadding(),
-                    ),
+                    contentPadding = remember(listPadding) {
+                        listPadding.withExtra(start = 8.dp, end = 8.dp)
+                    },
                     header = header,
                 )
 
@@ -286,10 +282,8 @@ internal fun CouiSearchScreen(
                 onIllustClick = onIllustClick,
                 onUserClick = onUserClick,
                 listState = suggestionsListState,
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding(),
-                ),
+                // 直接透传活对象：padding 在布局期求值，组合期不读取折叠状态。
+                contentPadding = padding,
                 header = header,
             )
         }

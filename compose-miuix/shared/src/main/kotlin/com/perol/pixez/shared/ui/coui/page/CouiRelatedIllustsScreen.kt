@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +25,7 @@ import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalIllustRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
+import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
@@ -134,12 +134,10 @@ internal fun CouiRelatedIllustsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(padding),
-                contentPadding = PaddingValues(
-                    start = 8.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    end = 8.dp,
-                    bottom = padding.calculateBottomPadding() + 8.dp,
-                ),
+                // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
+                contentPadding = remember(padding) {
+                    padding.withExtra(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                },
                 hasMore = listState.nextUrl != null,
                 isLoadingMore = listState.isLoadingMore,
                 loadMoreError = listState.loadMoreError,

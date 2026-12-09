@@ -53,6 +53,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiLoadMoreFooter
 import com.perol.pixez.shared.ui.coui.core.CouiMainScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
+import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -226,12 +227,10 @@ internal fun CouiNewScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .consumeWindowInsets(padding),
-                        contentPadding = PaddingValues(
-                            start = 10.dp,
-                            top = padding.calculateTopPadding() + 4.dp,
-                            end = 10.dp,
-                            bottom = padding.calculateBottomPadding() + 8.dp,
-                        ),
+                        // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
+                        contentPadding = remember(padding) {
+                            padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
+                        },
                         header = headerContent,
                         hasMore = feed.listState.nextUrl != null,
                         isLoadingMore = feed.listState.isLoadingMore,
