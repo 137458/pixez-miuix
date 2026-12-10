@@ -3,11 +3,11 @@
 kotlin = "2.4.10"
 android-gradle-plugin = "8.13.0"
 
-# MIUIX
+# MIUIX（rc03 起 UI 模块改用 miuix-icons-symbol，与现有 miuix-icons 图标体系冲突，暂留在 rc02）
 miuix = "0.9.5-rc02"
 
 # COUI（ColorOS 皮肤）
-coui = "0.0.1-alpha22"
+coui = "17.0.1-alpha1"
 androidx-compose-bom-alpha = "2026.08.01"
 androidx-core-ktx = "1.19.1"
 
