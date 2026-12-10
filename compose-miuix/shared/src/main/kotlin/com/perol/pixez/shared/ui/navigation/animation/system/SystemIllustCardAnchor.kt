@@ -62,6 +62,8 @@ internal class SystemIllustCardSource(
         val widthF = coords.size.width.toFloat()
         val heightF = coords.size.height.toFloat()
         if (widthF <= 1f || heightF <= 1f) return null
+        // 超长/超大卡片无法稳定生成系统协议所需的离屏位图，主动回退应用内卡片动画。
+        if (!isSystemCardSourceSizeSupported(widthF.roundToInt(), heightF.roundToInt())) return null
 
         val origin = coords.localToWindow(Offset.Zero)
         val topRight = coords.localToWindow(Offset(widthF, 0f))

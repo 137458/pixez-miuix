@@ -29,6 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.effect.couiNavigationFeedback
 import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarDefaults
@@ -126,7 +128,8 @@ internal fun CouiBottomBar(
     rightAccessory: CouiBarAccessory? = null,
 ) {
     if (items.isEmpty()) return
-    val backdrop = LocalCouiFloatingBackdrop.current
+    // 优先复用可见一级页已经录制的正文采样源，避免为浮动底栏再挂一整页离屏录制层。
+    val backdrop = LocalCouiPageBackdropHolder.current.backdrop ?: LocalCouiFloatingBackdrop.current
     val safeIndex = selectedIndex.coerceIn(0, items.lastIndex)
     val renderer = remember {
         if (Build.VERSION.SDK_INT >= COUI_NAVIGATION_BAR_MIN_SDK) {
@@ -199,35 +202,39 @@ private fun CouiOfficialNavigationBar(
         }
     }
     Box(modifier = modifier.fillMaxWidth()) {
-        NavigationBar(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter),
-            backdrop = backdrop,
-            renderer = renderer,
-            items = navItems,
-            selectedIndex = selectedIndex,
-            visible = visible,
-            leftAction = leftAccessory?.let {
-                CouiNavigationBarAction(
-                    icon = it.icon,
-                    contentDescription = it.description,
-                    onClick = it.onClick,
-                    style = CouiNavigationBarDefaults.transparentActionStyle(),
-                )
-            },
-            rightAction = rightAccessory?.let {
-                CouiNavigationBarAction(
-                    icon = it.icon,
-                    contentDescription = it.description,
-                    onClick = it.onClick,
-                    style = CouiNavigationBarDefaults.coloredActionStyle(),
-                )
-            },
-            dark = CouiTheme.isDark,
-            lightColor = Color.White,
-            onSelection = onSelect,
-        )
+        // 轮廓光模式使用低高度投影，避免官方三主体默认 350px 软阴影在滚动时持续合成三份大纹理；
+        // 视觉上仍是 COUI 的玻璃胶囊，只是投影更收敛，主页帧率优先。
+        CompositionLocalProvider(LocalCouiContourGlowEnabled provides true) {
+            NavigationBar(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
+                backdrop = backdrop,
+                renderer = renderer,
+                items = navItems,
+                selectedIndex = selectedIndex,
+                visible = visible,
+                leftAction = leftAccessory?.let {
+                    CouiNavigationBarAction(
+                        icon = it.icon,
+                        contentDescription = it.description,
+                        onClick = it.onClick,
+                        style = CouiNavigationBarDefaults.transparentActionStyle(),
+                    )
+                },
+                rightAction = rightAccessory?.let {
+                    CouiNavigationBarAction(
+                        icon = it.icon,
+                        contentDescription = it.description,
+                        onClick = it.onClick,
+                        style = CouiNavigationBarDefaults.coloredActionStyle(),
+                    )
+                },
+                dark = CouiTheme.isDark,
+                lightColor = Color.White,
+                onSelection = onSelect,
+            )
+        }
     }
 }
 

@@ -212,6 +212,9 @@ internal fun Config.toTransitionTarget(): TransitionTarget? = when (this) {
         illustId,
     )
     is Config.Search -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SEARCH)
+    Config.Login -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.LOGIN)
+    Config.RecomUserList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.RECOM_USER_LIST)
+    Config.Novel -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.NOVEL)
     Config.Settings -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SETTINGS)
     Config.ThemeSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.THEME_SETTING)
     Config.InteractionSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.INTERACTION_SETTING)
@@ -262,6 +265,9 @@ internal object ContainerTargetIds {
     const val DATA_EXPORT = 23L
     const val ACCOUNT_EDIT = 24L
     const val ACCOUNT_MANAGE = 25L
+    const val LOGIN = 26L
+    const val RECOM_USER_LIST = 27L
+    const val NOVEL = 28L
 }
 
 /** 判断该路由是否使用主内容窗口（IllustDetailActivity）；其余通用容器使用 NavigationCardActivity。 */

@@ -34,6 +34,22 @@ internal fun CouiInteractionSettingScreen(
     var swipeChangeArtwork by remember { mutableStateOf(settingsRepository.swipeChangeArtwork) }
     var longPressSaveConfirm by remember { mutableStateOf(settingsRepository.longPressSaveConfirm) }
     var systemCardPreference by remember { mutableStateOf(settingsRepository.systemCardTransitionPreference) }
+    // 欢迎页选择从独立二级页并入交互设置：与启动/返回行为同属交互习惯。
+    var welcomePageType by remember { mutableStateOf(settingsRepository.welcomePageType) }
+    val welcomePageValues = remember {
+        listOf("home", "rank", "quick_view", "spotlight", "search", "setting")
+    }
+    val welcomePageOptions = remember(strings) {
+        listOf(
+            strings.tabRecommend,
+            strings.tabRanking,
+            strings.tabNew,
+            strings.tabSpotlight,
+            strings.tabSearch,
+            strings.tabSettings,
+        )
+    }
+    val welcomePageSelectedIndex = welcomePageValues.indexOf(welcomePageType).coerceAtLeast(0)
     val hostContext = LocalContext.current
     val hostActivity = remember(hostContext) { hostContext.findComponentActivity() }
     val lastOpenedMethod by SystemIllustCardTransition.lastOpenedMethod.collectAsState()
@@ -96,6 +112,17 @@ internal fun CouiInteractionSettingScreen(
                         strings.longPressSaveConfirmSummaryOn
                     } else {
                         strings.longPressSaveConfirmSummaryOff
+                    },
+                )
+                CouiRowDivider()
+                CouiMenuSelectRow(
+                    title = strings.settingWelcomePage,
+                    items = welcomePageOptions,
+                    selectedIndex = welcomePageSelectedIndex,
+                    onSelect = { index ->
+                        val selected = welcomePageValues.getOrNull(index) ?: return@CouiMenuSelectRow
+                        welcomePageType = selected
+                        settingsRepository.welcomePageType = selected
                     },
                 )
                 CouiRowDivider()

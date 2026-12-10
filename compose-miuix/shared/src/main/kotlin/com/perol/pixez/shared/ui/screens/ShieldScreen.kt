@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.repository.BanRepository
+import com.perol.pixez.shared.data.model.isLoggedIn
+import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUserRepository
@@ -74,12 +76,12 @@ private sealed class DeleteTarget {
 @Composable
 fun ShieldScreen(
     onBack: () -> Unit,
-    onAISettingClick: (showAI: Boolean) -> Unit,
 ) {
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val settingsRepository = LocalSettingsRepository.current
     val banRepository = LocalBanRepository.current
     val userRepository = LocalUserRepository.current
+    val accountRepository = LocalAccountRepository.current
     val coroutineScope = rememberCoroutineScope()
 
     // 敏感内容过滤与 AI 开关状态。
@@ -88,8 +90,10 @@ fun ShieldScreen(
     var banAIIllust by remember { mutableStateOf(settingsRepository.banAIIllust) }
     var feedAIBadge by remember { mutableStateOf(settingsRepository.feedAIBadge) }
 
-    // AI 作品显示设置入口加载态，防止重复点击。
-    var isLoadingAISetting by remember { mutableStateOf(false) }
+    // 账号级 AI 作品显示偏好：原独立二级页并入本页，避免只有一个设置项的跳转层级。
+    // null 表示未登录或尚未加载完成，此时不展示选项；更新期间禁用选项防止重复提交。
+    var showAI by remember { mutableStateOf<Boolean?>(null) }
+    var isUpdatingAI by remember { mutableStateOf(false) }
 
     // 屏蔽列表：标签、画师、作品。
     var banTags by remember { mutableStateOf<List<BanRepository.BanTag>>(emptyList()) }
@@ -143,6 +147,30 @@ fun ShieldScreen(
 
     LaunchedEffect(Unit) {
         loadAll()
+    }
+
+    LaunchedEffect(Unit) {
+        val account = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
+        if (account?.isLoggedIn == true) {
+            showAI = suspendRunCatchingNonCancel { userRepository.getUserAISettings() }
+                .onFailure { Napier.e("加载 AI 显示设置失败", it) }
+                .getOrNull()
+                ?.showAI
+        }
+    }
+
+    fun changeShowAI(value: Boolean) {
+        if (isUpdatingAI || showAI == value) return
+        coroutineScope.launch {
+            isUpdatingAI = true
+            suspendRunCatchingNonCancel { userRepository.updateUserAISettings(value) }
+                .onSuccess { response -> showAI = response.showAI }
+                .onFailure { error ->
+                    Napier.e("更新 AI 显示设置失败", error)
+                    toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                }
+            isUpdatingAI = false
+        }
     }
 
     val scrollBehavior = MiuixScrollBehavior()
@@ -218,25 +246,23 @@ fun ShieldScreen(
                                 settingsRepository.feedAIBadge = checked
                             },
                         )
-                        top.yukonga.miuix.kmp.preference.ArrowPreference(
-                            title = strings.userAISettings,
-                            summary = if (isLoadingAISetting) strings.loading else strings.userAISettingsSummary,
-                            onClick = {
-                                if (isLoadingAISetting) return@ArrowPreference
-                                coroutineScope.launch {
-                                    isLoadingAISetting = true
-                                    suspendRunCatchingNonCancel {
-                                        userRepository.getUserAISettings()
-                                    }.onSuccess { response ->
-                                        onAISettingClick(response.showAI)
-                                    }.onFailure { e ->
-                                        Napier.e("加载 AI 显示设置失败", e)
-                                        toastSink(ToastData(PixivApiErrorFormatter.format(e, strings), ToastType.Error))
-                                    }
-                                    isLoadingAISetting = false
-                                }
-                            },
-                        )
+                        val currentShowAI = showAI
+                        if (currentShowAI != null) {
+                            top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+                                title = strings.aiDisplayShow,
+                                summary = strings.aiDisplayShowSummary,
+                                selected = currentShowAI,
+                                onClick = { changeShowAI(true) },
+                                enabled = !isUpdatingAI,
+                            )
+                            top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+                                title = strings.aiDisplayHidePartial,
+                                summary = strings.aiDisplayHidePartialSummary,
+                                selected = !currentShowAI,
+                                onClick = { changeShowAI(false) },
+                                enabled = !isUpdatingAI,
+                            )
+                        }
                     }
                 }
 

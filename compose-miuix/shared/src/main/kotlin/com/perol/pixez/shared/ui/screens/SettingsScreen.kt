@@ -102,7 +102,6 @@ fun SettingsScreen(
     onInteractionSettingClick: () -> Unit,
     onQualitySettingClick: () -> Unit,
     onCopyTextSettingClick: () -> Unit,
-    onWelcomePageSettingClick: () -> Unit,
     onBookTagClick: () -> Unit,
     onUpdateSettingClick: () -> Unit,
     onAccountEditClick: () -> Unit,
@@ -275,12 +274,6 @@ fun SettingsScreen(
                         summary = strings.settingLanguageSummary,
                         onClick = onLanguageSettingClick,
                         modifier = Modifier.containerTransitionBounds(Config.LanguageSetting),
-                    )
-                    ArrowPreference(
-                        title = strings.settingWelcomePage,
-                        summary = strings.settingWelcomePageSummary,
-                        onClick = onWelcomePageSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.WelcomePageSetting),
                     )
                     ArrowPreference(
                         title = strings.settingShareFormat,

@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
@@ -193,7 +193,7 @@ internal fun SearchFilterTabGroup(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(text = title)
-        TabRow(
+        TabRowWithContour(
             tabs = tabs,
             selectedTabIndex = selectedIndex,
             onTabSelected = onTabSelected,

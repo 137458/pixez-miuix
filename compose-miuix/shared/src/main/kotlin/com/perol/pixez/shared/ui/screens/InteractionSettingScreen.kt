@@ -52,7 +52,23 @@ fun InteractionSettingScreen(
     var swipeChangeArtwork by remember { mutableStateOf(settingsRepository.swipeChangeArtwork) }
     var longPressSaveConfirm by remember { mutableStateOf(settingsRepository.longPressSaveConfirm) }
     var systemCardPreference by remember { mutableStateOf(settingsRepository.systemCardTransitionPreference) }
+    // 欢迎页选择从独立二级页并入交互设置：与启动/返回行为同属交互习惯。
+    var welcomePageType by remember { mutableStateOf(settingsRepository.welcomePageType) }
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
+    val welcomePageValues = remember {
+        listOf("home", "rank", "quick_view", "spotlight", "search", "setting")
+    }
+    val welcomePageLabels = remember(strings) {
+        listOf(
+            strings.tabRecommend,
+            strings.tabRanking,
+            strings.tabNew,
+            strings.tabSpotlight,
+            strings.tabSearch,
+            strings.tabSettings,
+        )
+    }
+    val welcomePageSelectedIndex = welcomePageValues.indexOf(welcomePageType).coerceAtLeast(0)
     val hostContext = LocalContext.current
     val hostActivity = remember(hostContext) { hostContext.findComponentActivity() }
     val lastOpenedMethod by SystemIllustCardTransition.lastOpenedMethod.collectAsState()
@@ -122,6 +138,17 @@ fun InteractionSettingScreen(
                             onCheckedChange = { checked ->
                                 longPressSaveConfirm = checked
                                 settingsRepository.longPressSaveConfirm = checked
+                            },
+                        )
+                        OverlayDropdownPreference(
+                            title = strings.settingWelcomePage,
+                            summary = strings.settingWelcomePageSummary,
+                            items = welcomePageLabels,
+                            selectedIndex = welcomePageSelectedIndex,
+                            onSelectedIndexChange = { index ->
+                                val selected = welcomePageValues.getOrNull(index) ?: return@OverlayDropdownPreference
+                                welcomePageType = selected
+                                settingsRepository.welcomePageType = selected
                             },
                         )
                         OverlayDropdownPreference(

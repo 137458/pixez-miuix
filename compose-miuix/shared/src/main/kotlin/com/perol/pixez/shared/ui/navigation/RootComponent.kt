@@ -242,15 +242,6 @@ class RootComponent(
     }
 
     /**
-     * 打开 AI 作品显示设置页。
-     *
-     * @param showAI 当前账号是否显示 AI 作品，由入口页面从服务器加载后传入。
-     */
-    fun onAISettingClicked(showAI: Boolean) {
-        pushWithCardWindow(Config.AISetting(showAI))
-    }
-
-    /**
      * 打开主题设置页。
      */
     fun onThemeSettingClicked() {
@@ -374,13 +365,6 @@ class RootComponent(
      */
     fun onCopyTextSettingClicked() {
         pushWithCardWindow(Config.CopyTextSetting)
-    }
-
-    /**
-     * 打开欢迎页设置页。
-     */
-    fun onWelcomePageSettingClicked() {
-        pushWithCardWindow(Config.WelcomePageSetting)
     }
 
     /**

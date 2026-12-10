@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.perol.pixez.shared.ui.AppConstants
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -191,7 +191,7 @@ fun DownloadTaskScreen(
                 val filterTabs = remember(strings) {
                     TaskFilter.entries.map { it.label(strings) }
                 }
-                TabRow(
+                TabRowWithContour(
                     tabs = filterTabs,
                     selectedTabIndex = selectedFilter.ordinal,
                     onTabSelected = { index ->

@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,7 @@ import com.itos.coui.topappbar.TopAppBarButton
 import com.itos.coui.topappbar.TopAppBarButtonGroup
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
+import com.perol.pixez.shared.ui.components.LocalMainTabPageActive
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardBackgroundColor
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
@@ -114,6 +116,22 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
  * 避免在 `Scaffold` 内部二次套壳 `couiBackdrop` 造成双层全屏离屏录制。
  */
 internal val LocalCouiSharedBackdrop = staticCompositionLocalOf<CouiBackdrop?> { null }
+
+/**
+ * 当前可见一级页的正文采样源持有者。
+ *
+ * 浮动底栏的玻璃材质需要采样被它遮挡的正文。直接给整个 Pager 再挂一层全屏离屏录制会与各标签页
+ * 自身顶栏的采样层叠加，主页帧率会明显下降；改为复用可见页已经存在的正文采样层后，
+ * 底栏与顶栏共享同一次录制，关闭浮动底栏时也不再产生额外开销。
+ */
+internal class CouiPageBackdropHolder {
+    var backdrop by mutableStateOf<CouiBackdrop?>(null)
+}
+
+internal val LocalCouiPageBackdropHolder = staticCompositionLocalOf { CouiPageBackdropHolder() }
+
+/** 浮动底栏需要正文采样源：仅在一级页且官方浮动底栏真正可用时为 true。 */
+internal val LocalCouiFloatingBarPageBackdropNeeded = staticCompositionLocalOf { false }
 
 /**
  * COUI 皮肤下的转场作用域：在视口状态之外，把系统级卡片转场的垫底色改取 COUI 表面色。
@@ -158,12 +176,24 @@ private fun CouiSingleBackdropScaffold(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit,
     floatingActionButton: (@Composable BoxScope.() -> Unit)? = null,
+    provideTopBarBackdrop: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val backdrop = rememberCouiBackdrop()
     val containerColor = CouiTheme.colorScheme.background
     val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val livePadding = remember { LiveScaffoldPadding() }
+    val backdropHolder = LocalCouiPageBackdropHolder.current
+    val pageActive = LocalMainTabPageActive.current
+    // 仅可见一级页登记为浮动底栏采样源；离屏 Pager 页不得互相覆盖。
+    DisposableEffect(backdrop, pageActive, backdropHolder) {
+        if (pageActive) backdropHolder.backdrop = backdrop
+        onDispose {
+            if (pageActive && backdropHolder.backdrop === backdrop) {
+                backdropHolder.backdrop = null
+            }
+        }
+    }
 
     SubcomposeLayout(modifier = modifier) { constraints ->
         val layoutWidth = constraints.maxWidth
@@ -171,10 +201,14 @@ private fun CouiSingleBackdropScaffold(
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
 
         val topBarPlaceables = subcompose(SingleBackdropScaffoldSlot.TopBar) {
-            ProvideCouiBackdrop(backdrop) {
-                CompositionLocalProvider(LocalCouiSharedBackdrop provides backdrop) {
-                    topBar()
+            if (provideTopBarBackdrop) {
+                ProvideCouiBackdrop(backdrop) {
+                    CompositionLocalProvider(LocalCouiSharedBackdrop provides backdrop) {
+                        topBar()
+                    }
                 }
+            } else {
+                topBar()
             }
         }.map { it.measure(looseConstraints) }
         val topBarHeight = topBarPlaceables.maxOfOrNull { it.height } ?: 0
@@ -628,12 +662,15 @@ private fun CouiCollapsingScaffold(
             if (topBarBottom != null) topBarBottom()
         }
     }
+    val needsFloatingBarBackdrop = LocalCouiFloatingBarPageBackdropNeeded.current
     ProvideCouiTransitionLocals {
-        if (topBarBottom != null) {
+        if (topBarBottom != null || needsFloatingBarBackdrop) {
             CouiSingleBackdropScaffold(
                 modifier = scaffoldModifier,
                 topBar = topBarSlot,
                 floatingActionButton = floatingActionButton,
+                // 仅为浮动底栏提供采样时不把正文源注入顶栏，保持原顶栏实色观感。
+                provideTopBarBackdrop = topBarBottom != null,
             ) { innerPadding ->
                 val resolvedPadding = remember(behavior, innerPadding, density, bottomReserve) {
                     behavior.state.contentPadding(innerPadding, density).withExtraBottom(bottomReserve)

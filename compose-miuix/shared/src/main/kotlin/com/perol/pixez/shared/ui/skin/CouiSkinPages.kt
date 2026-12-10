@@ -436,11 +436,9 @@ internal object CouiSkinPages : SkinPages {
     @Composable
     override fun shield(
         onBack: () -> Unit,
-        onAISettingClick: (showAI: Boolean) -> Unit,
     ) {
         CouiShieldScreen(
             onBack = onBack,
-            onAISettingClick = onAISettingClick,
         )
     }
 
@@ -655,7 +653,6 @@ internal object CouiSkinPages : SkinPages {
         onInteractionSettingClick: () -> Unit,
         onQualitySettingClick: () -> Unit,
         onCopyTextSettingClick: () -> Unit,
-        onWelcomePageSettingClick: () -> Unit,
         onBookTagClick: () -> Unit,
         onUpdateSettingClick: () -> Unit,
         onAccountEditClick: () -> Unit,
@@ -683,7 +680,6 @@ internal object CouiSkinPages : SkinPages {
             onInteractionSettingClick = onInteractionSettingClick,
             onQualitySettingClick = onQualitySettingClick,
             onCopyTextSettingClick = onCopyTextSettingClick,
-            onWelcomePageSettingClick = onWelcomePageSettingClick,
             onBookTagClick = onBookTagClick,
             onUpdateSettingClick = onUpdateSettingClick,
             onAccountEditClick = onAccountEditClick,

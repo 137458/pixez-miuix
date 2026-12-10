@@ -67,7 +67,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -221,7 +221,7 @@ fun HistoryScreen(
                 val historyTabs = remember(strings) {
                     listOf(strings.historyTypeIllust, strings.historyTypeNovel)
                 }
-                TabRow(
+                TabRowWithContour(
                     tabs = historyTabs,
                     selectedTabIndex = selectedType,
                     onTabSelected = { index -> selectedType = index },

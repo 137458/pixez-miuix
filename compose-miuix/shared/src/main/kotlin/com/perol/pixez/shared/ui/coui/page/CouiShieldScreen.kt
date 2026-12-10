@@ -22,6 +22,7 @@ import com.itos.coui.dialog.Dialog
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
+import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -33,11 +34,11 @@ import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
+import com.perol.pixez.shared.ui.coui.core.CouiRadioOptionRow
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
-import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -65,17 +66,17 @@ private sealed class CouiShieldDeleteTarget {
  *
  * 数据接线不动：屏蔽项仍由 BanRepository 全量读取后按 name 小写排序，增删后统一 loadAll()
  * 刷新，失败经 Napier 记录并用 PixivApiErrorFormatter / actionFailureToast 转成错误提示；
- * AI 显示设置走 UserRepository 并把 showAI 回传给宿主的 onAISettingClick。
+ * AI 显示设置走 UserRepository，作为本页内的两个单选项就地读写。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CouiShieldScreen(
     onBack: () -> Unit,
-    onAISettingClick: (showAI: Boolean) -> Unit,
 ) {
     val banRepository = LocalBanRepository.current
     val settingsRepository = LocalSettingsRepository.current
     val userRepository = LocalUserRepository.current
+    val accountRepository = com.perol.pixez.shared.ui.LocalAccountRepository.current
     val coroutineScope = rememberCoroutineScope()
     val strings = LocalStrings.current
     val toastSink = LocalToastSink.current
@@ -85,7 +86,9 @@ internal fun CouiShieldScreen(
     var banAIIllust by remember { mutableStateOf(settingsRepository.banAIIllust) }
     var feedAIBadge by remember { mutableStateOf(settingsRepository.feedAIBadge) }
 
-    var isLoadingAISetting by remember { mutableStateOf(false) }
+    // 账号级 AI 显示偏好：原独立二级页并入本页，未登录或未加载完成时不展示选项。
+    var showAI by remember { mutableStateOf<Boolean?>(null) }
+    var isUpdatingAI by remember { mutableStateOf(false) }
 
     var banTags by remember { mutableStateOf<List<BanRepository.BanTag>>(emptyList()) }
     var banUsers by remember { mutableStateOf<List<BanRepository.BanUser>>(emptyList()) }
@@ -123,6 +126,30 @@ internal fun CouiShieldScreen(
 
     LaunchedEffect(Unit) {
         loadAll()
+    }
+
+    LaunchedEffect(Unit) {
+        val account = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
+        if (account?.isLoggedIn == true) {
+            showAI = suspendRunCatchingNonCancel { userRepository.getUserAISettings() }
+                .onFailure { Napier.e("加载 AI 显示设置失败", it) }
+                .getOrNull()
+                ?.showAI
+        }
+    }
+
+    fun changeShowAI(value: Boolean) {
+        if (isUpdatingAI || showAI == value) return
+        coroutineScope.launch {
+            isUpdatingAI = true
+            suspendRunCatchingNonCancel { userRepository.updateUserAISettings(value) }
+                .onSuccess { response -> showAI = response.showAI }
+                .onFailure { error ->
+                    Napier.e("更新 AI 显示设置失败", error)
+                    toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                }
+            isUpdatingAI = false
+        }
     }
 
     CouiSettingsScaffold(
@@ -184,28 +211,25 @@ internal fun CouiShieldScreen(
                         settingsRepository.feedAIBadge = checked
                     },
                 )
-                CouiRowDivider()
-                CouiValueRow(
-                    title = strings.userAISettings,
-                    summary = if (isLoadingAISetting) strings.loading else strings.userAISettingsSummary,
-                    onClick = {
-                        if (isLoadingAISetting) return@CouiValueRow
-                        coroutineScope.launch {
-                            isLoadingAISetting = true
-                            suspendRunCatchingNonCancel {
-                                userRepository.getUserAISettings()
-                            }.onSuccess { response ->
-                                onAISettingClick(response.showAI)
-                            }.onFailure { e ->
-                                Napier.e("加载 AI 显示设置失败", e)
-                                toastSink(
-                                    ToastData(PixivApiErrorFormatter.format(e, strings), ToastType.Error),
-                                )
-                            }
-                            isLoadingAISetting = false
-                        }
-                    },
-                )
+                val currentShowAI = showAI
+                if (currentShowAI != null) {
+                    CouiRowDivider()
+                    CouiRadioOptionRow(
+                        title = strings.aiDisplayShow,
+                        summary = strings.aiDisplayShowSummary,
+                        selected = currentShowAI,
+                        onClick = { changeShowAI(true) },
+                        enabled = !isUpdatingAI,
+                    )
+                    CouiRowDivider()
+                    CouiRadioOptionRow(
+                        title = strings.aiDisplayHidePartial,
+                        summary = strings.aiDisplayHidePartialSummary,
+                        selected = !currentShowAI,
+                        onClick = { changeShowAI(false) },
+                        enabled = !isUpdatingAI,
+                    )
+                }
             }
         }
 

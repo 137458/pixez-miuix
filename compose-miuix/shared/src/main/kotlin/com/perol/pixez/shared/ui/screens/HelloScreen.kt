@@ -114,6 +114,11 @@ fun HelloScreen(
             if (isLoggedIn == false) {
                 IconButton(
                     onClick = onLoginClick,
+                    modifier = Modifier.containerTransitionBounds(
+                        config = Config.Login,
+                        cornerRadius = 20.dp,
+                        respectSafeViewport = false,
+                    ),
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Contacts,
@@ -124,6 +129,11 @@ fun HelloScreen(
             if (isLoggedIn == true) {
                 IconButton(
                     onClick = onRecomUserClick,
+                    modifier = Modifier.containerTransitionBounds(
+                        config = Config.RecomUserList,
+                        cornerRadius = 20.dp,
+                        respectSafeViewport = false,
+                    ),
                 ) {
                     Icon(
                         imageVector = MiuixIcons.AddCircle,
@@ -135,6 +145,11 @@ fun HelloScreen(
                 if (currentUser != null && targetUserId != null) {
                     IconButton(
                         onClick = { onUserClick(targetUserId) },
+                        modifier = Modifier.containerTransitionBounds(
+                            config = Config.UserDetail(targetUserId),
+                            cornerRadius = 20.dp,
+                            respectSafeViewport = false,
+                        ),
                     ) {
                         PixivAsyncImage(
                             model = currentUser.userImage,
@@ -149,6 +164,11 @@ fun HelloScreen(
             }
             IconButton(
                 onClick = onNovelBrowseClick,
+                modifier = Modifier.containerTransitionBounds(
+                    config = Config.Novel,
+                    cornerRadius = 20.dp,
+                    respectSafeViewport = false,
+                ),
             ) {
                 Icon(
                     imageVector = MiuixIcons.Notes,

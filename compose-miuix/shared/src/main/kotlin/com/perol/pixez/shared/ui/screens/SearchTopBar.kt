@@ -40,7 +40,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SearchBar
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -213,7 +213,7 @@ internal fun SearchResultFilterBar(
                     .fillMaxWidth(),
             ) {
                 // 搜索类型切换：作品 / 画师
-                TabRow(
+                TabRowWithContour(
                     tabs = searchTypes,
                     selectedTabIndex = searchTypeIndex,
                     onTabSelected = onSearchTypeSelected,

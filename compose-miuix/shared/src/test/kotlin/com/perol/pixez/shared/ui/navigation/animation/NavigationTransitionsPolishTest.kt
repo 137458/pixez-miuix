@@ -65,7 +65,6 @@ class NavigationTransitionsPolishTest {
         // 这些容器路由没有任何 containerTransitionBounds 锚点登记，分配目标只会得到恒假的 canAttempt
         assertNull(Config.AISetting(showAI = true).toTransitionTarget())
         assertNull(Config.Thanks.toTransitionTarget())
-        assertNull(Config.RecomUserList.toTransitionTarget())
         assertNull(Config.RelatedIllusts(illustId = 1L).toTransitionTarget())
         assertNull(Config.IllustSeries(seriesId = 1L).toTransitionTarget())
         assertNull(Config.UserFollowList(userId = 1L).toTransitionTarget())
@@ -81,6 +80,19 @@ class NavigationTransitionsPolishTest {
         assertEquals(
             TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SEARCH),
             Config.Search("miku").toTransitionTarget(),
+        )
+        // 首页顶部入口已登记 containerTransitionBounds，必须分配稳定目标才能触发容器转场。
+        assertEquals(
+            TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.LOGIN),
+            Config.Login.toTransitionTarget(),
+        )
+        assertEquals(
+            TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.RECOM_USER_LIST),
+            Config.RecomUserList.toTransitionTarget(),
+        )
+        assertEquals(
+            TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.NOVEL),
+            Config.Novel.toTransitionTarget(),
         )
     }
 

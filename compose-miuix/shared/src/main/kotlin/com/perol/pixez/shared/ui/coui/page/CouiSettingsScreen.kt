@@ -92,7 +92,6 @@ internal fun CouiSettingsScreen(
     onInteractionSettingClick: () -> Unit,
     onQualitySettingClick: () -> Unit,
     onCopyTextSettingClick: () -> Unit,
-    onWelcomePageSettingClick: () -> Unit,
     onBookTagClick: () -> Unit,
     onUpdateSettingClick: () -> Unit,
     onAccountEditClick: () -> Unit,
@@ -220,8 +219,6 @@ internal fun CouiSettingsScreen(
                 CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick, modifier = Modifier.containerTransitionBounds(Config.LayoutSetting))
                 CouiRowDivider()
                 CouiValueRow(title = strings.settingLanguage, summary = strings.settingLanguageSummary, onClick = onLanguageSettingClick, modifier = Modifier.containerTransitionBounds(Config.LanguageSetting))
-                CouiRowDivider()
-                CouiValueRow(title = strings.settingWelcomePage, summary = strings.settingWelcomePageSummary, onClick = onWelcomePageSettingClick, modifier = Modifier.containerTransitionBounds(Config.WelcomePageSetting))
                 CouiRowDivider()
                 CouiValueRow(title = strings.settingShareFormat, summary = strings.settingShareFormatSummary, onClick = onCopyTextSettingClick, modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting))
                 CouiRowDivider()

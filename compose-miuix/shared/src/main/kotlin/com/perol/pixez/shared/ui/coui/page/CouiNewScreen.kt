@@ -41,6 +41,8 @@ import com.perol.pixez.shared.data.model.MangaSeries
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.actionFailureToast
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
@@ -137,6 +139,11 @@ internal fun CouiNewScreen(
                     onClick = onLoginClick,
                     icon = CouiIcons.Contacts,
                     contentDescription = strings.goLogin,
+                    modifier = Modifier.containerTransitionBounds(
+                        config = Config.Login,
+                        cornerRadius = 20.dp,
+                        respectSafeViewport = false,
+                    ),
                 )
             }
             if (feed.isLoggedIn == true) {
@@ -147,6 +154,11 @@ internal fun CouiNewScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
+                            .containerTransitionBounds(
+                                config = Config.UserDetail(targetUserId),
+                                cornerRadius = 20.dp,
+                                respectSafeViewport = false,
+                            )
                             .clip(CircleShape)
                             .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = pressInteraction, list = false)
                             .clickable(

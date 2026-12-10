@@ -239,7 +239,6 @@ internal interface SkinPages {
         onInteractionSettingClick: () -> Unit,
         onQualitySettingClick: () -> Unit,
         onCopyTextSettingClick: () -> Unit,
-        onWelcomePageSettingClick: () -> Unit,
         onBookTagClick: () -> Unit,
         onUpdateSettingClick: () -> Unit,
         onAccountEditClick: () -> Unit,
@@ -270,7 +269,6 @@ internal interface SkinPages {
     @Composable
     fun shield(
         onBack: () -> Unit,
-        onAISettingClick: (showAI: Boolean) -> Unit,
     )
 
     /** AI 作品显示设置页的 COUI 实现。 */

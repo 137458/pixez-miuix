@@ -66,6 +66,11 @@ internal fun CouiHelloScreen(
                     onClick = onLoginClick,
                     icon = CouiIcons.Contacts,
                     contentDescription = strings.goLogin,
+                    modifier = Modifier.containerTransitionBounds(
+                        config = Config.Login,
+                        cornerRadius = 20.dp,
+                        respectSafeViewport = false,
+                    ),
                 )
             }
             if (feed.isLoggedIn == true) {
@@ -73,6 +78,11 @@ internal fun CouiHelloScreen(
                     onClick = onRecomUserClick,
                     icon = CouiIcons.AddCircle,
                     contentDescription = strings.recomUserTitle,
+                    modifier = Modifier.containerTransitionBounds(
+                        config = Config.RecomUserList,
+                        cornerRadius = 20.dp,
+                        respectSafeViewport = false,
+                    ),
                 )
                 val currentUser = feed.user
                 val targetUserId = currentUser?.userId?.toLongOrNull()
@@ -81,6 +91,11 @@ internal fun CouiHelloScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
+                            .containerTransitionBounds(
+                                config = Config.UserDetail(targetUserId),
+                                cornerRadius = 20.dp,
+                                respectSafeViewport = false,
+                            )
                             .clip(CircleShape)
                             .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = pressInteraction, list = false)
                             .clickable(
@@ -104,6 +119,11 @@ internal fun CouiHelloScreen(
                 onClick = onNovelBrowseClick,
                 icon = CouiIcons.Book,
                 contentDescription = strings.novelBrowseTitle,
+                modifier = Modifier.containerTransitionBounds(
+                    config = Config.Novel,
+                    cornerRadius = 20.dp,
+                    respectSafeViewport = false,
+                ),
             )
             CouiTopBarIconButton(
                 onClick = onSettingsClick,

@@ -53,7 +53,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -67,6 +67,8 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.perol.pixez.shared.ui.components.blurBackdropSource
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 
 /**
  * 最新/关注页：「动态 / 追更」双页签。
@@ -140,7 +142,13 @@ fun NewScreen(
                                 Button(
                                     onClick = onLoginClick,
                                     colors = ButtonDefaults.buttonColorsPrimary(),
-                                    modifier = Modifier.padding(end = 12.dp),
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .containerTransitionBounds(
+                                            config = Config.Login,
+                                            cornerRadius = 20.dp,
+                                            respectSafeViewport = false,
+                                        ),
                                 ) {
                                     Text(strings.btnGoLogin)
                                 }
@@ -151,6 +159,11 @@ fun NewScreen(
                                 if (account != null && targetUserId != null) {
                                     IconButton(
                                         onClick = { onUserClick(targetUserId) },
+                                        modifier = Modifier.containerTransitionBounds(
+                                            config = Config.UserDetail(targetUserId),
+                                            cornerRadius = 20.dp,
+                                            respectSafeViewport = false,
+                                        ),
                                     ) {
                                         PixivAsyncImage(
                                             model = account.userImage,
@@ -169,7 +182,7 @@ fun NewScreen(
                     val mainTabs = remember(strings) {
                         listOf(strings.tabNew, strings.watchlistTitle)
                     }
-                    TabRow(
+                    TabRowWithContour(
                         tabs = mainTabs,
                         selectedTabIndex = feed.selectedMainTab,
                         onTabSelected = feed.onMainTabSelected,

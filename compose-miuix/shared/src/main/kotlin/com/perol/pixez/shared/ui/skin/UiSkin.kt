@@ -16,7 +16,9 @@ import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiTheme as CouiKitTheme
 import com.itos.coui.theme.CouiTypography
+import com.perol.pixez.shared.ui.coui.core.CouiPageBackdropHolder
 import com.perol.pixez.shared.ui.coui.core.LocalCouiFloatingBackdrop
+import com.perol.pixez.shared.ui.coui.core.LocalCouiPageBackdropHolder
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -98,8 +100,10 @@ fun CouiSkinHost(
             dialogCounterFontFamily = textStyles.footnote1.fontFamily,
         )
     }
-    // 浮动底栏的采样源：根层持有，正文容器用 [skinFloatingBarSource] 登记，底栏消费。
+    // 浮动底栏的采样源：根层持有完整窗口源作为降级兜底；常规路径由可见一级页把自身正文采样层
+    // 登记进 holder，底栏直接复用，避免整页再录制一层。
     val floatingBackdrop = rememberCouiBackdrop(diagnosticName = "coui-floating-bar")
+    val pageBackdropHolder = remember { CouiPageBackdropHolder() }
     // COUI alpha17 起全库统一模糊材质染色管道：开启动态取色且非 AMOLED 纯黑时，以当前 surface 为基准色做保亮度染色。
     val materialTint = if (useDynamicColor && !(dark && isAmoled)) colorScheme.surface else Color.Transparent
     CouiKitTheme(
@@ -114,24 +118,13 @@ fun CouiSkinHost(
                     CompositionLocalProvider(
                         LocalSkinPages provides CouiSkinPages,
                         LocalCouiFloatingBackdrop provides floatingBackdrop,
+                        LocalCouiPageBackdropHolder provides pageBackdropHolder,
                         content = content,
                     )
                 }
             }
         },
     )
-}
-
-/**
- * 皮肤浮动栏的正文采样源。
- *
- * COUI 浮动底栏的玻璃材质是把「被它遮挡的正文」采样后重建的：皮肤开启时把正文登记为采样源，
- * 皮肤关闭时本地方为空，正文容器原样返回，不产生任何采样开销。挂在正文容器上，且不能覆盖浮动栏自身所在的节点。
- */
-@Composable
-fun Modifier.skinFloatingBarSource(): Modifier {
-    val backdrop = LocalCouiFloatingBackdrop.current ?: return this
-    return couiBackdrop(backdrop)
 }
 
 internal fun couiColorSchemeOf(

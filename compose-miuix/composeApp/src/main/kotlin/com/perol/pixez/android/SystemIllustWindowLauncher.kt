@@ -8,6 +8,7 @@ import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.navigation.RootComponent
 import com.perol.pixez.shared.ui.navigation.isPrimaryContentWindow
 import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardTransition
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -44,19 +45,30 @@ internal fun attachIllustWindowInterceptor(
         } else {
             val requestId = ++latestRequestId
             activity.lifecycleScope.launch {
-                val launched = SystemIllustCardTransition.tryOpen(
-                    activity = activity,
-                    config = config,
-                    buildIntent = {
-                        if (config.isPrimaryContentWindow()) {
-                            IllustDetailActivity.createIntent(activity, config)
-                        } else {
-                            NavigationCardActivity.createIntent(activity, config)
-                        }
-                    },
-                    isCurrent = { requestId == latestRequestId },
-                    preference = preference,
-                )
+                val launched = try {
+                    SystemIllustCardTransition.tryOpen(
+                        activity = activity,
+                        config = config,
+                        buildIntent = {
+                            if (config.isPrimaryContentWindow()) {
+                                IllustDetailActivity.createIntent(activity, config)
+                            } else {
+                                NavigationCardActivity.createIntent(activity, config)
+                            }
+                        },
+                        isCurrent = { requestId == latestRequestId },
+                        preference = preference,
+                    )
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (error: Throwable) {
+                    // 系统协议在个别卡片/设备上可能在捕获位图或构造 options 时抛出非 RuntimeException，
+                    // 必须兜底回退应用内导航，绝不能让点击静默失效。
+                    Napier.w(tag = "SystemIllustWindowLauncher", throwable = error) {
+                        "系统卡片转场异常，回退应用内转场 config=$config"
+                    }
+                    false
+                }
                 if (!launched && requestId == latestRequestId) {
                     fallback()
                 }

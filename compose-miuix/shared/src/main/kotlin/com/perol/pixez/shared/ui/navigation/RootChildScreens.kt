@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import com.perol.pixez.shared.ui.components.LocalMainTabPageActive
 import com.perol.pixez.shared.ui.state.MainFeedRestore
 import com.perol.pixez.shared.ui.skin.LocalSkinPages
 import com.perol.pixez.shared.ui.skin.CouiUserListKind
@@ -148,15 +150,20 @@ internal fun MainContent(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val descriptor = visibleDescriptors[page]
-            if (skinPages != null) {
-                // 皮肤接缝收敛在页面宿主：COUI 标签走皮肤实现，皮肤关闭时走下方 else 分支的 MIUIX 页面。
-                skinPages.mainTabPage(
-                    tab = descriptor.tab,
-                    component = component,
-                    feedRestore = feedRestore,
-                )
-            } else {
-                descriptor.content(component, feedRestore)
+            // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源。
+            CompositionLocalProvider(
+                LocalMainTabPageActive provides (page == pagerState.currentPage),
+            ) {
+                if (skinPages != null) {
+                    // 皮肤接缝收敛在页面宿主：COUI 标签走皮肤实现，皮肤关闭时走下方 else 分支的 MIUIX 页面。
+                    skinPages.mainTabPage(
+                        tab = descriptor.tab,
+                        component = component,
+                        feedRestore = feedRestore,
+                    )
+                } else {
+                    descriptor.content(component, feedRestore)
+                }
             }
         }
     }
@@ -396,7 +403,6 @@ internal fun renderSettingsPage(
             onInteractionSettingClick = component::onInteractionSettingClicked,
             onQualitySettingClick = component::onQualitySettingClicked,
             onCopyTextSettingClick = component::onCopyTextSettingClicked,
-            onWelcomePageSettingClick = component::onWelcomePageSettingClicked,
             onBookTagClick = component::onBookTagClicked,
             onUpdateSettingClick = component::onUpdateSettingClicked,
             onAccountEditClick = component::onAccountEditClicked,
@@ -427,7 +433,6 @@ internal fun renderSettingsPage(
             onInteractionSettingClick = component::onInteractionSettingClicked,
             onQualitySettingClick = component::onQualitySettingClicked,
             onCopyTextSettingClick = component::onCopyTextSettingClicked,
-            onWelcomePageSettingClick = component::onWelcomePageSettingClicked,
             onBookTagClick = component::onBookTagClicked,
             onUpdateSettingClick = component::onUpdateSettingClicked,
             onAccountEditClick = component::onAccountEditClicked,
@@ -490,12 +495,10 @@ internal fun renderShield(
     if (skinPages != null) {
         skinPages.shield(
             onBack = component::onBack,
-            onAISettingClick = component::onAISettingClicked,
         )
     } else {
         ShieldScreen(
             onBack = component::onBack,
-            onAISettingClick = component::onAISettingClicked,
         )
     }
 }
