@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Search
@@ -218,12 +218,13 @@ internal fun UserBookmarksTab(
             if (header != null) header()
             // 他人主页只有公开收藏一个入口时不再渲染单项 TabRow。
             if (restrictTabs.size > 1) {
-                TabRowWithContour(
+                LiquidGlassSegmentedBar(
                     tabs = restrictTabs,
-                    selectedTabIndex = effectiveRestrictIndex,
-                    onTabSelected = {
+                    selectedIndex = effectiveRestrictIndex,
+                    onSelected = {
                         selectedRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, it)
                     },
+                    backdrop = null,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             }

@@ -53,7 +53,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -182,11 +182,14 @@ fun NewScreen(
                     val mainTabs = remember(strings) {
                         listOf(strings.tabNew, strings.watchlistTitle)
                     }
-                    TabRowWithContour(
+                    LiquidGlassSegmentedBar(
                         tabs = mainTabs,
-                        selectedTabIndex = feed.selectedMainTab,
-                        onTabSelected = feed.onMainTabSelected,
-                        modifier = Modifier.fillMaxWidth(),
+                        selectedIndex = feed.selectedMainTab,
+                        onSelected = feed.onMainTabSelected,
+                        backdrop = backdrop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                     if (feed.isLoggedIn == true && feed.selectedMainTab == 0) {
                         LiquidFilterBar(

@@ -55,6 +55,7 @@ import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import androidx.compose.ui.text.style.TextOverflow
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
+import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.SquircleShape
@@ -67,7 +68,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -221,14 +221,15 @@ fun HistoryScreen(
                 val historyTabs = remember(strings) {
                     listOf(strings.historyTypeIllust, strings.historyTypeNovel)
                 }
-                TabRowWithContour(
+                LiquidGlassSegmentedBar(
                     tabs = historyTabs,
-                    selectedTabIndex = selectedType,
-                    onTabSelected = { index -> selectedType = index },
+                    selectedIndex = selectedType,
+                    onSelected = { index -> selectedType = index },
+                    backdrop = null,
                     modifier = Modifier
                         .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .transitionTopBarOccluder(),
                 )
 

@@ -30,13 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.components.LiquidFilterChip
+import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
@@ -193,10 +193,11 @@ internal fun SearchFilterTabGroup(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(text = title)
-        TabRowWithContour(
+        LiquidGlassSegmentedBar(
             tabs = tabs,
-            selectedTabIndex = selectedIndex,
-            onTabSelected = onTabSelected,
+            selectedIndex = selectedIndex,
+            onSelected = onTabSelected,
+            backdrop = null,
             modifier = contentModifier,
         )
     }

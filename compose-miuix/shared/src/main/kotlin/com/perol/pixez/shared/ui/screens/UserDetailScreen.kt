@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -644,10 +644,11 @@ private fun UserDetailTabHeader(
             onIllustClick = onIllustClick,
             onToast = onToast,
         )
-        TabRowWithContour(
+        LiquidGlassSegmentedBar(
             tabs = tabs,
-            selectedTabIndex = selectedTabIndex,
-            onTabSelected = onTabSelected,
+            selectedIndex = selectedTabIndex,
+            onSelected = onTabSelected,
+            backdrop = null,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }
