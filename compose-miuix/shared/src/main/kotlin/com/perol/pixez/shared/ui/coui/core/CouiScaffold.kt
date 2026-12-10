@@ -176,7 +176,6 @@ private fun CouiSingleBackdropScaffold(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit,
     floatingActionButton: (@Composable BoxScope.() -> Unit)? = null,
-    provideTopBarBackdrop: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val backdrop = rememberCouiBackdrop()
@@ -201,14 +200,12 @@ private fun CouiSingleBackdropScaffold(
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
 
         val topBarPlaceables = subcompose(SingleBackdropScaffoldSlot.TopBar) {
-            if (provideTopBarBackdrop) {
-                ProvideCouiBackdrop(backdrop) {
-                    CompositionLocalProvider(LocalCouiSharedBackdrop provides backdrop) {
-                        topBar()
-                    }
+            // COUI 顶栏材质必须拿到显式 backdrop；即使本页仅是为浮动底栏准备采样，
+            // 也必须把同一个正文源注入顶栏槽，否则官方顶栏会直接抛异常。
+            ProvideCouiBackdrop(backdrop) {
+                CompositionLocalProvider(LocalCouiSharedBackdrop provides backdrop) {
+                    topBar()
                 }
-            } else {
-                topBar()
             }
         }.map { it.measure(looseConstraints) }
         val topBarHeight = topBarPlaceables.maxOfOrNull { it.height } ?: 0
@@ -669,8 +666,6 @@ private fun CouiCollapsingScaffold(
                 modifier = scaffoldModifier,
                 topBar = topBarSlot,
                 floatingActionButton = floatingActionButton,
-                // 仅为浮动底栏提供采样时不把正文源注入顶栏，保持原顶栏实色观感。
-                provideTopBarBackdrop = topBarBottom != null,
             ) { innerPadding ->
                 val resolvedPadding = remember(behavior, innerPadding, density, bottomReserve) {
                     behavior.state.contentPadding(innerPadding, density).withExtraBottom(bottomReserve)
