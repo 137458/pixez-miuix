@@ -88,6 +88,8 @@ import com.perol.pixez.shared.ui.state.GridScrollPosition
 import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
 import com.perol.pixez.shared.ui.state.UserDetailPageState
+import com.perol.pixez.shared.ui.state.sanitizeBookmarkRestrictIndex
+import com.perol.pixez.shared.ui.state.visibleBookmarkRestrictCount
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
@@ -472,6 +474,7 @@ private fun CouiUserDetailTabs(
                 CouiUserBookmarksTab(
                     userId = userId,
                     pageState = pageState,
+                    isCurrentUser = isCurrentUser,
                     header = headerContent,
                     gridState = bookmarksGridState,
                     onIllustClick = onIllustClick,
@@ -717,6 +720,7 @@ private fun CouiUserWorksTab(
 private fun CouiUserBookmarksTab(
     userId: Long,
     pageState: UserDetailPageState,
+    isCurrentUser: Boolean,
     header: @Composable () -> Unit,
     gridState: LazyStaggeredGridState,
     onIllustClick: (Long) -> Unit,
@@ -727,7 +731,13 @@ private fun CouiUserBookmarksTab(
 ) {
     val strings = LocalStrings.current
     // 收藏可见性：0 = 公开(public)，1 = 私密(private)。
+    // 私密收藏只对本人账号存在，他人主页隐藏入口并强制收敛到公开。
     var selectedRestrictIndex by rememberSaveable(userId) { mutableIntStateOf(0) }
+    val effectiveRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, selectedRestrictIndex)
+    LaunchedEffect(isCurrentUser) {
+        val sanitized = sanitizeBookmarkRestrictIndex(isCurrentUser, selectedRestrictIndex)
+        if (sanitized != selectedRestrictIndex) selectedRestrictIndex = sanitized
+    }
     val coroutineScope = rememberCoroutineScope()
 
     var publicRetryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
@@ -754,8 +764,8 @@ private fun CouiUserBookmarksTab(
     }
 
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
-    LaunchedEffect(selectedRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion) {
-        val isPublic = selectedRestrictIndex == 0
+    LaunchedEffect(effectiveRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion) {
+        val isPublic = effectiveRestrictIndex == 0
         val activeState = if (isPublic) publicState else privateState
         val activeRetryCount = if (isPublic) publicRetryCount else privateRetryCount
         if (activeState.refilterIfChanged()) return@LaunchedEffect
@@ -763,27 +773,33 @@ private fun CouiUserBookmarksTab(
     }
 
     val loadMore: () -> Unit = {
-        val activeState = if (selectedRestrictIndex == 0) publicState else privateState
+        val activeState = if (effectiveRestrictIndex == 0) publicState else privateState
         coroutineScope.launch { activeState.loadMore() }
     }
 
-    val restrictLabels = remember(strings) {
+    val restrictLabels = remember(strings, isCurrentUser) {
         listOf(strings.userPublicRestrict, strings.userPrivateRestrict)
+            .take(visibleBookmarkRestrictCount(isCurrentUser))
     }
     val bookmarkHeader: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             header()
-            CouiSegmentedTabs(
-                items = restrictLabels,
-                selectedIndex = selectedRestrictIndex,
-                onSelect = { selectedRestrictIndex = it },
-                small = true,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-            )
+            // 他人主页只有公开收藏一个入口时不再渲染单项分段控件。
+            if (restrictLabels.size > 1) {
+                CouiSegmentedTabs(
+                    items = restrictLabels,
+                    selectedIndex = effectiveRestrictIndex,
+                    onSelect = {
+                        selectedRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, it)
+                    },
+                    small = true,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 
-    val isPublic = selectedRestrictIndex == 0
+    val isPublic = effectiveRestrictIndex == 0
     val activeState = if (isPublic) publicState else privateState
 
     CouiUserTabBody(

@@ -269,12 +269,22 @@ class NewFeedStateTest {
             "动态列表应使用下沉的 IllustPagedListState 状态机",
         )
         assertTrue(
-            "if (accountSwitched) listState.reset()" in source,
+            "resolveFeedAccountTransition(" in source,
+            "账号身份迁移必须走统一算子，避免把返回页面时账号尚未读回的瞬态误判为切号",
+        )
+        assertTrue(
+            "FeedAccountTransition.Switch -> {" in source &&
+                "listState.reset()" in source,
             "切号时必须重置动态分页状态机",
         )
         assertTrue(
-            "if (accountSwitched) watchlistState.reset()" in source,
+            "FeedAccountTransition.Switch -> {" in source &&
+                "watchlistState.reset()" in source,
             "切号时必须重置追更分页状态机（只重置一份会残留上一账号列表）",
+        )
+        assertTrue(
+            "FeedAccountTransition.Wait -> return@LaunchedEffect" in source,
+            "登录态/账号身份未就绪时不得改动列表",
         )
         assertTrue(
             "loginEventFlow.collect" in source,

@@ -178,15 +178,29 @@ internal fun rememberNewFeedState(
     }
 
     // 账号身份跟踪：登录/登出/切号（loginEventFlow 更新 currentAccount/isLoggedIn）时作废旧账号列表并重拉首屏。
-    val accountUnloaded = remember { Any() }
-    var loadedForAccount by remember { mutableStateOf<Any?>(accountUnloaded) }
+    // 基线经 rememberSaveable 跨二级页返回保留：返回时 isLoggedIn 已恢复而账号对象尚在异步读回，
+    // 若把该瞬态当作切号会清空动态与追更列表并重新请求，表现为返回后内容刷新。
+    var loadedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountResolved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isLoggedIn, currentAccount, selectedRestrict, retryCount, filterChangeVersion) {
-        // 登录态未检测完成（null）时不发起加载；登出/切号先作废旧账号列表（动态与追更一并作废）。
-        if (isLoggedIn == null) return@LaunchedEffect
-        val accountSwitched = loadedForAccount !== accountUnloaded && loadedForAccount != currentAccount
-        if (accountSwitched) listState.reset()
-        if (accountSwitched) watchlistState.reset()
-        loadedForAccount = currentAccount
+        val currentAccountId = currentAccount?.userId
+        when (
+            resolveFeedAccountTransition(
+                isLoggedIn = isLoggedIn,
+                currentAccountId = currentAccountId,
+                loadedAccountId = loadedAccountId,
+                accountResolved = accountResolved,
+            )
+        ) {
+            FeedAccountTransition.Wait -> return@LaunchedEffect
+            FeedAccountTransition.Switch -> {
+                listState.reset()
+                watchlistState.reset()
+            }
+            FeedAccountTransition.Initialize, FeedAccountTransition.Keep -> Unit
+        }
+        loadedAccountId = currentAccountId
+        accountResolved = true
         // 未登录（false）时 UI 层展示登录占位，状态机保持空。
         if (isLoggedIn != true) return@LaunchedEffect
         val force = isManualRefreshing

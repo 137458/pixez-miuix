@@ -191,14 +191,26 @@ internal fun rememberHelloFeedState(
     // 加载或刷新推荐插画数据
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
     // 账号身份跟踪：登录/登出/切号（loginEventFlow 更新 user/isLoggedIn）时作废旧账号列表并重拉首屏。
-    val accountUnloaded = remember { Any() }
-    var loadedForAccount by remember { mutableStateOf<Any?>(accountUnloaded) }
+    // 基线经 rememberSaveable 跨二级页返回保留：返回时 isLoggedIn 已恢复而账号对象尚在异步读回，
+    // 若把该瞬态当作切号会清空列表并重新请求，表现为返回后列表刷新。
+    var loadedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountResolved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isLoggedIn, user, retryCount, filterChangeVersion) {
-        // 登录态未检测完成（null）时不发起加载；登录分支在 fetch 闭包内动态读取。
-        if (isLoggedIn == null) return@LaunchedEffect
-        val accountSwitched = loadedForAccount !== accountUnloaded && loadedForAccount != user
-        if (accountSwitched) listState.reset()
-        loadedForAccount = user
+        val currentAccountId = user?.userId
+        when (
+            resolveFeedAccountTransition(
+                isLoggedIn = isLoggedIn,
+                currentAccountId = currentAccountId,
+                loadedAccountId = loadedAccountId,
+                accountResolved = accountResolved,
+            )
+        ) {
+            FeedAccountTransition.Wait -> return@LaunchedEffect
+            FeedAccountTransition.Switch -> listState.reset()
+            FeedAccountTransition.Initialize, FeedAccountTransition.Keep -> Unit
+        }
+        loadedAccountId = currentAccountId
+        accountResolved = true
         val force = isManualRefreshing
         // 高-3：过滤条件变化且已持有原始列表时，仅对原始列表本地重过滤（零网络），不重新请求。
         if (!force && listState.refilterIfChanged()) {

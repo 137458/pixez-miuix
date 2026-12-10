@@ -38,11 +38,13 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
 import com.perol.pixez.shared.ui.state.UserDetailPageState
+import com.perol.pixez.shared.ui.state.sanitizeBookmarkRestrictIndex
+import com.perol.pixez.shared.ui.state.visibleBookmarkRestrictCount
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Search
@@ -138,6 +140,7 @@ internal fun UserWorksTab(
 internal fun UserBookmarksTab(
     userId: Long,
     pageState: UserDetailPageState,
+    isCurrentUser: Boolean,
     header: (@Composable () -> Unit)? = null,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     onIllustClick: (Long) -> Unit,
@@ -151,8 +154,16 @@ internal fun UserBookmarksTab(
 ) {
     val strings = LocalStrings.current
     // 收藏可见性：0 = 公开(public)，1 = 私密(private)。
+    // 私密收藏只对本人账号存在：他人主页的 private 请求会被服务端回落到公开内容，
+    // 因此入口也必须隐藏，避免“可切换私密但内容仍是公开”的误导。
     var selectedRestrictIndex by rememberSaveable(userId) { mutableIntStateOf(0) }
+    val effectiveRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, selectedRestrictIndex)
     val restrictTabs = listOf(strings.userPublicRestrict, strings.userPrivateRestrict)
+        .take(visibleBookmarkRestrictCount(isCurrentUser))
+    LaunchedEffect(isCurrentUser) {
+        val sanitized = sanitizeBookmarkRestrictIndex(isCurrentUser, selectedRestrictIndex)
+        if (sanitized != selectedRestrictIndex) selectedRestrictIndex = sanitized
+    }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -186,8 +197,8 @@ internal fun UserBookmarksTab(
     // 各自 retryCount 自增走强制刷新（等价原 produceState 重跑）；filterChangeVersion 变化时
     // 当前 tab 本地重过滤（高-3 语义），未选中 tab 在下次选中时经 refilterIfChanged 补上。
     val filterChangeVersion2 = settingsRepository.filterChangeVersion.collectAsState().value
-    LaunchedEffect(selectedRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion2) {
-        val isPublic = selectedRestrictIndex == 0
+    LaunchedEffect(effectiveRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion2) {
+        val isPublic = effectiveRestrictIndex == 0
         val activeState = if (isPublic) publicState else privateState
         val activeRetryCount = if (isPublic) publicRetryCount else privateRetryCount
         if (activeState.refilterIfChanged()) return@LaunchedEffect
@@ -196,7 +207,7 @@ internal fun UserBookmarksTab(
 
     fun loadMore() {
         // 无下一页、在途与竞态守卫均由状态机内部处理。
-        val activeState = if (selectedRestrictIndex == 0) publicState else privateState
+        val activeState = if (effectiveRestrictIndex == 0) publicState else privateState
         coroutineScope.launch {
             activeState.loadMore()
         }
@@ -205,16 +216,21 @@ internal fun UserBookmarksTab(
     val bookmarkHeader: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (header != null) header()
-            TabRow(
-                tabs = restrictTabs,
-                selectedTabIndex = selectedRestrictIndex,
-                onTabSelected = { selectedRestrictIndex = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+            // 他人主页只有公开收藏一个入口时不再渲染单项 TabRow。
+            if (restrictTabs.size > 1) {
+                TabRowWithContour(
+                    tabs = restrictTabs,
+                    selectedTabIndex = effectiveRestrictIndex,
+                    onTabSelected = {
+                        selectedRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, it)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 
-    val isPublic = selectedRestrictIndex == 0
+    val isPublic = effectiveRestrictIndex == 0
     val activeState = if (isPublic) publicState else privateState
 
     IllustTabBody(

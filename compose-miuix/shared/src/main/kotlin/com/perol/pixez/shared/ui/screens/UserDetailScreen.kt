@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -595,6 +595,7 @@ private fun UserDetailTabContent(
                 UserBookmarksTab(
                     userId = userId,
                     pageState = pageState,
+                    isCurrentUser = isCurrentUser,
                     header = headerContent,
                     gridState = bookmarksGridState,
                     onIllustClick = onIllustClick,
@@ -643,7 +644,7 @@ private fun UserDetailTabHeader(
             onIllustClick = onIllustClick,
             onToast = onToast,
         )
-        TabRow(
+        TabRowWithContour(
             tabs = tabs,
             selectedTabIndex = selectedTabIndex,
             onTabSelected = onTabSelected,

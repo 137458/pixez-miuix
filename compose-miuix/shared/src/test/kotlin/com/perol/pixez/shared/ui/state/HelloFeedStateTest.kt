@@ -246,8 +246,16 @@ class HelloFeedStateTest {
             "过滤版本变化时应本地重过滤并提前返回（零网络）",
         )
         assertTrue(
-            "if (accountSwitched) listState.reset()" in source,
+            "resolveFeedAccountTransition(" in source,
+            "账号身份迁移必须走统一算子，避免把返回页面时账号尚未读回的瞬态误判为切号",
+        )
+        assertTrue(
+            "FeedAccountTransition.Switch -> listState.reset()" in source,
             "切号时必须重置分页状态机",
+        )
+        assertTrue(
+            "FeedAccountTransition.Wait -> return@LaunchedEffect" in source,
+            "登录态/账号身份未就绪时不得改动列表",
         )
         assertTrue(
             "feedRestore.update(it, listState.nextUrl)" in source,
