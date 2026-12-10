@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -480,8 +480,6 @@ private fun UserDetailTabContent(
 ) {
     val strings = LocalStrings.current
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
-    // 两个 Tab 各自组合一份头部，记录上一次下标让首次出现的头部指示器从旧位置滑入。
-    var previousTabIndex by rememberSaveable(userId) { mutableIntStateOf(selectedTabIndex) }
     val tabs = listOf(strings.userWorkTab, strings.userBookmarkTab)
 
     // 保留状态里的滚动位置用作初值：重建组合后网格回到离开时的位置，与出栈收回动画的落点一致。
@@ -546,11 +544,7 @@ private fun UserDetailTabContent(
             onToast = onToast,
             tabs = tabs,
             selectedTabIndex = selectedTabIndex,
-            initialSelectedIndex = previousTabIndex,
-            onTabSelected = { index ->
-                if (index != selectedTabIndex) previousTabIndex = selectedTabIndex
-                selectedTabIndex = index
-            },
+            onTabSelected = { selectedTabIndex = it },
         )
     }
 
@@ -634,7 +628,6 @@ private fun UserDetailTabHeader(
     onToast: (ToastData) -> Unit,
     tabs: List<String>,
     selectedTabIndex: Int,
-    initialSelectedIndex: Int,
     onTabSelected: (Int) -> Unit,
 ) {
     Column(
@@ -651,12 +644,10 @@ private fun UserDetailTabHeader(
             onIllustClick = onIllustClick,
             onToast = onToast,
         )
-        LiquidGlassSegmentedBar(
+        TabRowWithContour(
             tabs = tabs,
-            selectedIndex = selectedTabIndex,
-            onSelected = onTabSelected,
-            backdrop = null,
-            initialSelectedIndex = initialSelectedIndex,
+            selectedTabIndex = selectedTabIndex,
+            onTabSelected = onTabSelected,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }

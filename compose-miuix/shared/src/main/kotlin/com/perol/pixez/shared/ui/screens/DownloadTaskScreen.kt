@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.perol.pixez.shared.ui.AppConstants
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,7 +51,6 @@ import com.perol.pixez.shared.ui.LocalDownloadRepository
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
-import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
@@ -191,13 +191,12 @@ fun DownloadTaskScreen(
                 val filterTabs = remember(strings) {
                     TaskFilter.entries.map { it.label(strings) }
                 }
-                LiquidGlassSegmentedBar(
+                TabRowWithContour(
                     tabs = filterTabs,
-                    selectedIndex = selectedFilter.ordinal,
-                    onSelected = { index ->
+                    selectedTabIndex = selectedFilter.ordinal,
+                    onTabSelected = { index ->
                         selectedFilter = TaskFilter.entries.getOrElse(index) { TaskFilter.All }
                     },
-                    backdrop = null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)

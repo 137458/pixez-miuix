@@ -375,8 +375,6 @@ private fun CouiUserDetailTabs(
 ) {
     val strings = LocalStrings.current
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
-    // 两个 Tab 共用同一份头部（各自组合一份），记录上一次下标让首次出现的头部指示器从旧位置滑入。
-    var previousTabIndex by rememberSaveable(userId) { mutableIntStateOf(selectedTabIndex) }
 
     val worksGridState = rememberLazyStaggeredGridState(
         initialFirstVisibleItemIndex = pageState.worksScroll.index,
@@ -429,11 +427,7 @@ private fun CouiUserDetailTabs(
             CouiSegmentedTabs(
                 items = tabLabels,
                 selectedIndex = selectedTabIndex,
-                onSelect = { index ->
-                    if (index != selectedTabIndex) previousTabIndex = selectedTabIndex
-                    selectedTabIndex = index
-                },
-                initialSelectedIndex = previousTabIndex,
+                onSelect = { selectedTabIndex = it },
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             )
         }

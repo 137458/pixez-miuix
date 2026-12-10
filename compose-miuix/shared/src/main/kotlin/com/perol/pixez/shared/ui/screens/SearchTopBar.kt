@@ -32,7 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.LiquidFilterChip
-import com.perol.pixez.shared.ui.components.LiquidGlassSegmentedBar
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.mirrorInRtl
 import top.yukonga.miuix.kmp.basic.Icon
@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SearchBar
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -212,14 +213,16 @@ internal fun SearchResultFilterBar(
                     .fillMaxWidth(),
             ) {
                 // 搜索类型切换：作品 / 画师
-                LiquidGlassSegmentedBar(
+                TabRowWithContour(
                     tabs = searchTypes,
-                    selectedIndex = searchTypeIndex,
-                    onSelected = onSearchTypeSelected,
-                    backdrop = backdrop,
+                    selectedTabIndex = searchTypeIndex,
+                    onTabSelected = onSearchTypeSelected,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
+                    colors = TabRowDefaults.tabRowColors(
+                        backgroundColor = Color.Transparent,
+                    ),
                 )
 
                 if (searchTypeIndex == 0) {

@@ -32,7 +32,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,25 +220,15 @@ fun FloatingBottomBar(
     backdrop: Backdrop?,
     tabsCount: Int,
     modifier: Modifier = Modifier,
-    initialSelectedIndex: Int = selectedIndex(),
     mode: FloatingBottomBarMode = if (isRuntimeShaderSupported() && backdrop != null) FloatingBottomBarMode.LiquidGlass else FloatingBottomBarMode.Blur,
     colors: FloatingBottomBarColors = FloatingBottomBarDefaults.colors(),
     directSelector: FloatingBottomBarDirectSelector? = null,
-    barHeight: Dp = 64.dp,
-    indicatorHeight: Dp = 56.dp,
-    baseRefraction: Dp = 24.dp,
-    indicatorPressedScale: Float = 78f / 56f,
-    followTabGesture: Boolean = true,
-    fillMaxWidth: Boolean = false,
-    indicatorDraggable: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pillShape = remember { CircleShape }
-    // 主页 Pager 手势翻页的连续位置；仅底栏跟随主 Pager，顶部分段栏需隔离以免主页面切换带动滑块位移
-    val localTabGesturePosition = LocalTabGesturePosition.current
-    val inertGesturePosition = remember { mutableStateOf<Float?>(null) }
-    val gesturePosition = if (followTabGesture) localTabGesturePosition else inertGesturePosition
+    // 主页 Pager 手势翻页的连续位置；null = 非手势滚动，滑块走 damped spring 动画值
+    val gesturePosition = LocalTabGesturePosition.current
     val isLiquidGlassMode = mode == FloatingBottomBarMode.LiquidGlass && backdrop != null && isRuntimeShaderSupported()
     val isBlurMode = mode == FloatingBottomBarMode.Blur && backdrop != null
     val containerColor = if (isLiquidGlassMode) colors.containerColor.copy(alpha = 0.4f) else colors.containerColor
@@ -276,16 +264,16 @@ fun FloatingBottomBar(
     val holder = remember { DampedDragAnimationHolder() }
     var totalDragPx by remember { mutableFloatStateOf(0f) }
     val touchSlopPx = with(density) { 8.dp.toPx() }
-    var currentDragValue by remember { mutableFloatStateOf(initialSelectedIndex.toFloat()) }
+    var currentDragValue by remember { mutableFloatStateOf(selectedIndex().toFloat()) }
 
     val dampedDragAnimation = remember(animationScope, tabsCount, density, isLtr) {
         DampedDragAnimation(
             animationScope = animationScope,
-            initialValue = initialSelectedIndex.toFloat(),
+            initialValue = selectedIndex().toFloat(),
             valueRange = 0f..(tabsCount - 1).toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,
-            pressedScale = indicatorPressedScale,
+            pressedScale = 78f / 56f,
             canDrag = { offset ->
                 val anim = holder.instance ?: return@DampedDragAnimation true
                 if (tabWidthPx == 0f) return@DampedDragAnimation false
@@ -387,7 +375,7 @@ fun FloatingBottomBar(
     }
 
     Box(
-        modifier = if (fillMaxWidth) modifier.fillMaxWidth() else modifier.width(IntrinsicSize.Min),
+        modifier = modifier.width(IntrinsicSize.Min),
         contentAlignment = Alignment.CenterStart,
     ) {
         // ── 1. Base Layer（未选中状态底层外壳） ──
@@ -408,9 +396,6 @@ fun FloatingBottomBar(
                 val contentWidthPx = totalWidthPx - with(density) { 8.dp.toPx() }
                 tabWidthPx = (contentWidthPx / tabsCount).coerceAtLeast(0f)
             },
-            barHeight = barHeight,
-            baseRefraction = baseRefraction,
-            fillMaxWidth = fillMaxWidth,
             content = content,
         )
 
@@ -425,9 +410,6 @@ fun FloatingBottomBar(
             containerColor = containerColor,
             interactiveHighlight = interactiveHighlight,
             tabsBackdrop = tabsBackdrop,
-            barHeight = barHeight,
-            baseRefraction = baseRefraction,
-            fillMaxWidth = fillMaxWidth,
             content = content,
         )
 
@@ -447,8 +429,6 @@ fun FloatingBottomBar(
             colors = colors,
             isDark = isDark,
             isLtr = isLtr,
-            indicatorHeight = indicatorHeight,
-            indicatorDraggable = indicatorDraggable,
             content = content,
         )
     }
