@@ -222,6 +222,7 @@ fun FloatingBottomBar(
     backdrop: Backdrop?,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    initialSelectedIndex: Int = selectedIndex(),
     mode: FloatingBottomBarMode = if (isRuntimeShaderSupported() && backdrop != null) FloatingBottomBarMode.LiquidGlass else FloatingBottomBarMode.Blur,
     colors: FloatingBottomBarColors = FloatingBottomBarDefaults.colors(),
     directSelector: FloatingBottomBarDirectSelector? = null,
@@ -275,12 +276,12 @@ fun FloatingBottomBar(
     val holder = remember { DampedDragAnimationHolder() }
     var totalDragPx by remember { mutableFloatStateOf(0f) }
     val touchSlopPx = with(density) { 8.dp.toPx() }
-    var currentDragValue by remember { mutableFloatStateOf(selectedIndex().toFloat()) }
+    var currentDragValue by remember { mutableFloatStateOf(initialSelectedIndex.toFloat()) }
 
     val dampedDragAnimation = remember(animationScope, tabsCount, density, isLtr) {
         DampedDragAnimation(
             animationScope = animationScope,
-            initialValue = selectedIndex().toFloat(),
+            initialValue = initialSelectedIndex.toFloat(),
             valueRange = 0f..(tabsCount - 1).toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,

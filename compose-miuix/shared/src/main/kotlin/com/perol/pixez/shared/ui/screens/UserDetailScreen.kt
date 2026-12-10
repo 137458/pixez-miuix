@@ -480,6 +480,8 @@ private fun UserDetailTabContent(
 ) {
     val strings = LocalStrings.current
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
+    // 两个 Tab 各自组合一份头部，记录上一次下标让首次出现的头部指示器从旧位置滑入。
+    var previousTabIndex by rememberSaveable(userId) { mutableIntStateOf(selectedTabIndex) }
     val tabs = listOf(strings.userWorkTab, strings.userBookmarkTab)
 
     // 保留状态里的滚动位置用作初值：重建组合后网格回到离开时的位置，与出栈收回动画的落点一致。
@@ -544,7 +546,11 @@ private fun UserDetailTabContent(
             onToast = onToast,
             tabs = tabs,
             selectedTabIndex = selectedTabIndex,
-            onTabSelected = { selectedTabIndex = it },
+            initialSelectedIndex = previousTabIndex,
+            onTabSelected = { index ->
+                if (index != selectedTabIndex) previousTabIndex = selectedTabIndex
+                selectedTabIndex = index
+            },
         )
     }
 
@@ -628,6 +634,7 @@ private fun UserDetailTabHeader(
     onToast: (ToastData) -> Unit,
     tabs: List<String>,
     selectedTabIndex: Int,
+    initialSelectedIndex: Int,
     onTabSelected: (Int) -> Unit,
 ) {
     Column(
@@ -649,6 +656,7 @@ private fun UserDetailTabHeader(
             selectedIndex = selectedTabIndex,
             onSelected = onTabSelected,
             backdrop = null,
+            initialSelectedIndex = initialSelectedIndex,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }

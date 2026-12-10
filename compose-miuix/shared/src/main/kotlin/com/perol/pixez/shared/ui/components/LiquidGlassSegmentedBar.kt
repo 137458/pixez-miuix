@@ -32,6 +32,7 @@ fun LiquidGlassSegmentedBar(
     onSelected: (Int) -> Unit,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
+    initialSelectedIndex: Int = selectedIndex,
     colors: FloatingBottomBarColors =
         FloatingBottomBarDefaults.colors(
             activeContentColor = MiuixTheme.colorScheme.onBackground,
@@ -52,6 +53,7 @@ fun LiquidGlassSegmentedBar(
         backdrop = backdrop,
         tabsCount = tabs.size,
         modifier = modifier.fillMaxWidth(),
+        initialSelectedIndex = initialSelectedIndex,
         colors = colors,
         directSelector = directSelector,
         barHeight = 44.dp,

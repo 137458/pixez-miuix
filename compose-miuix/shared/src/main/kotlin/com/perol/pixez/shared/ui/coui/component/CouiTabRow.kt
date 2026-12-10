@@ -118,12 +118,14 @@ internal fun CouiSegmentedTabs(
     enabled: Boolean = true,
     backdrop: CouiBackdrop? = null,
     commitOnRelease: Boolean = true,
+    initialSelectedIndex: Int = selectedIndex,
 ) {
     val clampedIndex = clampCouiTabIndex(selectedIndex, items.size)
     if (clampedIndex < 0) return
     CouiSegmentedTabsImpl(
         items = items,
         selectedIndex = clampedIndex,
+        initialSelectedIndex = initialSelectedIndex.coerceIn(0, items.lastIndex),
         onSelect = onSelect,
         modifier = modifier,
         small = small,
@@ -170,6 +172,7 @@ internal fun CouiTopBarSegmentedTabs(
 private fun CouiSegmentedTabsImpl(
     items: List<String>,
     selectedIndex: Int,
+    initialSelectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier,
     small: Boolean,
@@ -179,20 +182,21 @@ private fun CouiSegmentedTabsImpl(
 ) {
     val colors = CouiTheme.colorScheme
     val dark = CouiTheme.isDark
-    val labelStyle = rememberCouiTextStyle(CouiTextKind.ItemValue)
+    val labelStyle = CouiSegmentedControlDefaults.textStyle()
     val capsuleHeight = if (small) 32.dp else 40.dp
     val containerPadding = if (small) 2.dp else 4.dp
+    val containerColor = CouiSegmentedControlDefaults.containerColor(dark)
     val indicatorColor = CouiSegmentedControlDefaults.indicatorColor(dark)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
-    val indicator = remember { Animatable(selectedIndex.toFloat()) }
+    // 首个实例按 initialSelectedIndex 落位再滑向当前项：同一页头被拆成多份组合时，首次切换也有动画。
+    val indicator = remember { Animatable(initialSelectedIndex.toFloat()) }
     var dragPreviewIndex by remember { mutableIntStateOf(selectedIndex) }
     var dragging by remember { mutableStateOf(false) }
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
-    // 首次组合指示器已位于选中项，无需动画；之后任何下标变化（含第一次切换）都播放弹簧动画。
     LaunchedEffect(dragPreviewIndex) {
         if (indicator.value != dragPreviewIndex.toFloat()) {
             indicator.animateTo(
@@ -264,7 +268,7 @@ private fun CouiSegmentedTabsImpl(
                     } else {
                         Modifier
                             .clip(CouiCapsuleShape)
-                            .background(colors.container)
+                            .background(containerColor)
                             .drawBehind { drawIndicator(indicatorColor) }
                     },
                 )
@@ -321,7 +325,7 @@ private fun CouiSegmentedTabsImpl(
                 items.forEachIndexed { index, label ->
                     val selected = index == selectedIndex
                     val press = rememberCouiPressMotion()
-                    val textColor = if (selected) colors.accent else colors.onSurfaceVariant
+                    val textColor = colors.onSurface
                     Box(
                         modifier = Modifier
                             .weight(1f)
