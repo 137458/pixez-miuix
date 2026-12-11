@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
-import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiTheme as CouiKitTheme
@@ -136,7 +135,7 @@ fun CouiSkinHost(
 @Composable
 fun rememberCardExpandCollapsedCardColor(uiSkin: UiSkin): Color =
     if (uiSkin == UiSkin.COLOROS) {
-        CouiPageDefaults.themeColors().card
+        CouiKitTheme.colorScheme.card
     } else {
         MiuixTheme.colorScheme.surfaceContainer
     }
