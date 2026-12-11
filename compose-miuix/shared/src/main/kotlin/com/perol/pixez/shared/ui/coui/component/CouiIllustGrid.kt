@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -45,6 +46,8 @@ internal fun CouiIllustGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     header: (@Composable () -> Unit)? = null,
+    // 首屏三态放在网格内部渲染：容器与 header 保持存活，切换筛选时刻不会重建页签栏。
+    stateContent: (@Composable () -> Unit)? = null,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
     loadMoreError: Throwable? = null,
@@ -89,6 +92,17 @@ internal fun CouiIllustGrid(
                     contentType = "coui_grid_header",
                 ) {
                     header()
+                }
+            }
+            if (stateContent != null) {
+                item(
+                    key = "coui_grid_state",
+                    span = StaggeredGridItemSpan.FullLine,
+                    contentType = "coui_grid_state",
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().height(320.dp)) {
+                        stateContent()
+                    }
                 }
             }
             items(items = illusts, key = { it.id }, contentType = { "coui_illust" }) { illust ->

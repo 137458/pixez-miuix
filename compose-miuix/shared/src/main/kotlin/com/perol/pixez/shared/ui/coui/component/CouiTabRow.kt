@@ -2,30 +2,39 @@ package com.perol.pixez.shared.ui.coui.component
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.chip.ChipTabRow
@@ -243,59 +252,93 @@ private fun CouiFallbackSegmentedTabs(
     val capsuleHeight = if (small) 32.dp else 40.dp
     val containerPadding = if (small) 2.dp else 4.dp
     val dark = CouiTheme.isDark
-    Row(
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val tabsCount = items.size
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(CouiCapsuleShape)
             .background(colors.container)
-            .padding(horizontal = containerPadding, vertical = containerPadding)
+            .padding(containerPadding)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(containerPadding),
     ) {
-        items.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val press = rememberCouiPressMotion()
-            val interaction = remember { MutableInteractionSource() }
-            val (lightInput, drawLight) = rememberCouiSpotlight(
-                interactive = enabled,
-                preset = SpotlightPreset.ChipTab,
-                dark = dark,
-                color = if (selected) colors.accent else colors.onSurfaceVariant,
-            )
+        if (tabsCount <= 0) return@BoxWithConstraints
+        val spacing = containerPadding
+        val rawItemWidth = (maxWidth - spacing * (tabsCount - 1)) / tabsCount
+        val itemWidth = if (rawItemWidth < 0.dp) 0.dp else rawItemWidth
+        val targetOffset = (itemWidth + spacing) * selectedIndex
+        // 与官方 SegmentedControl 同语义：选中指示器滑动过渡，而不是直接替换底色。
+        val animatedOffset by animateDpAsState(
+            targetValue = targetOffset,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "coui_segment_indicator_offset",
+        )
+        if (itemWidth > 0.dp) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .offset(x = if (isLtr) animatedOffset else maxWidth - animatedOffset - itemWidth)
+                    .width(itemWidth)
                     .height(capsuleHeight)
-                    .graphicsLayer {
-                        scaleX = press.scale.value
-                        scaleY = press.scale.value
-                    }
                     .clip(CouiCapsuleShape)
-                    .background(
-                        if (selected) colors.accent.copy(alpha = 0.16f) else colors.container,
-                    )
-                    .then(lightInput)
-                    .drawBehind { drawLight?.invoke(this) }
-                    .couiPressMotion(press = press, enabled = enabled, cancelOnConsumedMove = false)
-                    .selectable(
-                        selected = selected,
-                        enabled = enabled,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Tab,
-                        onClick = { onSelect(index) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                val textColor = if (selected) colors.accent else colors.onSurfaceVariant
-                BasicText(
-                    text = label,
-                    style = labelStyle,
-                    color = { if (enabled) textColor else textColor.copy(alpha = 0.38f) },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    .background(colors.accent.copy(alpha = 0.16f)),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(capsuleHeight),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            items.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val press = rememberCouiPressMotion()
+                val interaction = remember { MutableInteractionSource() }
+                val (lightInput, drawLight) = rememberCouiSpotlight(
+                    interactive = enabled,
+                    preset = SpotlightPreset.ChipTab,
+                    dark = dark,
+                    color = if (selected) colors.accent else colors.onSurfaceVariant,
                 )
+                val textColor by animateColorAsState(
+                    targetValue = when {
+                        !enabled -> (if (selected) colors.accent else colors.onSurfaceVariant).copy(alpha = 0.38f)
+                        selected -> colors.accent
+                        else -> colors.onSurfaceVariant
+                    },
+                    label = "coui_segment_text_color",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(capsuleHeight)
+                        .graphicsLayer {
+                            scaleX = press.scale.value
+                            scaleY = press.scale.value
+                        }
+                        .clip(CouiCapsuleShape)
+                        .then(lightInput)
+                        .drawBehind { drawLight?.invoke(this) }
+                        .couiPressMotion(press = press, enabled = enabled, cancelOnConsumedMove = false)
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = { onSelect(index) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = label,
+                        style = labelStyle,
+                        color = { textColor },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
             }
         }
     }

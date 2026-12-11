@@ -212,45 +212,49 @@ internal fun CouiNewScreen(
                 )
             } else {
                 val currentIllusts = feed.listState.filteredIllusts
-                when {
-                    currentIllusts == null && feed.listState.initialError == null -> CouiNewStateBody(
-                        message = strings.loading,
-                        padding = padding,
-                        header = safeHeader,
-                    )
+                val initialError = feed.listState.initialError
+                // 三态渲染在瀑布流内部：网格与 header 不随加载态销毁，
+                // 次级筛选栏因此能在切换时保持存活并播放官方滑块动效，宽度也不会跳变。
+                val stateContent: (@Composable () -> Unit)? = when {
+                    currentIllusts == null && initialError == null -> {
+                        { CouiPlaceholder(message = strings.loading, modifier = Modifier.fillMaxSize()) }
+                    }
 
-                    currentIllusts == null && feed.listState.initialError != null -> CouiNewErrorBody(
-                        error = feed.listState.initialError,
-                        onRetry = feed.refresh,
-                        padding = padding,
-                        header = safeHeader,
-                    )
+                    currentIllusts == null -> {
+                        {
+                            CouiErrorPlaceholder(
+                                error = initialError,
+                                onRetry = feed.refresh,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
 
-                    currentIllusts != null && currentIllusts.isEmpty() -> CouiNewStateBody(
-                        message = strings.loginNewEmpty,
-                        padding = padding,
-                        header = safeHeader,
-                    )
+                    currentIllusts.isEmpty() -> {
+                        { CouiPlaceholder(message = strings.loginNewEmpty, modifier = Modifier.fillMaxSize()) }
+                    }
 
-                    currentIllusts != null -> CouiIllustGrid(
-                        illusts = currentIllusts,
-                        state = feed.gridState,
-                        onIllustClick = onIllustClick,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .consumeWindowInsets(padding),
-                        // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
-                        contentPadding = remember(padding) {
-                            padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
-                        },
-                        header = headerContent,
-                        hasMore = feed.listState.nextUrl != null,
-                        isLoadingMore = feed.listState.isLoadingMore,
-                        loadMoreError = feed.listState.loadMoreError,
-                        isRefreshing = feed.listState.isRefreshing,
-                        onLoadMore = feed.loadMore,
-                    )
+                    else -> null
                 }
+                CouiIllustGrid(
+                    illusts = currentIllusts.orEmpty(),
+                    state = feed.gridState,
+                    onIllustClick = onIllustClick,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .consumeWindowInsets(padding),
+                    // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
+                    contentPadding = remember(padding) {
+                        padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
+                    },
+                    header = headerContent,
+                    stateContent = stateContent,
+                    hasMore = feed.listState.nextUrl != null,
+                    isLoadingMore = feed.listState.isLoadingMore,
+                    loadMoreError = feed.listState.loadMoreError,
+                    isRefreshing = feed.listState.isRefreshing,
+                    onLoadMore = feed.loadMore,
+                )
             }
         }
     }

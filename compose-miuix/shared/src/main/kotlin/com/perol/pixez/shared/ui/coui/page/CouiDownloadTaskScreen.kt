@@ -131,19 +131,14 @@ internal fun CouiDownloadTaskScreen(
     val state = produceState<Result<List<DownloadTaskHistory>>?>(
         initialValue = null,
         downloadHistoryRepository,
-        selectedFilter,
+        // 筛选不进 key：切筛选只做本地过滤，避免每次切换都回到 null 而闪首屏加载态。
         refreshToken,
         retryCount,
     ) {
         // 在后台线程执行数据库查询，避免主线程被 SQLite 阻塞。
         value = suspendRunCatchingNonCancel {
             withContext(Dispatchers.Default) {
-                if (selectedFilter == TaskFilter.Running) {
-                    downloadHistoryRepository.getTasksByStatus(DownloadStatus.Downloading) +
-                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Pending)
-                } else {
-                    downloadHistoryRepository.getAllTasks()
-                }
+                downloadHistoryRepository.getAllTasks()
             }
         }
     }
