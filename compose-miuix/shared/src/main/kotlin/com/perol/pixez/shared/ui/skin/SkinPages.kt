@@ -235,21 +235,29 @@ internal interface SkinPages {
         onDownloadSettingClick: () -> Unit,
         onLayoutSettingClick: () -> Unit,
         onLanguageSettingClick: () -> Unit,
-        onWidgetRecommendSettingClick: () -> Unit,
         onInteractionSettingClick: () -> Unit,
         onQualitySettingClick: () -> Unit,
-        onCopyTextSettingClick: () -> Unit,
         onBookTagClick: () -> Unit,
         onUpdateSettingClick: () -> Unit,
         onAccountEditClick: () -> Unit,
         onHistoryClick: () -> Unit,
         onDownloadTaskClick: () -> Unit,
-        onDataExportClick: () -> Unit,
-        onBoardClick: () -> Unit,
-        onGuideClick: () -> Unit,
+        onMoreSettingsClick: () -> Unit,
         onUserClick: (Long) -> Unit,
         onUserBookmarksClick: (Long) -> Unit,
         onAccountManageClick: () -> Unit,
+    )
+
+    /** 「更多设置」页的 COUI 实现。 */
+    @Composable
+    fun moreSettings(
+        onBack: () -> Unit,
+        onCopyTextSettingClick: () -> Unit,
+        onWelcomePageSettingClick: () -> Unit,
+        onGuideClick: () -> Unit,
+        onWidgetRecommendSettingClick: () -> Unit,
+        onDataExportClick: () -> Unit,
+        onBoardClick: () -> Unit,
     )
 
     /** 公告板页的 COUI 实现。 */

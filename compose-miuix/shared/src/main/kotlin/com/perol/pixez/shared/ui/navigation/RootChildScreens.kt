@@ -57,6 +57,7 @@ import com.perol.pixez.shared.ui.screens.UserNovelListScreen
 import com.perol.pixez.shared.ui.screens.UserRelatedListScreen
 import com.perol.pixez.shared.ui.screens.UserShowAISettingScreen
 import com.perol.pixez.shared.ui.screens.WelcomePageSettingScreen
+import com.perol.pixez.shared.ui.screens.MoreSettingsScreen
 import com.perol.pixez.shared.ui.screens.WidgetRecommendSettingScreen
 
 /**
@@ -399,18 +400,14 @@ internal fun renderSettingsPage(
             onDownloadSettingClick = component::onDownloadSettingClicked,
             onLayoutSettingClick = component::onLayoutSettingClicked,
             onLanguageSettingClick = component::onLanguageSettingClicked,
-            onWidgetRecommendSettingClick = component::onWidgetRecommendSettingClicked,
             onInteractionSettingClick = component::onInteractionSettingClicked,
             onQualitySettingClick = component::onQualitySettingClicked,
-            onCopyTextSettingClick = component::onCopyTextSettingClicked,
             onBookTagClick = component::onBookTagClicked,
             onUpdateSettingClick = component::onUpdateSettingClicked,
             onAccountEditClick = component::onAccountEditClicked,
             onHistoryClick = component::onHistoryClicked,
             onDownloadTaskClick = component::onDownloadTaskClicked,
-            onDataExportClick = component::onDataExportClicked,
-            onBoardClick = component::onBoardClicked,
-            onGuideClick = component::onGuideClicked,
+            onMoreSettingsClick = component::onMoreSettingsClicked,
             onUserClick = { userId -> component.onUserClicked(userId, 0) },
             onUserBookmarksClick = { userId -> component.onUserClicked(userId, 1) },
             onAccountManageClick = component::onAccountManageClicked,
@@ -429,19 +426,43 @@ internal fun renderSettingsPage(
             onDownloadSettingClick = component::onDownloadSettingClicked,
             onLayoutSettingClick = component::onLayoutSettingClicked,
             onLanguageSettingClick = component::onLanguageSettingClicked,
-            onWidgetRecommendSettingClick = component::onWidgetRecommendSettingClicked,
             onInteractionSettingClick = component::onInteractionSettingClicked,
             onQualitySettingClick = component::onQualitySettingClicked,
-            onCopyTextSettingClick = component::onCopyTextSettingClicked,
             onBookTagClick = component::onBookTagClicked,
             onUpdateSettingClick = component::onUpdateSettingClicked,
             onAccountEditClick = component::onAccountEditClicked,
             onAccountManageClick = component::onAccountManageClicked,
             onHistoryClick = component::onHistoryClicked,
             onDownloadTaskClick = component::onDownloadTaskClicked,
+            onMoreSettingsClick = component::onMoreSettingsClicked,
+        )
+    }
+}
+
+@Composable
+internal fun renderMoreSettings(
+    component: RootComponent,
+) {
+    val skinPages = LocalSkinPages.current
+    if (skinPages != null) {
+        skinPages.moreSettings(
+            onBack = component::onBack,
+            onCopyTextSettingClick = component::onCopyTextSettingClicked,
+            onWelcomePageSettingClick = component::onWelcomePageSettingClicked,
+            onGuideClick = component::onGuideClicked,
+            onWidgetRecommendSettingClick = component::onWidgetRecommendSettingClicked,
             onDataExportClick = component::onDataExportClicked,
             onBoardClick = component::onBoardClicked,
+        )
+    } else {
+        MoreSettingsScreen(
+            onBack = component::onBack,
+            onCopyTextSettingClick = component::onCopyTextSettingClicked,
+            onWelcomePageSettingClick = component::onWelcomePageSettingClicked,
             onGuideClick = component::onGuideClicked,
+            onWidgetRecommendSettingClick = component::onWidgetRecommendSettingClicked,
+            onDataExportClick = component::onDataExportClicked,
+            onBoardClick = component::onBoardClicked,
         )
     }
 }

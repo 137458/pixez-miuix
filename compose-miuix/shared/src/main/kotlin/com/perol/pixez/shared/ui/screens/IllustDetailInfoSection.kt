@@ -263,7 +263,7 @@ internal fun IllustDetailCaptionCard(
     onTagClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -309,7 +309,7 @@ internal fun IllustDetailTagsCard(
 ) {
     // 长按菜单的当前标签：非空即弹出（标题=标签名，两个选项：屏蔽 / 收藏标签）。
     var menuTag by remember { mutableStateOf<IllustTag?>(null) }
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -378,7 +378,7 @@ internal fun IllustDetailInteractionCard(
     onCommentsClick: (Long) -> Unit,
     onRelatedIllustsClick: (Long) -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
         Card(
             modifier = Modifier
                 .fillMaxWidth()

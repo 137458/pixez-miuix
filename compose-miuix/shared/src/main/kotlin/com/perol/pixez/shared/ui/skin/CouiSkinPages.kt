@@ -33,6 +33,7 @@ import com.perol.pixez.shared.ui.coui.page.CouiInteractionSettingScreen
 import com.perol.pixez.shared.ui.coui.page.CouiLanguageSettingScreen
 import com.perol.pixez.shared.ui.coui.page.CouiLayoutSettingScreen
 import com.perol.pixez.shared.ui.coui.page.CouiLoginScreen
+import com.perol.pixez.shared.ui.coui.page.CouiMoreSettingsScreen
 import com.perol.pixez.shared.ui.coui.page.CouiNetworkSettingScreen
 import com.perol.pixez.shared.ui.coui.page.CouiNewScreen
 import com.perol.pixez.shared.ui.coui.page.CouiNovelScreen
@@ -649,18 +650,14 @@ internal object CouiSkinPages : SkinPages {
         onDownloadSettingClick: () -> Unit,
         onLayoutSettingClick: () -> Unit,
         onLanguageSettingClick: () -> Unit,
-        onWidgetRecommendSettingClick: () -> Unit,
         onInteractionSettingClick: () -> Unit,
         onQualitySettingClick: () -> Unit,
-        onCopyTextSettingClick: () -> Unit,
         onBookTagClick: () -> Unit,
         onUpdateSettingClick: () -> Unit,
         onAccountEditClick: () -> Unit,
         onHistoryClick: () -> Unit,
         onDownloadTaskClick: () -> Unit,
-        onDataExportClick: () -> Unit,
-        onBoardClick: () -> Unit,
-        onGuideClick: () -> Unit,
+        onMoreSettingsClick: () -> Unit,
         onUserClick: (Long) -> Unit,
         onUserBookmarksClick: (Long) -> Unit,
         onAccountManageClick: () -> Unit,
@@ -676,21 +673,38 @@ internal object CouiSkinPages : SkinPages {
             onDownloadSettingClick = onDownloadSettingClick,
             onLayoutSettingClick = onLayoutSettingClick,
             onLanguageSettingClick = onLanguageSettingClick,
-            onWidgetRecommendSettingClick = onWidgetRecommendSettingClick,
             onInteractionSettingClick = onInteractionSettingClick,
             onQualitySettingClick = onQualitySettingClick,
-            onCopyTextSettingClick = onCopyTextSettingClick,
             onBookTagClick = onBookTagClick,
             onUpdateSettingClick = onUpdateSettingClick,
             onAccountEditClick = onAccountEditClick,
             onHistoryClick = onHistoryClick,
             onDownloadTaskClick = onDownloadTaskClick,
-            onDataExportClick = onDataExportClick,
-            onBoardClick = onBoardClick,
-            onGuideClick = onGuideClick,
+            onMoreSettingsClick = onMoreSettingsClick,
             onUserClick = onUserClick,
             onUserBookmarksClick = onUserBookmarksClick,
             onAccountManageClick = onAccountManageClick,
+        )
+    }
+
+    @Composable
+    override fun moreSettings(
+        onBack: () -> Unit,
+        onCopyTextSettingClick: () -> Unit,
+        onWelcomePageSettingClick: () -> Unit,
+        onGuideClick: () -> Unit,
+        onWidgetRecommendSettingClick: () -> Unit,
+        onDataExportClick: () -> Unit,
+        onBoardClick: () -> Unit,
+    ) {
+        CouiMoreSettingsScreen(
+            onBack = onBack,
+            onCopyTextSettingClick = onCopyTextSettingClick,
+            onWelcomePageSettingClick = onWelcomePageSettingClick,
+            onGuideClick = onGuideClick,
+            onWidgetRecommendSettingClick = onWidgetRecommendSettingClick,
+            onDataExportClick = onDataExportClick,
+            onBoardClick = onBoardClick,
         )
     }
 }

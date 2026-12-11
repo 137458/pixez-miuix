@@ -438,6 +438,8 @@ object FaStrings : AppStrings {
     override val settingSectionAbout = "درباره"
 
     override val settingsTitle = "تنظیمات"
+    override val settingMoreTitle = "تنظیمات بیشتر"
+    override val settingMoreSummary = "قالب اشتراک‌گذاری، صفحه خوش‌آمد، راهنما و داده‌ها"
     override val settingMyProfileAndBookmarks = "نمایه و نشانک‌های من"
     override val settingMyProfileAndBookmarksSummary = "مشاهده آثار شخصی، نشانک‌های عمومی و خصوصی"
     override val myProfile = "نمایه من"

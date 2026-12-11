@@ -14,6 +14,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -180,6 +181,8 @@ internal class MiuixSmoothedPredictiveBackAnimatable(
  * @param onBack 转场完成后回调（执行真正出栈）。
  * @param dragBackEligible 应用内拖拽返回的页面判定：非 null 且平台开关开启、当前稳态单层的
  *   active 页面命中时，挂载左缘拖拽手势（事件经 [MiuixPredictiveBackGestureHandler] 与系统流互斥）。
+ * @param gestureEligible 系统预测性返回是否允许启动手势动画；页面内有浮层接管返回时传 false，
+ *   避免最终返回落到根导航前先错误地把页面拖出。
  */
 @ExperimentalDecomposeApi
 fun <C : Any, T : Any> miuixPredictiveBackAnimation(
@@ -188,6 +191,7 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
     selector: (initialBackEvent: BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     onBack: () -> Unit,
     dragBackEligible: ((T) -> Boolean)? = null,
+    gestureEligible: () -> Boolean = { true },
 ): StackAnimation<C, T> =
     MiuixPredictiveBackAnimation(
         backHandler = backHandler,
@@ -195,6 +199,7 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
         selector = selector,
         onBack = onBack,
         dragBackEligible = dragBackEligible,
+        gestureEligible = gestureEligible,
     )
 
 @OptIn(ExperimentalDecomposeApi::class, com.arkivanov.decompose.InternalDecomposeApi::class)
@@ -204,12 +209,18 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
     private val selector: (BackEvent, exitChild: Child.Created<C, T>, enterChild: Child.Created<C, T>) -> PredictiveBackAnimatable,
     private val onBack: () -> Unit,
     private val dragBackEligible: ((T) -> Boolean)? = null,
+    private val gestureEligible: () -> Boolean = { true },
 ) : StackAnimation<C, T> {
 
     @Composable
     override fun invoke(stack: ChildStack<C, T>, modifier: Modifier, content: @Composable (child: Child.Created<C, T>) -> Unit) {
         val activeKeys = remember { HashSet<Any>() }
-        val handler = rememberHandler(stack = stack, isGestureEnabled = { activeKeys.size == 1 })
+        // 浮层接管返回时禁止启动预测性返回双层动画；用 State 读取保证 lambda 身份变化不会让门闩读取过期值。
+        val currentGestureEligible by rememberUpdatedState(gestureEligible)
+        val handler = rememberHandler(
+            stack = stack,
+            isGestureEnabled = { currentGestureEligible() && activeKeys.size == 1 },
+        )
         val anim = animation
 
         val childContent =

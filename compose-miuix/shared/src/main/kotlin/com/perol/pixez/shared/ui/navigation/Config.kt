@@ -25,7 +25,7 @@ private const val LEGACY_CONFIG_SERIAL_PREFIX = "com.perol.pixez.shared.ui.navig
  * - 用户域：[UserDetail] [UserFollowList] [UserFollowerList] [RecomUserList] [AccountEdit] [AccountManage]
  * - 小说域：[Novel] [NovelViewer]
  * - 搜索与历史：[Search] [History] [DownloadHistory] [DownloadTask] [DataExport] [BookTag] [Board]
- * - 设置域：[Settings] [Shield] [AISetting] [ThemeSetting] [NetworkSetting] [DownloadSetting]
+ * - 设置域：[Settings] [MoreSettings] [Shield] [AISetting] [ThemeSetting] [NetworkSetting] [DownloadSetting]
  *   [LayoutSetting] [LanguageSetting] [WidgetRecommendSetting] [InteractionSetting] [UpdateSetting]
  *   [QualitySetting] [CopyTextSetting] [WelcomePageSetting]
  * - 其他：[Guide] [About] [Thanks] [Login]
@@ -55,6 +55,10 @@ sealed class Config {
     @Serializable
     @SerialName(LEGACY_CONFIG_SERIAL_PREFIX + "Settings")
     data object Settings : Config()
+
+    @Serializable
+    @SerialName(LEGACY_CONFIG_SERIAL_PREFIX + "MoreSettings")
+    data object MoreSettings : Config()
 
     @Serializable
     @SerialName(LEGACY_CONFIG_SERIAL_PREFIX + "About")
@@ -216,6 +220,7 @@ internal fun Config.toTransitionTarget(): TransitionTarget? = when (this) {
     Config.RecomUserList -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.RECOM_USER_LIST)
     Config.Novel -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.NOVEL)
     Config.Settings -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SETTINGS)
+    Config.MoreSettings -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.MORE_SETTINGS)
     Config.ThemeSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.THEME_SETTING)
     Config.InteractionSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.INTERACTION_SETTING)
     Config.LayoutSetting -> TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.LAYOUT_SETTING)
@@ -255,6 +260,7 @@ internal object ContainerTargetIds {
     const val COPY_TEXT_SETTING = 11L
     const val WELCOME_PAGE_SETTING = 12L
     const val UPDATE_SETTING = 13L
+    const val MORE_SETTINGS = 14L
     const val SHIELD = 15L
     const val ABOUT = 16L
     const val BOARD = 18L

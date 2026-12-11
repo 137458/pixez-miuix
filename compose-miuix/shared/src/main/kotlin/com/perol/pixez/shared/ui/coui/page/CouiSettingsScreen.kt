@@ -50,7 +50,6 @@ import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
-import com.perol.pixez.shared.platform.openDefaultAppSettings
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
@@ -60,12 +59,10 @@ import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.formatFileSize
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalAccountRepository
-import com.perol.pixez.shared.ui.LocalBoardRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUpdateRepository
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -73,8 +70,8 @@ import kotlinx.coroutines.launch
  * COUI 设置页：设置骨架 + 官方 Group 分组卡片。
  *
  * 入口、分组顺序与业务行为与 MIUIX 版一致：账号登录/退出与账号管理入口（含凭证失效的
- * 重新登录提示）、界面个性化、画质与保存、浏览与交互、屏蔽、系统与数据（默认打开链接 /
- * 清除缓存并显示占用 / 数据导出）、关于与更新（公告入口按列表非空显示、新版本标记）。
+ * 重新登录提示）、界面个性化（含「更多设置」入口）、画质与保存、浏览与交互、屏蔽、
+ * 系统与数据（网络 / 清除缓存并显示占用）、关于与更新（新版本标记）。
  */
 @Composable
 internal fun CouiSettingsScreen(
@@ -88,24 +85,19 @@ internal fun CouiSettingsScreen(
     onDownloadSettingClick: () -> Unit,
     onLayoutSettingClick: () -> Unit,
     onLanguageSettingClick: () -> Unit,
-    onWidgetRecommendSettingClick: () -> Unit,
     onInteractionSettingClick: () -> Unit,
     onQualitySettingClick: () -> Unit,
-    onCopyTextSettingClick: () -> Unit,
     onBookTagClick: () -> Unit,
     onUpdateSettingClick: () -> Unit,
     onAccountEditClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onDownloadTaskClick: () -> Unit,
-    onDataExportClick: () -> Unit,
-    onBoardClick: () -> Unit,
-    onGuideClick: () -> Unit,
+    onMoreSettingsClick: () -> Unit,
     onUserClick: (Long) -> Unit = {},
     onUserBookmarksClick: (Long) -> Unit = {},
     onAccountManageClick: () -> Unit = {},
 ) {
     val accountRepository = LocalAccountRepository.current
-    val boardRepository = LocalBoardRepository.current
     val updateRepository = LocalUpdateRepository.current
     val settingsRepository = LocalSettingsRepository.current
     val coroutineScope = rememberCoroutineScope()
@@ -116,7 +108,6 @@ internal fun CouiSettingsScreen(
     var isLoggingOut by rememberSaveable { mutableStateOf(false) }
     var isClearingCache by remember { mutableStateOf(false) }
     var cacheSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
-    var boardList by remember(boardRepository) { mutableStateOf(boardRepository.cachedBoardList) }
     var releaseInfo by remember(updateRepository) { mutableStateOf(updateRepository.cachedReleaseInfo) }
     val changeVersion = settingsRepository.changeVersion.collectAsState().value
 
@@ -132,11 +123,6 @@ internal fun CouiSettingsScreen(
     val (sessionAccount, _) = rememberAccountSession()
     var currentAccount by remember(sessionAccount) { mutableStateOf(sessionAccount) }
 
-    LaunchedEffect(boardRepository) {
-        boardList = suspendRunCatchingNonCancel { boardRepository.loadBoardList() }
-            .onFailure { Napier.w(tag = "BoardList", throwable = it) { "加载公告板列表失败(CouiSettingsScreen)" } }
-            .getOrNull()
-    }
     LaunchedEffect(Unit) {
         updateRepository.fetchLatestReleaseInfo().onSuccess { info -> releaseInfo = info }
     }
@@ -183,14 +169,12 @@ internal fun CouiSettingsScreen(
                         title = strings.accountManageTitle,
                         summary = strings.settingAccountManageSummary,
                         onClick = onAccountManageClick,
-                        modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                     )
                     CouiRowDivider()
                     CouiValueRow(
                         title = strings.settingAccountInfo,
                         summary = strings.settingAccountInfoSummary,
                         onClick = onAccountEditClick,
-                        modifier = Modifier.containerTransitionBounds(Config.AccountEdit),
                     )
                 } else if (currentAccount != null) {
                     // 凭证失效但账号行保留：给出重新登录入口与账号切换。
@@ -205,7 +189,6 @@ internal fun CouiSettingsScreen(
                         title = strings.accountManageTitle,
                         summary = strings.settingAccountManageSummary,
                         onClick = onAccountManageClick,
-                        modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                     )
                 }
             }
@@ -214,28 +197,26 @@ internal fun CouiSettingsScreen(
         // ── 2. 界面与个性化 ──
         item(key = "coui_settings_theme", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionAppearance) {
-                CouiValueRow(title = strings.settingTheme, summary = strings.settingThemeSummary, onClick = onThemeSettingClick, modifier = Modifier.containerTransitionBounds(Config.ThemeSetting))
+                CouiValueRow(title = strings.settingTheme, summary = strings.settingThemeSummary, onClick = onThemeSettingClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick, modifier = Modifier.containerTransitionBounds(Config.LayoutSetting))
+                CouiValueRow(title = strings.settingLayout, summary = strings.settingLayoutSummary, onClick = onLayoutSettingClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingLanguage, summary = strings.settingLanguageSummary, onClick = onLanguageSettingClick, modifier = Modifier.containerTransitionBounds(Config.LanguageSetting))
+                CouiValueRow(title = strings.settingLanguage, summary = strings.settingLanguageSummary, onClick = onLanguageSettingClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingShareFormat, summary = strings.settingShareFormatSummary, onClick = onCopyTextSettingClick, modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting))
-                CouiRowDivider()
-                CouiValueRow(title = strings.settingGuideWizard, summary = strings.settingGuideWizardSummary, onClick = onGuideClick)
+                CouiValueRow(title = strings.settingMoreTitle, summary = strings.settingMoreSummary, onClick = onMoreSettingsClick)
             }
         }
 
         // ── 3. 画质与保存 ──
         item(key = "coui_settings_quality", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionQualitySave) {
-                CouiValueRow(title = strings.settingQuality, summary = strings.settingQualitySummary, onClick = onQualitySettingClick, modifier = Modifier.containerTransitionBounds(Config.QualitySetting))
+                CouiValueRow(title = strings.settingQuality, summary = strings.settingQualitySummary, onClick = onQualitySettingClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownload, summary = strings.settingDownloadSummary, onClick = onDownloadSettingClick, modifier = Modifier.containerTransitionBounds(Config.DownloadSetting))
+                CouiValueRow(title = strings.settingDownload, summary = strings.settingDownloadSummary, onClick = onDownloadSettingClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownloadTask, summary = strings.settingDownloadTaskSummary, onClick = onDownloadTaskClick, modifier = Modifier.containerTransitionBounds(Config.DownloadTask))
+                CouiValueRow(title = strings.settingDownloadTask, summary = strings.settingDownloadTaskSummary, onClick = onDownloadTaskClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingDownloadHistory, summary = strings.settingDownloadHistorySummary, onClick = onDownloadHistoryClick, modifier = Modifier.containerTransitionBounds(Config.DownloadHistory))
+                CouiValueRow(title = strings.settingDownloadHistory, summary = strings.settingDownloadHistorySummary, onClick = onDownloadHistoryClick)
             }
         }
 
@@ -246,40 +227,25 @@ internal fun CouiSettingsScreen(
                     title = strings.interactionSettingTitle,
                     summary = strings.settingInteractionSummary,
                     onClick = onInteractionSettingClick,
-                    modifier = Modifier.containerTransitionBounds(Config.InteractionSetting),
                 )
                 CouiRowDivider()
-                CouiValueRow(
-                    title = strings.settingWidgetRecommend,
-                    summary = strings.settingWidgetRecommendSummary,
-                    onClick = onWidgetRecommendSettingClick,
-                    modifier = Modifier.containerTransitionBounds(Config.WidgetRecommendSetting),
-                )
+                CouiValueRow(title = strings.settingHistory, summary = strings.settingHistorySummary, onClick = onHistoryClick)
                 CouiRowDivider()
-                CouiValueRow(title = strings.settingHistory, summary = strings.settingHistorySummary, onClick = onHistoryClick, modifier = Modifier.containerTransitionBounds(Config.History))
-                CouiRowDivider()
-                CouiValueRow(title = strings.settingBookTags, summary = strings.settingBookTagsSummary, onClick = onBookTagClick, modifier = Modifier.containerTransitionBounds(Config.BookTag))
+                CouiValueRow(title = strings.settingBookTags, summary = strings.settingBookTagsSummary, onClick = onBookTagClick)
             }
         }
 
         // ── 5. 内容过滤与屏蔽 ──
         item(key = "coui_settings_shield", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionShieldPrivacy) {
-                CouiValueRow(title = strings.settingShield, summary = strings.settingShieldSummary, onClick = onShieldClick, modifier = Modifier.containerTransitionBounds(Config.Shield))
+                CouiValueRow(title = strings.settingShield, summary = strings.settingShieldSummary, onClick = onShieldClick)
             }
         }
 
         // ── 6. 系统与数据 ──
         item(key = "coui_settings_storage", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionSystemNetwork) {
-                CouiValueRow(
-                    title = strings.platformSettingDefaultOpenLinks,
-                    summary = strings.platformSettingDefaultOpenLinksSummary,
-                    onClick = { openDefaultAppSettings() },
-                    trailingIndicator = CouiRowIndicator.None,
-                )
-                CouiRowDivider()
-                CouiValueRow(title = strings.settingNetwork, summary = strings.settingNetworkSummary, onClick = onNetworkSettingClick, modifier = Modifier.containerTransitionBounds(Config.NetworkSetting))
+                CouiValueRow(title = strings.settingNetwork, summary = strings.settingNetworkSummary, onClick = onNetworkSettingClick)
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingClearCache,
@@ -322,18 +288,12 @@ internal fun CouiSettingsScreen(
                         }
                     },
                 )
-                CouiRowDivider()
-                CouiValueRow(title = strings.settingDataExport, summary = strings.settingDataExportSummary, onClick = onDataExportClick, modifier = Modifier.containerTransitionBounds(Config.DataExport))
             }
         }
 
         // ── 7. 关于与更新 ──
         item(key = "coui_settings_about", contentType = "section") {
             CouiSettingSection(title = strings.settingSectionAbout) {
-                if (!boardList.isNullOrEmpty()) {
-                    CouiValueRow(title = strings.settingBoard, summary = strings.settingBoardSummary, onClick = onBoardClick, modifier = Modifier.containerTransitionBounds(Config.Board))
-                    CouiRowDivider()
-                }
                 val hasNewUpdate = remember(releaseInfo, settingsRepository.ignoreUpdateVersion, changeVersion) {
                     releaseInfo?.isNew == true &&
                         releaseInfo?.versionName != settingsRepository.ignoreUpdateVersion
@@ -349,14 +309,12 @@ internal fun CouiSettingsScreen(
                         strings.settingUpdateSummary
                     },
                     onClick = onUpdateSettingClick,
-                    modifier = Modifier.containerTransitionBounds(Config.UpdateSetting),
                 )
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingAbout,
                     summary = "${strings.version} ${AppInfo.VERSION_NAME}",
                     onClick = onAboutClick,
-                    modifier = Modifier.containerTransitionBounds(Config.About),
                 )
             }
         }

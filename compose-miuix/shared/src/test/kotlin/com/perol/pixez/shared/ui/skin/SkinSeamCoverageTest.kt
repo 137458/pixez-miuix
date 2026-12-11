@@ -180,11 +180,11 @@ private class FunctionBody(val text: String, val startLine: Int)
  */
 private object SkinSeamSources {
 
-    /** 审计 R-06 记录的方法数基线（40 页面/底栏 + 5 根级覆盖层与侧栏接缝）。 */
-    const val SKIN_PAGES_METHOD_BASELINE = 45
+    /** 审计 R-06 记录的方法数基线（40 页面/底栏 + 5 根级覆盖层与侧栏接缝 + 1 更多设置页）。 */
+    const val SKIN_PAGES_METHOD_BASELINE = 46
 
-    /** 审计记录的路由基线：sealed class Config 的子类数量。 */
-    const val CONFIG_SUBCLASS_BASELINE = 41
+    /** 审计记录的路由基线：sealed class Config 的子类数量（新增 MoreSettings 后 +1）。 */
+    const val CONFIG_SUBCLASS_BASELINE = 42
 
     const val SKIN_PAGES_PATH = "compose-miuix/shared/src/main/kotlin/com/perol/pixez/shared/ui/skin/SkinPages.kt"
     const val ROOT_CONTENT_PATH = "compose-miuix/shared/src/main/kotlin/com/perol/pixez/shared/ui/navigation/RootContent.kt"

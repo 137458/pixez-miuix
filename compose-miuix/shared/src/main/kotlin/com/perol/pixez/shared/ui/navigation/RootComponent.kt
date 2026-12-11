@@ -214,6 +214,20 @@ class RootComponent(
     }
 
     /**
+     * 打开「更多设置」页：收纳分享格式、欢迎页、引导与数据等低频设置。
+     */
+    fun onMoreSettingsClicked() {
+        pushWithCardWindow(Config.MoreSettings)
+    }
+
+    /**
+     * 打开欢迎页设置。
+     */
+    fun onWelcomePageSettingClicked() {
+        pushWithCardWindow(Config.WelcomePageSetting)
+    }
+
+    /**
      * 打开关于页。
      */
     fun onAboutClicked() {

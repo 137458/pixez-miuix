@@ -140,6 +140,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.LocalBackInterceptor
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
 import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
@@ -378,6 +379,16 @@ private fun CouiIllustDetailSingle(
     var isBanned by rememberSaveable(illustId) { mutableStateOf(false) }
     var isTempView by rememberSaveable(illustId) { mutableStateOf(false) }
     var fullScreenPageIndex by rememberSaveable(illustId) { mutableStateOf<Int?>(null) }
+    // 全屏看图器打开期间接管根导航返回：先关闭浮层，避免详情页被直接出栈。
+    val backInterceptor = LocalBackInterceptor.current
+    DisposableEffect(backInterceptor, fullScreenPageIndex != null) {
+        if (fullScreenPageIndex == null) return@DisposableEffect onDispose {}
+        val token = backInterceptor?.register {
+            fullScreenPageIndex = null
+            true
+        }
+        onDispose { token?.let { backInterceptor?.unregister(it) } }
+    }
 
     val singleListState = rememberLazyListState()
     val wideImageListState = rememberLazyListState()

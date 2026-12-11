@@ -93,6 +93,8 @@ interface AppStrings {
 
     // 设置项标题与副标题
     val settingsTitle: String
+    val settingMoreTitle: String
+    val settingMoreSummary: String
     val settingMyProfileAndBookmarks: String
     val settingMyProfileAndBookmarksSummary: String
     val myProfile: String
@@ -1161,6 +1163,8 @@ object ZhCnStrings : AppStrings {
     override val settingSectionAbout = "关于"
 
     override val settingsTitle = "设置"
+    override val settingMoreTitle = "更多设置"
+    override val settingMoreSummary = "分享格式、欢迎页、引导与数据等低频设置"
     override val settingMyProfileAndBookmarks = "我的主页与收藏"
     override val settingMyProfileAndBookmarksSummary = "查看个人作品、公开与私密收藏"
     override val myProfile = "个人主页"
@@ -1840,6 +1844,8 @@ object ZhTwStrings : AppStrings {
     override val settingSectionAbout = "關於"
 
     override val settingsTitle = "設定"
+    override val settingMoreTitle = "更多設定"
+    override val settingMoreSummary = "分享格式、歡迎頁、引導與資料等低頻設定"
     override val settingMyProfileAndBookmarks = "我的主頁與收藏"
     override val settingMyProfileAndBookmarksSummary = "查看個人作品、公開與私密收藏"
     override val myProfile = "個人主頁"
@@ -2530,6 +2536,8 @@ object EnStrings : AppStrings {
     override val settingSectionAbout = "About"
 
     override val settingsTitle = "Settings"
+    override val settingMoreTitle = "More settings"
+    override val settingMoreSummary = "Share format, welcome page, guide and data options"
     override val settingMyProfileAndBookmarks = "My Profile & Bookmarks"
     override val settingMyProfileAndBookmarksSummary = "View personal works, public and private bookmarks"
     override val myProfile = "My Profile"
@@ -3202,6 +3210,8 @@ object JaStrings : AppStrings {
     override val settingSectionAbout = "情報"
 
     override val settingsTitle = "設定"
+    override val settingMoreTitle = "その他の設定"
+    override val settingMoreSummary = "共有形式、ウェルカムページ、ガイド、データなどの設定"
     override val settingMyProfileAndBookmarks = "プロフィールとブックマーク"
     override val settingMyProfileAndBookmarksSummary = "作品、公開および非公開ブックマークを確認"
     override val myProfile = "プロフィール"
@@ -3881,6 +3891,8 @@ object KoStrings : AppStrings {
     override val settingSectionAbout = "정보"
 
     override val settingsTitle = "설정"
+    override val settingMoreTitle = "추가 설정"
+    override val settingMoreSummary = "공유 형식, 시작 페이지, 가이드 및 데이터 설정"
     override val settingMyProfileAndBookmarks = "프로필 및 북마크"
     override val settingMyProfileAndBookmarksSummary = "작품, 공개 및 비공개 북마크 확인"
     override val myProfile = "프로필"
@@ -4560,6 +4572,8 @@ object RuStrings : AppStrings {
     override val settingSectionAbout = "О приложении"
 
     override val settingsTitle = "Настройки"
+    override val settingMoreTitle = "Дополнительные настройки"
+    override val settingMoreSummary = "Формат публикации, стартовая страница, мастер и данные"
     override val settingMyProfileAndBookmarks = "Мой профиль и закладки"
     override val settingMyProfileAndBookmarksSummary = "Просмотр работ, публичных и приватных закладок"
     override val myProfile = "Мой профиль"
@@ -5239,6 +5253,8 @@ object EsStrings : AppStrings {
     override val settingSectionAbout = "Acerca de"
 
     override val settingsTitle = "Ajustes"
+    override val settingMoreTitle = "Más ajustes"
+    override val settingMoreSummary = "Formato de compartir, página de inicio, guía y datos"
     override val settingMyProfileAndBookmarks = "Mi perfil y favoritos"
     override val settingMyProfileAndBookmarksSummary = "Ver obras, favoritos públicos y privados"
     override val myProfile = "Mi perfil"
@@ -5918,6 +5934,8 @@ object TrStrings : AppStrings {
     override val settingSectionAbout = "Hakkında"
 
     override val settingsTitle = "Ayarlar"
+    override val settingMoreTitle = "Diğer ayarlar"
+    override val settingMoreSummary = "Paylaşım biçimi, karşılama sayfası, kılavuz ve veriler"
     override val settingMyProfileAndBookmarks = "Profilim ve Yer İşaretlerim"
     override val settingMyProfileAndBookmarksSummary = "Çalışmaları, herkese açık ve gizli yer işaretlerini görüntüle"
     override val myProfile = "Profilim"
@@ -6597,6 +6615,8 @@ object IdStrings : AppStrings {
     override val settingSectionAbout = "Tentang"
 
     override val settingsTitle = "Pengaturan"
+    override val settingMoreTitle = "Pengaturan lainnya"
+    override val settingMoreSummary = "Format berbagi, halaman sambutan, panduan, dan data"
     override val settingMyProfileAndBookmarks = "Profil & Markah Saya"
     override val settingMyProfileAndBookmarksSummary = "Lihat karya, markah awam dan peribadi"
     override val myProfile = "Profil Saya"
@@ -7276,6 +7296,8 @@ object FilStrings : AppStrings {
     override val settingSectionAbout = "Tungkol sa"
 
     override val settingsTitle = "Mga Setting"
+    override val settingMoreTitle = "Iba pang setting"
+    override val settingMoreSummary = "Format ng pagbabahagi, welcome page, guide, at data"
     override val settingMyProfileAndBookmarks = "Aking Profile at Mga Bookmark"
     override val settingMyProfileAndBookmarksSummary = "Tingnan ang mga likha, pampubliko at pribadong bookmark"
     override val myProfile = "Aking Profile"
@@ -7955,6 +7977,8 @@ object DeStrings : AppStrings {
     override val settingSectionAbout = "Über"
 
     override val settingsTitle = "Einstellungen"
+    override val settingMoreTitle = "Weitere Einstellungen"
+    override val settingMoreSummary = "Freigabeformat, Startseite, Anleitung und Daten"
     override val settingMyProfileAndBookmarks = "Mein Profil & Lesezeichen"
     override val settingMyProfileAndBookmarksSummary = "Werke, öffentliche und private Lesezeichen ansehen"
     override val myProfile = "Mein Profil"
@@ -8644,6 +8668,8 @@ object ViStrings : AppStrings {
     override val settingSectionAbout = "Giới thiệu"
 
     override val settingsTitle = "Cài đặt"
+    override val settingMoreTitle = "Cài đặt khác"
+    override val settingMoreSummary = "Định dạng chia sẻ, trang chào, hướng dẫn và dữ liệu"
     override val settingMyProfileAndBookmarks = "Hồ sơ và đánh dấu của tôi"
     override val settingMyProfileAndBookmarksSummary = "Xem tác phẩm cá nhân, đánh dấu công khai và riêng tư"
     override val myProfile = "Hồ sơ của tôi"

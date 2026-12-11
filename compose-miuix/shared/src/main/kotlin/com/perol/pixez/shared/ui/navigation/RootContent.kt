@@ -132,6 +132,8 @@ fun RootContent(
     val floatingBackdrop = rememberBlurBackdrop(enableBlur = uiSkin != UiSkin.COLOROS)
     // 作品卡片几何信息源：列表卡片登记矩形，二级页面转场据此播放「卡片展开/收回」动画。
     val sharedBounds = remember { SharedBoundsRegistry() }
+    // 页面内浮层（全屏看图器）的返回接管：根导航出栈前先询问，避免浮层返回误触发出栈。
+    val backInterceptor = remember { BackInterceptorHolder() }
     // SideEffect：成功应用后再同步路由锚点；被丢弃的重组不会污染不可回滚的注册表字段
     SideEffect {
         sharedBounds.syncActiveRouteTarget(stack.active.configuration.toTransitionTarget())
@@ -219,6 +221,7 @@ fun RootContent(
                 LocalStrings provides strings,
                 LocalLayoutDirection provides (if (isRtlLanguage(currentLanguageNum)) LayoutDirection.Rtl else LayoutDirection.Ltr),
                 LocalSharedBoundsRegistry provides sharedBounds,
+                LocalBackInterceptor provides backInterceptor,
                 LocalAppExtraColors provides appExtraColors,
                 LocalTabGesturePosition provides remember { mutableStateOf<Float?>(null) },
                 LocalSystemCardTransitionCapable provides systemCardTransitionCapable,
@@ -381,15 +384,22 @@ fun RootContent(
                                         layoutDirection = layoutDirection,
                                     )
                                 },
-                                onBack = { component.onBack() },
-                                // 应用内拖拽线性关页：卡片展开目标页均启用（平台开关见 rememberDragBackGestureEnabled）。
-                                dragBackEligible = {
-                                    it is IllustDetailComponent ||
-                                        it is UserDetailComponent ||
-                                        it is Config.NovelViewer ||
-                                        it is Config.SpotlightDetail ||
-                                        it is Config.Comments
+                                onBack = {
+                                    // 浮层（全屏看图器等）优先消费返回；未消费才执行出栈。
+                                    if (!backInterceptor.handleBack()) component.onBack()
                                 },
+                                // 应用内拖拽线性关页：卡片展开目标页均启用（平台开关见 rememberDragBackGestureEnabled）。
+                                // 浮层接管返回期间禁用，避免详情页被先行拖出。
+                                dragBackEligible = {
+                                    !backInterceptor.isActive && (
+                                        it is IllustDetailComponent ||
+                                            it is UserDetailComponent ||
+                                            it is Config.NovelViewer ||
+                                            it is Config.SpotlightDetail ||
+                                            it is Config.Comments
+                                        )
+                                },
+                                gestureEligible = { !backInterceptor.isActive },
                             ),
                         ) { child ->
                             RootChildContent(
@@ -498,6 +508,10 @@ private fun RootChildContent(
         )
 
         Config.Settings -> renderSettingsPage(
+            component = component,
+        )
+
+        Config.MoreSettings -> renderMoreSettings(
             component = component,
         )
 

@@ -63,6 +63,7 @@ import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.LocalBackInterceptor
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
@@ -75,6 +76,7 @@ import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -113,36 +115,66 @@ fun IllustDetailScreen(
         }
     }
 
-    if (swipeChangeArtwork) {
-        val relatedState = produceState<List<Long>>(initialValue = emptyList(), illustId) {
-            val list = suspendRunCatchingNonCancel { repository.getIllustRelated(illustId) }
-                .onFailure { Napier.w(tag = "IllustRelated", throwable = it) { "加载相关作品失败 illustId=$illustId" } }
-                .getOrNull().orEmpty()
-            value = list.map { it.id }.filter { it != illustId }
-        }
-        val idList = remember(illustId, relatedState.value) {
-            listOf(illustId) + relatedState.value
-        }
-        val pagerState = rememberPagerState(initialPage = 0, pageCount = { idList.size })
-        val currentDisplayedId = idList.getOrElse(pagerState.currentPage) { illustId }
+    // Miuix 弹层（OverlayDropdownPopup 等）依赖 Scaffold 提供的 PopupLayout 宿主；
+    // 详情页为沉浸式全出血布局，忽略内边距即可，Scaffold 只承担弹层容器职责。
+    Scaffold(modifier = Modifier.fillMaxSize()) {
+        if (swipeChangeArtwork) {
+            val relatedState = produceState<List<Long>>(initialValue = emptyList(), illustId) {
+                val list = suspendRunCatchingNonCancel { repository.getIllustRelated(illustId) }
+                    .onFailure { Napier.w(tag = "IllustRelated", throwable = it) { "加载相关作品失败 illustId=$illustId" } }
+                    .getOrNull().orEmpty()
+                value = list.map { it.id }.filter { it != illustId }
+            }
+            val idList = remember(illustId, relatedState.value) {
+                listOf(illustId) + relatedState.value
+            }
+            val pagerState = rememberPagerState(initialPage = 0, pageCount = { idList.size })
+            val currentDisplayedId = idList.getOrElse(pagerState.currentPage) { illustId }
 
-        LaunchedEffect(sharedBoundsRegistry, illustId, currentDisplayedId, sessionToken) {
-            sharedBoundsRegistry.updateDisplayedIllustId(
-                originIllustId = illustId,
-                displayedIllustId = currentDisplayedId,
-            )
-            SystemIllustCardTransition.updateDisplayedIllust(sessionToken, currentDisplayedId, originIllustId = illustId)
-        }
+            LaunchedEffect(sharedBoundsRegistry, illustId, currentDisplayedId, sessionToken) {
+                sharedBoundsRegistry.updateDisplayedIllustId(
+                    originIllustId = illustId,
+                    displayedIllustId = currentDisplayedId,
+                )
+                SystemIllustCardTransition.updateDisplayedIllust(sessionToken, currentDisplayedId, originIllustId = illustId)
+            }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
-            key = { idList[it] },
-        ) { page ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                key = { idList[it] },
+            ) { page ->
+                IllustDetailSingleContent(
+                    illustId = idList[page],
+                    isCurrentPage = (pagerState.currentPage == page),
+                    onBack = onBack,
+                    onUserClick = onUserClick,
+                    onCommentsClick = onCommentsClick,
+                    onRelatedIllustsClick = onRelatedIllustsClick,
+                    onIllustSeriesClick = onIllustSeriesClick,
+                    onTagClick = onTagClick,
+                    repository = repository,
+                    bookmarkRepository = bookmarkRepository,
+                    downloadRepository = downloadRepository,
+                    banRepository = banRepository,
+                    historyRepository = historyRepository,
+                    onIllustClick = onIllustClick,
+                    onNovelClick = onNovelClick,
+                )
+            }
+        } else {
+            LaunchedEffect(sharedBoundsRegistry, illustId, sessionToken) {
+                sharedBoundsRegistry.updateDisplayedIllustId(
+                    originIllustId = illustId,
+                    displayedIllustId = illustId,
+                )
+                SystemIllustCardTransition.updateDisplayedIllust(sessionToken, illustId, originIllustId = illustId)
+            }
+
             IllustDetailSingleContent(
-                illustId = idList[page],
-                isCurrentPage = (pagerState.currentPage == page),
+                illustId = illustId,
+                isCurrentPage = true,
                 onBack = onBack,
                 onUserClick = onUserClick,
                 onCommentsClick = onCommentsClick,
@@ -158,32 +190,6 @@ fun IllustDetailScreen(
                 onNovelClick = onNovelClick,
             )
         }
-    } else {
-        LaunchedEffect(sharedBoundsRegistry, illustId, sessionToken) {
-            sharedBoundsRegistry.updateDisplayedIllustId(
-                originIllustId = illustId,
-                displayedIllustId = illustId,
-            )
-            SystemIllustCardTransition.updateDisplayedIllust(sessionToken, illustId, originIllustId = illustId)
-        }
-
-        IllustDetailSingleContent(
-            illustId = illustId,
-            isCurrentPage = true,
-            onBack = onBack,
-            onUserClick = onUserClick,
-            onCommentsClick = onCommentsClick,
-            onRelatedIllustsClick = onRelatedIllustsClick,
-            onIllustSeriesClick = onIllustSeriesClick,
-            onTagClick = onTagClick,
-            repository = repository,
-            bookmarkRepository = bookmarkRepository,
-            downloadRepository = downloadRepository,
-            banRepository = banRepository,
-            historyRepository = historyRepository,
-            onIllustClick = onIllustClick,
-            onNovelClick = onNovelClick,
-        )
     }
 }
 
@@ -289,6 +295,16 @@ private fun IllustDetailSingleContent(
     var isTempView by rememberSaveable(illustId) { mutableStateOf(false) }
     var showMoreMenu by rememberSaveable(illustId) { mutableStateOf(false) }
     var fullScreenPageIndex by rememberSaveable(illustId) { mutableStateOf<Int?>(null) }
+    // 全屏看图器打开期间接管根导航返回：先关闭浮层，避免详情页被直接出栈。
+    val backInterceptor = LocalBackInterceptor.current
+    DisposableEffect(backInterceptor, fullScreenPageIndex != null) {
+        if (fullScreenPageIndex == null) return@DisposableEffect onDispose {}
+        val token = backInterceptor?.register {
+            fullScreenPageIndex = null
+            true
+        }
+        onDispose { token?.let { backInterceptor?.unregister(it) } }
+    }
     val clipboard = remember { IllustClipboard() }
     val share = remember { IllustShare() }
     val coroutineScope = rememberCoroutineScope()

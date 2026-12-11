@@ -40,7 +40,6 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
-import com.perol.pixez.shared.platform.openDefaultAppSettings
 import com.perol.pixez.shared.AppInfo
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -50,11 +49,9 @@ import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.LocalAccountRepository
-import com.perol.pixez.shared.ui.LocalBoardRepository
 import com.perol.pixez.shared.ui.LocalUpdateRepository
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -73,15 +70,15 @@ import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.squircle.squircleClip
 
 /**
- * 设置页：按 7 个分组展示入口。
+ * 设置页：按 7 个分组展示高频入口，低频项收敛到「更多设置」二级页。
  *
  * 1 账号管理（账号卡片、我的资料与收藏、账号管理、账号信息；凭证失效时给出重新登录入口）；
- * 2 外观与显示（主题、布局、语言、欢迎页、分享格式、新手向导）；
+ * 2 外观与显示（主题、布局、语言、更多设置）；
  * 3 画质与保存（画质、下载设置、下载任务、下载历史）；
- * 4 浏览与交互（交互设置、小部件推荐类型、历史记录、收藏标签）；
+ * 4 浏览与交互（交互设置、历史记录、收藏标签）；
  * 5 内容过滤与屏蔽（屏蔽设置）；
- * 6 网络、缓存与数据（默认打开链接、网络、清除缓存、数据导出）；
- * 7 关于与更新（公告板、更新设置、关于 PixEz）。
+ * 6 网络与缓存（网络、清除缓存）；
+ * 7 关于与更新（更新设置、关于 PixEz）。
  */
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
@@ -98,23 +95,18 @@ fun SettingsScreen(
     onDownloadSettingClick: () -> Unit,
     onLayoutSettingClick: () -> Unit,
     onLanguageSettingClick: () -> Unit,
-    onWidgetRecommendSettingClick: () -> Unit,
     onInteractionSettingClick: () -> Unit,
     onQualitySettingClick: () -> Unit,
-    onCopyTextSettingClick: () -> Unit,
     onBookTagClick: () -> Unit,
     onUpdateSettingClick: () -> Unit,
     onAccountEditClick: () -> Unit,
     onAccountManageClick: () -> Unit = {},
     onHistoryClick: () -> Unit,
     onDownloadTaskClick: () -> Unit,
-    onDataExportClick: () -> Unit,
-    onBoardClick: () -> Unit,
-    onGuideClick: () -> Unit,
+    onMoreSettingsClick: () -> Unit,
 ) {
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val accountRepository = LocalAccountRepository.current
-    val boardRepository = LocalBoardRepository.current
     val updateRepository = LocalUpdateRepository.current
     val coroutineScope = rememberCoroutineScope()
     val context = LocalPlatformContext.current
@@ -138,19 +130,13 @@ fun SettingsScreen(
     val (sessionAccount, _) = rememberAccountSession()
     var currentAccount by remember(sessionAccount) { mutableStateOf(sessionAccount) }
 
-    // 公告板与版本更新缓存：避免返回设置页时条目数先少后多引起列表位移。
-    var boardList by remember(boardRepository) { mutableStateOf(boardRepository.cachedBoardList) }
+    // 版本更新缓存：避免返回设置页时条目数先少后多引起列表位移。
     val settingsRepository = LocalSettingsRepository.current
     var releaseInfo by remember(updateRepository) { mutableStateOf(updateRepository.cachedReleaseInfo) }
     // 订阅设置变更版本号：忽略某版本后 ignoreUpdateVersion 变化时更新行的徽标要随之刷新。
     val changeVersion = settingsRepository.changeVersion.collectAsState().value
 
-    // 页面进入时异步加载公告列表与最新版本信息。
-    LaunchedEffect(boardRepository) {
-        boardList = suspendRunCatchingNonCancel { boardRepository.loadBoardList() }
-            .onFailure { Napier.w(tag = "BoardList", throwable = it) { "加载公告板列表失败(SettingsScreen)" } }
-            .getOrNull()
-    }
+    // 页面进入时异步加载最新版本信息；公告板入口已收敛到「更多设置」页。
     LaunchedEffect(Unit) {
         updateRepository.fetchLatestReleaseInfo().onSuccess { info ->
             releaseInfo = info
@@ -228,13 +214,11 @@ fun SettingsScreen(
                             title = strings.accountManageTitle,
                             summary = strings.settingAccountManageSummary,
                             onClick = onAccountManageClick,
-                            modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                         )
                         ArrowPreference(
                             title = strings.settingAccountInfo,
                             summary = strings.settingAccountInfoSummary,
                             onClick = onAccountEditClick,
-                            modifier = Modifier.containerTransitionBounds(Config.AccountEdit),
                         )
                     } else if (currentAccount != null) {
                         // 凭证失效但账号行保留：账号管理入口已隐藏，明确告知需重新登录并给出可点入口。
@@ -247,7 +231,6 @@ fun SettingsScreen(
                             title = strings.accountManageTitle,
                             summary = strings.settingAccountManageSummary,
                             onClick = onAccountManageClick,
-                            modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                         )
                     }
                 }
@@ -261,30 +244,21 @@ fun SettingsScreen(
                         title = strings.settingTheme,
                         summary = strings.settingThemeSummary,
                         onClick = onThemeSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.ThemeSetting),
                     )
                     ArrowPreference(
                         title = strings.settingLayout,
                         summary = strings.settingLayoutSummary,
                         onClick = onLayoutSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.LayoutSetting),
                     )
                     ArrowPreference(
                         title = strings.settingLanguage,
                         summary = strings.settingLanguageSummary,
                         onClick = onLanguageSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.LanguageSetting),
                     )
                     ArrowPreference(
-                        title = strings.settingShareFormat,
-                        summary = strings.settingShareFormatSummary,
-                        onClick = onCopyTextSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting),
-                    )
-                    ArrowPreference(
-                        title = strings.settingGuideWizard,
-                        summary = strings.settingGuideWizardSummary,
-                        onClick = onGuideClick,
+                        title = strings.settingMoreTitle,
+                        summary = strings.settingMoreSummary,
+                        onClick = onMoreSettingsClick,
                     )
                 }
             }
@@ -297,25 +271,21 @@ fun SettingsScreen(
                         title = strings.settingQuality,
                         summary = strings.settingQualitySummary,
                         onClick = onQualitySettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.QualitySetting),
                     )
                     ArrowPreference(
                         title = strings.settingDownload,
                         summary = strings.settingDownloadSummary,
                         onClick = onDownloadSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.DownloadSetting),
                     )
                     ArrowPreference(
                         title = strings.settingDownloadTask,
                         summary = strings.settingDownloadTaskSummary,
                         onClick = onDownloadTaskClick,
-                        modifier = Modifier.containerTransitionBounds(Config.DownloadTask),
                     )
                     ArrowPreference(
                         title = strings.settingDownloadHistory,
                         summary = strings.settingDownloadHistorySummary,
                         onClick = onDownloadHistoryClick,
-                        modifier = Modifier.containerTransitionBounds(Config.DownloadHistory),
                     )
                 }
             }
@@ -328,25 +298,16 @@ fun SettingsScreen(
                         title = strings.interactionSettingTitle,
                         summary = strings.settingInteractionSummary,
                         onClick = onInteractionSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.InteractionSetting),
-                    )
-                    ArrowPreference(
-                        title = strings.settingWidgetRecommend,
-                        summary = strings.settingWidgetRecommendSummary,
-                        onClick = onWidgetRecommendSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.WidgetRecommendSetting),
                     )
                     ArrowPreference(
                         title = strings.settingHistory,
                         summary = strings.settingHistorySummary,
                         onClick = onHistoryClick,
-                        modifier = Modifier.containerTransitionBounds(Config.History),
                     )
                     ArrowPreference(
                         title = strings.settingBookTags,
                         summary = strings.settingBookTagsSummary,
                         onClick = onBookTagClick,
-                        modifier = Modifier.containerTransitionBounds(Config.BookTag),
                     )
                 }
             }
@@ -359,7 +320,6 @@ fun SettingsScreen(
                         title = strings.settingShield,
                         summary = strings.settingShieldSummary,
                         onClick = onShieldClick,
-                        modifier = Modifier.containerTransitionBounds(Config.Shield),
                     )
                 }
             }
@@ -368,16 +328,10 @@ fun SettingsScreen(
             item(key = "settings_system_network", contentType = "section") {
                 SmallTitle(text = strings.settingSectionSystemNetwork)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    BasicComponent(
-                        title = strings.platformSettingDefaultOpenLinks,
-                        summary = strings.platformSettingDefaultOpenLinksSummary,
-                        onClick = { openDefaultAppSettings() },
-                    )
                     ArrowPreference(
                         title = strings.settingNetwork,
                         summary = strings.settingNetworkSummary,
                         onClick = onNetworkSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.NetworkSetting),
                     )
                     BasicComponent(
                         title = strings.settingClearCache,
@@ -416,12 +370,6 @@ fun SettingsScreen(
                             }
                         },
                     )
-                    ArrowPreference(
-                        title = strings.settingDataExport,
-                        summary = strings.settingDataExportSummary,
-                        onClick = onDataExportClick,
-                        modifier = Modifier.containerTransitionBounds(Config.DataExport),
-                    )
                 }
             }
 
@@ -429,14 +377,6 @@ fun SettingsScreen(
             item(key = "settings_about", contentType = "section") {
                 SmallTitle(text = strings.settingSectionAbout)
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    if (!boardList.isNullOrEmpty()) {
-                        ArrowPreference(
-                            title = strings.settingBoard,
-                            summary = strings.settingBoardSummary,
-                            onClick = onBoardClick,
-                            modifier = Modifier.containerTransitionBounds(Config.Board),
-                        )
-                    }
                     val hasNewUpdate = remember(releaseInfo, settingsRepository.ignoreUpdateVersion, changeVersion) {
                         releaseInfo?.isNew == true &&
                             releaseInfo?.versionName != settingsRepository.ignoreUpdateVersion
@@ -445,7 +385,6 @@ fun SettingsScreen(
                         title = strings.settingUpdate,
                         summary = if (hasNewUpdate) strings.updateFoundNew.format(releaseInfo?.versionName ?: "", AppInfo.VERSION_NAME) else strings.settingUpdateSummary,
                         onClick = onUpdateSettingClick,
-                        modifier = Modifier.containerTransitionBounds(Config.UpdateSetting),
                         endActions = {
                             if (hasNewUpdate) {
                                 top.yukonga.miuix.kmp.basic.Badge(modifier = Modifier.padding(end = 4.dp))
@@ -456,7 +395,6 @@ fun SettingsScreen(
                         title = strings.settingAbout,
                         summary = "${strings.version} ${AppInfo.VERSION_NAME}",
                         onClick = onAboutClick,
-                        modifier = Modifier.containerTransitionBounds(Config.About),
                     )
                 }
             }
