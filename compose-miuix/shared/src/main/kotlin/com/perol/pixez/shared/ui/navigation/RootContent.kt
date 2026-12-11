@@ -44,6 +44,7 @@ import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportS
 import com.perol.pixez.shared.ui.navigation.animation.SharedBoundsRegistry
 import androidx.compose.ui.graphics.luminance
 import com.perol.pixez.shared.ui.navigation.animation.miuixCardExpandPredictiveBackAnimatable
+import com.perol.pixez.shared.ui.navigation.animation.LocalCardExpandCollapsedCardColor
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import com.perol.pixez.shared.ui.navigation.animation.transitionViewportContainer
 import com.perol.pixez.shared.ui.navigation.animation.miuixSeekableStackAnimation
@@ -80,6 +81,7 @@ import com.perol.pixez.shared.ui.theme.resolveAppThemeSpec
 import com.perol.pixez.shared.ui.theme.toThemeController
 import com.perol.pixez.shared.ui.skin.LocalSkinPages
 import com.perol.pixez.shared.ui.skin.CouiSkinHost
+import com.perol.pixez.shared.ui.skin.rememberCardExpandCollapsedCardColor
 import com.perol.pixez.shared.ui.coui.core.LocalCouiFloatingBarPageBackdropNeeded
 import com.perol.pixez.shared.ui.coui.core.resolveCouiEffectiveFloatingBottomBar
 import com.perol.pixez.shared.ui.skin.LocalUiSkin
@@ -214,6 +216,8 @@ fun RootContent(
             val systemCardTransitionCapable = remember(hostActivity, hostConfiguration, systemCardPreference) {
                 SystemIllustCardTransition.isDeviceSupported(hostActivity, systemCardPreference)
             }
+            // 容器页卡片收缩落点的卡片底色：皮肤各自的卡片色，供转场末段对齐来源行。
+            val cardExpandCollapsedCardColor = rememberCardExpandCollapsedCardColor(uiSkin)
             CompositionLocalProvider(
                 LocalUiSkin provides uiSkin,
                 LocalBottomBarVisibility provides bottomBarVisible,
@@ -222,6 +226,7 @@ fun RootContent(
                 LocalLayoutDirection provides (if (isRtlLanguage(currentLanguageNum)) LayoutDirection.Rtl else LayoutDirection.Ltr),
                 LocalSharedBoundsRegistry provides sharedBounds,
                 LocalBackInterceptor provides backInterceptor,
+                LocalCardExpandCollapsedCardColor provides cardExpandCollapsedCardColor,
                 LocalAppExtraColors provides appExtraColors,
                 LocalTabGesturePosition provides remember { mutableStateOf<Float?>(null) },
                 LocalSystemCardTransitionCapable provides systemCardTransitionCapable,
@@ -382,6 +387,7 @@ fun RootContent(
                                         coverParallax = uiSkin.coverParallax,
                                         isLightBackground = isLightBackground,
                                         layoutDirection = layoutDirection,
+                                        collapsedCardColor = cardExpandCollapsedCardColor,
                                     )
                                 },
                                 onBack = {

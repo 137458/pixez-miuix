@@ -25,6 +25,8 @@ import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -93,11 +95,13 @@ fun MoreSettingsScreen(
                             title = strings.settingShareFormat,
                             summary = strings.settingShareFormatSummary,
                             onClick = onCopyTextSettingClick,
+                            modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting),
                         )
                         ArrowPreference(
                             title = strings.settingWelcomePage,
                             summary = strings.settingWelcomePageSummary,
                             onClick = onWelcomePageSettingClick,
+                            modifier = Modifier.containerTransitionBounds(Config.WelcomePageSetting),
                         )
                         ArrowPreference(
                             title = strings.settingGuideWizard,
@@ -108,6 +112,7 @@ fun MoreSettingsScreen(
                             title = strings.settingWidgetRecommend,
                             summary = strings.settingWidgetRecommendSummary,
                             onClick = onWidgetRecommendSettingClick,
+                            modifier = Modifier.containerTransitionBounds(Config.WidgetRecommendSetting),
                         )
                     }
                 }
@@ -124,6 +129,7 @@ fun MoreSettingsScreen(
                             title = strings.settingDataExport,
                             summary = strings.settingDataExportSummary,
                             onClick = onDataExportClick,
+                            modifier = Modifier.containerTransitionBounds(Config.DataExport),
                         )
                     }
                 }
@@ -136,6 +142,7 @@ fun MoreSettingsScreen(
                                 title = strings.settingBoard,
                                 summary = strings.settingBoardSummary,
                                 onClick = onBoardClick,
+                                modifier = Modifier.containerTransitionBounds(Config.Board),
                             )
                         }
                     }

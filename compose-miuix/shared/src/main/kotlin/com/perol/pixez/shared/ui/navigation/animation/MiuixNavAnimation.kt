@@ -3,6 +3,7 @@ package com.perol.pixez.shared.ui.navigation.animation
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.ExperimentalDecomposeApi
@@ -68,6 +69,7 @@ fun miuixCardExpandPredictiveBackAnimatable(
     coverParallax: Boolean = true,
     isLightBackground: Boolean = false,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    collapsedCardColor: Color = Color.Unspecified,
 ): PredictiveBackAnimatable {
     val geometry = containerGeometry()
     val anchor = registry.resolveTargetAnchor(
@@ -98,6 +100,9 @@ fun miuixCardExpandPredictiveBackAnimatable(
                 containerBoundsProvider = { containerGeometry().bounds },
                 containerCornerRadiusProvider = { containerGeometry().cornerRadius },
                 safeViewportProvider = { sourceCard.resolveSafeViewport() },
+                collapsedCardColor = collapsedCardColor.takeIf {
+                    it != Color.Unspecified && anchor.target.kind == TransitionTargetKind.Container
+                },
             )
         },
         buildEnterModifier = { progressProvider, _ ->
@@ -141,6 +146,7 @@ fun miuixCardExpandPredictiveBackAnimatable(
     containerGeometry: () -> PageContainerGeometry,
     coverParallax: Boolean = true,
     isLightBackground: Boolean = false,
+    collapsedCardColor: Color = Color.Unspecified,
 ): PredictiveBackAnimatable = miuixCardExpandPredictiveBackAnimatable(
     initialBackEvent = initialBackEvent,
     registry = registry,
@@ -148,6 +154,7 @@ fun miuixCardExpandPredictiveBackAnimatable(
     containerGeometry = containerGeometry,
     coverParallax = coverParallax,
     isLightBackground = isLightBackground,
+    collapsedCardColor = collapsedCardColor,
 )
 
 /**

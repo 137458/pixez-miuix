@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.platform.openDefaultAppSettings
 import com.perol.pixez.shared.ui.LocalBoardRepository
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
@@ -13,6 +14,8 @@ import com.perol.pixez.shared.ui.coui.core.CouiSettingsGroup
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 
@@ -49,12 +52,14 @@ internal fun CouiMoreSettingsScreen(
                     title = strings.settingShareFormat,
                     summary = strings.settingShareFormatSummary,
                     onClick = onCopyTextSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.CopyTextSetting),
                 )
                 CouiRowDivider()
                 CouiValueRow(
                     title = strings.settingWelcomePage,
                     summary = strings.settingWelcomePageSummary,
                     onClick = onWelcomePageSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.WelcomePageSetting),
                 )
                 CouiRowDivider()
                 CouiValueRow(
@@ -67,6 +72,7 @@ internal fun CouiMoreSettingsScreen(
                     title = strings.settingWidgetRecommend,
                     summary = strings.settingWidgetRecommendSummary,
                     onClick = onWidgetRecommendSettingClick,
+                    modifier = Modifier.containerTransitionBounds(Config.WidgetRecommendSetting),
                 )
             }
         }
@@ -83,6 +89,7 @@ internal fun CouiMoreSettingsScreen(
                     title = strings.settingDataExport,
                     summary = strings.settingDataExportSummary,
                     onClick = onDataExportClick,
+                    modifier = Modifier.containerTransitionBounds(Config.DataExport),
                 )
             }
         }
@@ -94,6 +101,7 @@ internal fun CouiMoreSettingsScreen(
                         title = strings.settingBoard,
                         summary = strings.settingBoardSummary,
                         onClick = onBoardClick,
+                        modifier = Modifier.containerTransitionBounds(Config.Board),
                     )
                 }
             }

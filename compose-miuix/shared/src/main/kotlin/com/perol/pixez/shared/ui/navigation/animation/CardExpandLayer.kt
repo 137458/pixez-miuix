@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.navigation.animation
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -185,10 +186,39 @@ internal fun cardExpandDetailChromeAlpha(expansion: Float): Float {
 }
 
 /**
+ * 容器页（设置、搜索等从卡片内行进入的页面）收缩落点的卡片底色。
+ *
+ * 这类页面的根背景是 `surface`（浅灰），而来源行位于 `surfaceContainer`（白）卡片内；
+ * 若直接收缩，返回末段会出现「灰色页面卡片落到白色行」的跳色与闪动。
+ * 顶层页在收缩末段叠加该底色，使落点颜色与来源卡片一致。
+ */
+val LocalCardExpandCollapsedCardColor = staticCompositionLocalOf { Color.Unspecified }
+
+/** 收缩落点底色开始介入的展开度：低于该值开始向卡片色过渡。 */
+private const val COLLAPSED_CARD_TINT_START = 0.24f
+
+/** 收缩落点底色完全覆盖的展开度：页面内容已被卡片色完全盖住。 */
+private const val COLLAPSED_CARD_TINT_END = 0.04f
+
+/**
+ * 收缩落点底色的不透明度：展开度越低覆盖越强，用 smoothstep 消除起止边缘的突变。
+ */
+internal fun cardExpandCollapsedCardTintAlpha(expansion: Float): Float {
+    val progress = expansion.coerceIn(0f, 1f)
+    if (progress >= COLLAPSED_CARD_TINT_START) return 0f
+    if (progress <= COLLAPSED_CARD_TINT_END) return 1f
+    val t = (COLLAPSED_CARD_TINT_START - progress) / (COLLAPSED_CARD_TINT_START - COLLAPSED_CARD_TINT_END)
+    return t * t * (3f - 2f * t)
+}
+
+/**
  * 为顶层页面叠加「卡片展开 / 收回」视觉层（Container Transform）。
  *
  * 始终挂载同一个 `graphicsLayer` 节点（稳态 `expansion >= 0.999f` 时使用恒等变换且关闭裁切），
  * 避免在转场起止帧动态挂载/卸载 `GraphicsLayerModifierNode` 触发子树重排与离屏 `RenderNode` 销毁闪烁。
+ *
+ * @param collapsedCardColor 非空时，在收缩末段叠加该颜色（容器页落点卡片色），
+ *   修正灰色页面与白色来源行之间的跳色。
  */
 internal fun Modifier.cardExpandLayer(
     expansion: Float,
@@ -197,6 +227,7 @@ internal fun Modifier.cardExpandLayer(
     containerBounds: Rect,
     containerCornerRadius: Dp,
     safeViewport: Rect? = null,
+    collapsedCardColor: Color? = null,
 ): Modifier = cardExpandLayer(
     expansionProvider = { expansion },
     sourceBounds = sourceBounds,
@@ -204,6 +235,7 @@ internal fun Modifier.cardExpandLayer(
     containerBoundsProvider = { containerBounds },
     containerCornerRadiusProvider = { containerCornerRadius },
     safeViewportProvider = { safeViewport },
+    collapsedCardColor = collapsedCardColor,
 )
 
 /**
@@ -217,6 +249,7 @@ internal fun Modifier.cardExpandLayer(
     containerBoundsProvider: () -> Rect,
     containerCornerRadiusProvider: () -> Dp,
     safeViewportProvider: () -> Rect? = { null },
+    collapsedCardColor: Color? = null,
 ): Modifier = this
     .graphicsLayer {
         val containerBounds = containerBoundsProvider()
@@ -293,6 +326,18 @@ internal fun Modifier.cardExpandLayer(
         this.shadowElevation = state.shadowElevation
     }
 }
+    // 收缩末段叠加落点卡片色：页面根背景为 surface，直接收缩到 surfaceContainer 的行卡片会跳色；
+    // 该图层位于裁切与缩放内部，随卡片形状同步收缩。
+    .drawWithContent {
+        drawContent()
+        val tintColor = collapsedCardColor
+        if (tintColor != null) {
+            val tintAlpha = cardExpandCollapsedCardTintAlpha(expansionProvider())
+            if (tintAlpha > 0.001f) {
+                drawRect(tintColor.copy(alpha = tintAlpha))
+            }
+        }
+    }
 
 private data class ViewportClipShape(
     val left: Float,

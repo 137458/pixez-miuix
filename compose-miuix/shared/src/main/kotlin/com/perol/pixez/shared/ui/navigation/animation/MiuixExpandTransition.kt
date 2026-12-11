@@ -130,6 +130,11 @@ internal fun cardExpandFrame(
         val isTopLayer = direction.isFront
         val target = anchor?.target ?: candidates.firstOrNull { it != null }
         val isExiting = direction == Direction.EXIT_FRONT || direction == Direction.ENTER_BACK
+        // 容器页（设置/搜索等从卡片内行进入）落点是白卡片，而页面根背景是 surface；
+        // 收缩末段叠加来源卡片色，消除灰卡落到白行的跳色与闪动。
+        val collapsedCardColor = LocalCardExpandCollapsedCardColor.current.let { color ->
+            if (color != Color.Unspecified && target?.kind == TransitionTargetKind.Container) color else null
+        }
         LaunchedEffect(registry, isTopLayer, target, activeSourceBounds, direction, factorProvider, isExiting) {
             if (registry == null || !isTopLayer) return@LaunchedEffect
             snapshotFlow { factorProvider() }.collect { factor ->
@@ -156,6 +161,7 @@ internal fun cardExpandFrame(
             anchor,
             containerGeometry,
             isLightBackground,
+            collapsedCardColor,
         ) {
             if (isTopLayer) {
                 Modifier.cardExpandLayer(
@@ -167,6 +173,7 @@ internal fun cardExpandFrame(
                     containerBoundsProvider = { containerGeometry().bounds },
                     containerCornerRadiusProvider = { containerGeometry().cornerRadius },
                     safeViewportProvider = { anchor?.card?.resolveSafeViewport() },
+                    collapsedCardColor = collapsedCardColor,
                 )
             } else {
                 Modifier

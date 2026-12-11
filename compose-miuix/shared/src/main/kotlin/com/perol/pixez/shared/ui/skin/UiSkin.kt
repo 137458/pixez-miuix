@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiTheme as CouiKitTheme
@@ -126,6 +127,19 @@ fun CouiSkinHost(
         },
     )
 }
+
+/**
+ * 卡片展开转场收缩落点的卡片底色：容器页从卡片内的行进入时，收缩末段用该色与来源行对齐。
+ *
+ * MIUIX 取 `surfaceContainer`（Card 默认底色）；COUI 取官方页面卡片色，避免灰卡落到白行跳色。
+ */
+@Composable
+fun rememberCardExpandCollapsedCardColor(uiSkin: UiSkin): Color =
+    if (uiSkin == UiSkin.COLOROS) {
+        CouiPageDefaults.themeColors().card
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
 
 internal fun couiColorSchemeOf(
     colors: Colors,

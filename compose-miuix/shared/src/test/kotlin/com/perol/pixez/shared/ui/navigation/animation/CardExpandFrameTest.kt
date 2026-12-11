@@ -101,6 +101,29 @@ class CardExpandFrameTest {
     }
 
     @Test
+    fun `容器页收缩末段叠加卡片底色避免灰卡落到白行`() {
+        // 铺满时页面保持自身 surface 背景；收缩到来源行卡片大小时完全使用卡片色。
+        assertClose(0f, cardExpandCollapsedCardTintAlpha(1f))
+        assertClose(0f, cardExpandCollapsedCardTintAlpha(0.24f))
+        assertClose(1f, cardExpandCollapsedCardTintAlpha(0.04f))
+        assertClose(1f, cardExpandCollapsedCardTintAlpha(0f))
+
+        val middle = cardExpandCollapsedCardTintAlpha(0.14f)
+        assertTrue(middle > 0f && middle < 1f, "过渡区间应存在中间值，实际 $middle")
+    }
+
+    @Test
+    fun `卡片底色覆盖强度随展开度单调递减`() {
+        val samples = listOf(0f, 0.02f, 0.04f, 0.08f, 0.12f, 0.16f, 0.20f, 0.24f, 0.5f, 1f)
+        samples.zipWithNext().forEach { (moreCollapsed, moreExpanded) ->
+            assertTrue(
+                cardExpandCollapsedCardTintAlpha(moreCollapsed) >= cardExpandCollapsedCardTintAlpha(moreExpanded),
+                "展开度 $moreCollapsed -> $moreExpanded 时覆盖强度不应上升",
+            )
+        }
+    }
+
+    @Test
     fun `四个方向的展开度端点保持一致避免出入口手感断层`() {
         val endpoints = listOf(
             Direction.ENTER_FRONT to (1f to 0f),

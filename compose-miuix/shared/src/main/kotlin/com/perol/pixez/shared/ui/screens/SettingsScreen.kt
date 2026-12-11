@@ -214,11 +214,13 @@ fun SettingsScreen(
                             title = strings.accountManageTitle,
                             summary = strings.settingAccountManageSummary,
                             onClick = onAccountManageClick,
+                            modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                         )
                         ArrowPreference(
                             title = strings.settingAccountInfo,
                             summary = strings.settingAccountInfoSummary,
                             onClick = onAccountEditClick,
+                            modifier = Modifier.containerTransitionBounds(Config.AccountEdit),
                         )
                     } else if (currentAccount != null) {
                         // 凭证失效但账号行保留：账号管理入口已隐藏，明确告知需重新登录并给出可点入口。
@@ -231,6 +233,7 @@ fun SettingsScreen(
                             title = strings.accountManageTitle,
                             summary = strings.settingAccountManageSummary,
                             onClick = onAccountManageClick,
+                            modifier = Modifier.containerTransitionBounds(Config.AccountManage),
                         )
                     }
                 }
@@ -244,21 +247,25 @@ fun SettingsScreen(
                         title = strings.settingTheme,
                         summary = strings.settingThemeSummary,
                         onClick = onThemeSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.ThemeSetting),
                     )
                     ArrowPreference(
                         title = strings.settingLayout,
                         summary = strings.settingLayoutSummary,
                         onClick = onLayoutSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.LayoutSetting),
                     )
                     ArrowPreference(
                         title = strings.settingLanguage,
                         summary = strings.settingLanguageSummary,
                         onClick = onLanguageSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.LanguageSetting),
                     )
                     ArrowPreference(
                         title = strings.settingMoreTitle,
                         summary = strings.settingMoreSummary,
                         onClick = onMoreSettingsClick,
+                        modifier = Modifier.containerTransitionBounds(Config.MoreSettings),
                     )
                 }
             }
@@ -271,21 +278,25 @@ fun SettingsScreen(
                         title = strings.settingQuality,
                         summary = strings.settingQualitySummary,
                         onClick = onQualitySettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.QualitySetting),
                     )
                     ArrowPreference(
                         title = strings.settingDownload,
                         summary = strings.settingDownloadSummary,
                         onClick = onDownloadSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.DownloadSetting),
                     )
                     ArrowPreference(
                         title = strings.settingDownloadTask,
                         summary = strings.settingDownloadTaskSummary,
                         onClick = onDownloadTaskClick,
+                        modifier = Modifier.containerTransitionBounds(Config.DownloadTask),
                     )
                     ArrowPreference(
                         title = strings.settingDownloadHistory,
                         summary = strings.settingDownloadHistorySummary,
                         onClick = onDownloadHistoryClick,
+                        modifier = Modifier.containerTransitionBounds(Config.DownloadHistory),
                     )
                 }
             }
@@ -298,16 +309,19 @@ fun SettingsScreen(
                         title = strings.interactionSettingTitle,
                         summary = strings.settingInteractionSummary,
                         onClick = onInteractionSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.InteractionSetting),
                     )
                     ArrowPreference(
                         title = strings.settingHistory,
                         summary = strings.settingHistorySummary,
                         onClick = onHistoryClick,
+                        modifier = Modifier.containerTransitionBounds(Config.History),
                     )
                     ArrowPreference(
                         title = strings.settingBookTags,
                         summary = strings.settingBookTagsSummary,
                         onClick = onBookTagClick,
+                        modifier = Modifier.containerTransitionBounds(Config.BookTag),
                     )
                 }
             }
@@ -320,6 +334,7 @@ fun SettingsScreen(
                         title = strings.settingShield,
                         summary = strings.settingShieldSummary,
                         onClick = onShieldClick,
+                        modifier = Modifier.containerTransitionBounds(Config.Shield),
                     )
                 }
             }
@@ -332,6 +347,7 @@ fun SettingsScreen(
                         title = strings.settingNetwork,
                         summary = strings.settingNetworkSummary,
                         onClick = onNetworkSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.NetworkSetting),
                     )
                     BasicComponent(
                         title = strings.settingClearCache,
@@ -385,6 +401,7 @@ fun SettingsScreen(
                         title = strings.settingUpdate,
                         summary = if (hasNewUpdate) strings.updateFoundNew.format(releaseInfo?.versionName ?: "", AppInfo.VERSION_NAME) else strings.settingUpdateSummary,
                         onClick = onUpdateSettingClick,
+                        modifier = Modifier.containerTransitionBounds(Config.UpdateSetting),
                         endActions = {
                             if (hasNewUpdate) {
                                 top.yukonga.miuix.kmp.basic.Badge(modifier = Modifier.padding(end = 4.dp))
@@ -395,6 +412,7 @@ fun SettingsScreen(
                         title = strings.settingAbout,
                         summary = "${strings.version} ${AppInfo.VERSION_NAME}",
                         onClick = onAboutClick,
+                        modifier = Modifier.containerTransitionBounds(Config.About),
                     )
                 }
             }
