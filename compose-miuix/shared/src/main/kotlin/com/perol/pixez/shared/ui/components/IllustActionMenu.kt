@@ -24,12 +24,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 
 /**
  * 作品详情页底部操作菜单。
  *
- * 基于 [WindowBottomSheet] 实现，支持独立 Window 渲染，无需依赖页面级 Scaffold。
+ * 基于 [GlassBottomSheet] 实现：材质采样页面场景 backdrop（[LocalBackdrop]），
+ * 弹层渲染在根 Scaffold 的弹层槽里，绘制在悬浮导航栏之上；
+ * 打开期间自带遮罩、点击外部可关闭、导航栏不可点。
  * 当前提供「复制信息」「复制链接」「分享链接」与「屏蔽作品」四项操作，
  * 与原 Flutter PixEz 作品详情页「更多」菜单保持一致。
  *
@@ -56,11 +58,15 @@ fun IllustActionMenu(
 ) {
     val strings = LocalStrings.current
 
-    WindowBottomSheet(
+    // 根 Scaffold（RootContent 的 MainChildSection）承载弹层：页面级 Scaffold 的弹层槽画在
+    // 悬浮导航栏之下，只有根弹层槽才压得住导航栏；页面未提供 backdrop 时降级为不透明填充。
+    GlassBottomSheet(
         show = show,
-        title = strings.menuMoreActions,
         onDismissRequest = onDismissRequest,
-    ) {
+        backdrop = LocalBackdrop.current,
+        title = strings.menuMoreActions,
+        renderInRootScaffold = true,
+    ) { _ ->
         Column {
             if (onDownload != null) {
                 BasicComponent(
@@ -124,7 +130,7 @@ internal fun resolveLongPressSaveGate(longPressSaveConfirm: Boolean): LongPressS
 /**
  * 插画卡片快捷操作集合：下载、复制信息/图片/链接、分享链接、屏蔽作品。
  *
- * 只描述动作，不承担菜单视觉；MIUIX 用 [IllustActionMenu] + `WindowBottomSheet`，
+ * 只描述动作，不承担菜单视觉；MIUIX 用 [IllustActionMenu] + `GlassBottomSheet`，
  * COUI 用官方 Dialog 承载同一批动作，避免两套皮肤各写一份编排逻辑。
  */
 internal class IllustQuickActions(

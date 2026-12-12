@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.components.BlurredBar
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -207,156 +209,160 @@ fun SearchScreen(
     }
 
     ProvideTransitionViewportScope {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            BlurredBar(
-                backdrop = backdrop,
-                scrollBehavior = scrollBehavior,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SearchTopAppBar(
-                        title = currentTopBarTitle,
-                        scrollBehavior = scrollBehavior,
-                        backdrop = backdrop,
-                        isSearching = core.isSearching,
-                        isSearchCollapsed = isSearchCollapsed,
-                        onBack = {
-                            core.onExitSearch()
-                            isSearchCollapsed = false
-                            onResetSearchScroll()
-                        },
-                        onExpand = {
-                            isSearchCollapsed = false
-                            onResetSearchScroll()
-                        },
-                    )
-
-                    val queryTarget = core.queryTarget
-
-                    SearchInputBar(
-                        isSearchCollapsed = isSearchCollapsed,
-                        query = core.query,
-                        onQueryChange = core.onQueryChange,
-                        onSearch = core.onSearch,
-                        onSauceNao = launchPickPhoto,
-                    )
-
-                    if (core.isSearching && core.query.isNotBlank()) {
-                        SearchResultFilterBar(
-                            isSearchCollapsed = isSearchCollapsed,
-                            searchTypes = searchTypes,
-                            searchTypeIndex = core.searchTypeIndex,
-                            onSearchTypeSelected = core.onSearchTypeSelected,
-                            sort = core.sort,
-                            onSortClick = core.onSortClick,
-                            searchAiType = currentFilterState.searchAiType,
-                            onAiTypeClick = core.onAiTypeClick,
-                            bookmarkThreshold = currentFilterState.bookmarkThreshold,
-                            onClearBookmarkThreshold = core.onClearBookmarkThreshold,
-                            hasActiveFilters = currentFilterState.hasActiveFilters,
-                            onOpenFilter = { showFilterSheet = true },
+    // 页面场景采样源下放给内容区：SauceNao 抽屉与筛选抽屉的玻璃材质需要
+    // 「页面与顶栏在内、弹层自身在外」的 Backdrop，由页面已持有的同一实例提供。
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                BlurredBar(
+                    backdrop = backdrop,
+                    scrollBehavior = scrollBehavior,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SearchTopAppBar(
+                            title = currentTopBarTitle,
+                            scrollBehavior = scrollBehavior,
                             backdrop = backdrop,
+                            isSearching = core.isSearching,
+                            isSearchCollapsed = isSearchCollapsed,
+                            onBack = {
+                                core.onExitSearch()
+                                isSearchCollapsed = false
+                                onResetSearchScroll()
+                            },
+                            onExpand = {
+                                isSearchCollapsed = false
+                                onResetSearchScroll()
+                            },
                         )
+
+                        val queryTarget = core.queryTarget
+
+                        SearchInputBar(
+                            isSearchCollapsed = isSearchCollapsed,
+                            query = core.query,
+                            onQueryChange = core.onQueryChange,
+                            onSearch = core.onSearch,
+                            onSauceNao = launchPickPhoto,
+                        )
+
+                        if (core.isSearching && core.query.isNotBlank()) {
+                            SearchResultFilterBar(
+                                isSearchCollapsed = isSearchCollapsed,
+                                searchTypes = searchTypes,
+                                searchTypeIndex = core.searchTypeIndex,
+                                onSearchTypeSelected = core.onSearchTypeSelected,
+                                sort = core.sort,
+                                onSortClick = core.onSortClick,
+                                searchAiType = currentFilterState.searchAiType,
+                                onAiTypeClick = core.onAiTypeClick,
+                                bookmarkThreshold = currentFilterState.bookmarkThreshold,
+                                onClearBookmarkThreshold = core.onClearBookmarkThreshold,
+                                hasActiveFilters = currentFilterState.hasActiveFilters,
+                                onOpenFilter = { showFilterSheet = true },
+                                backdrop = backdrop,
+                            )
+                        }
                     }
                 }
-            }
-        },
-    ) { paddingValues ->
-        val contentTopPadding = paddingValues.calculateTopPadding() + 8.dp
-        val effectiveContentPadding = PaddingValues(
-            start = 8.dp,
-            top = contentTopPadding,
-            end = 8.dp,
-            bottom = bottomBarPadding,
-        )
+            },
+        ) { paddingValues ->
+            val contentTopPadding = paddingValues.calculateTopPadding() + 8.dp
+            val effectiveContentPadding = PaddingValues(
+                start = 8.dp,
+                top = contentTopPadding,
+                end = 8.dp,
+                bottom = bottomBarPadding,
+            )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colorScheme.surface)
-                .blurBackdropSource(backdrop)
-                .nestedScroll(searchNestedScrollConnection),
-        ) {
-            if (core.isSearching && core.query.isNotBlank()) {
-                when (core.searchTypeIndex) {
-                    0 -> SearchIllustResultGrid(
-                        query = core.query,
-                        sort = core.sort,
-                        filterState = currentFilterState,
-                        repository = repository,
-                        banRepository = banRepository,
-                        settingsRepository = settingsRepository,
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorScheme.surface)
+                    .blurBackdropSource(backdrop)
+                    .nestedScroll(searchNestedScrollConnection),
+            ) {
+                if (core.isSearching && core.query.isNotBlank()) {
+                    when (core.searchTypeIndex) {
+                        0 -> SearchIllustResultGrid(
+                            query = core.query,
+                            sort = core.sort,
+                            filterState = currentFilterState,
+                            repository = repository,
+                            banRepository = banRepository,
+                            settingsRepository = settingsRepository,
+                            onIllustClick = onIllustClick,
+                            scrollBehavior = scrollBehavior,
+                            gridState = illustGridState,
+                            contentPadding = effectiveContentPadding,
+                        )
+                        1 -> SearchUserResultList(
+                            query = core.query,
+                            repository = repository,
+                            settingsRepository = settingsRepository,
+                            onUserClick = onUserClick,
+                            scrollBehavior = scrollBehavior,
+                            listState = userListState,
+                            contentPadding = effectiveContentPadding,
+                        )
+                        2 -> SearchNovelResultList(
+                            query = core.query,
+                            novelRepository = novelRepository,
+                            onNovelClick = onNovelClick,
+                            onUserClick = onUserClick,
+                            scrollBehavior = scrollBehavior,
+                            listState = novelListState,
+                            contentPadding = effectiveContentPadding,
+                        )
+                    }
+
+                    if (showFilterSheet) {
+                        SearchFilterBottomSheet(
+                            onDismissRequest = { showFilterSheet = false },
+                            filterState = currentFilterState,
+                            onApply = core.onApplyFilters,
+                        )
+                    }
+                } else {
+                    SearchSuggestions(
+                        trendTags = core.trendTags.orEmpty(),
+                        searchHistory = core.searchHistory,
+                        isLoadingTrend = core.isTrendLoading,
+                        trendError = core.trendError,
+                        scrollBehavior = scrollBehavior,
+                        listState = suggestionsListState,
+                        contentPadding = PaddingValues(
+                            start = 0.dp,
+                            top = contentTopPadding,
+                            end = 0.dp,
+                            bottom = LocalBottomBarContentPadding.current,
+                        ),
+                        queryTarget = core.queryTarget,
+                        onIllustIdClick = onIllustClick,
+                        onUserIdClick = onUserClick,
+                        onTagClick = core.onTagClick,
+                        onHistoryRemove = core.onHistoryRemove,
+                        onClearHistory = core.onClearHistory,
+                        onRetryTrend = core.onRetryTrend,
+                    )
+                }
+
+                if (showSauceNaoSheet) {
+                    SauceNaoBottomSheet(
+                        isLoading = isSauceNaoLoading,
+                        error = sauceNaoError,
+                        results = sauceNaoResults,
+                        onDismissRequest = { showSauceNaoSheet = false },
+                        onRetry = {
+                            currentSauceNaoBytes?.let { bytes ->
+                                performSauceNaoSearch(bytes, currentSauceNaoName)
+                            } ?: launchPickPhoto()
+                        },
+                        onPickAnother = launchPickPhoto,
                         onIllustClick = onIllustClick,
-                        scrollBehavior = scrollBehavior,
-                        gridState = illustGridState,
-                        contentPadding = effectiveContentPadding,
-                    )
-                    1 -> SearchUserResultList(
-                        query = core.query,
-                        repository = repository,
-                        settingsRepository = settingsRepository,
-                        onUserClick = onUserClick,
-                        scrollBehavior = scrollBehavior,
-                        listState = userListState,
-                        contentPadding = effectiveContentPadding,
-                    )
-                    2 -> SearchNovelResultList(
-                        query = core.query,
-                        novelRepository = novelRepository,
-                        onNovelClick = onNovelClick,
-                        onUserClick = onUserClick,
-                        scrollBehavior = scrollBehavior,
-                        listState = novelListState,
-                        contentPadding = effectiveContentPadding,
                     )
                 }
-
-                if (showFilterSheet) {
-                    SearchFilterBottomSheet(
-                        onDismissRequest = { showFilterSheet = false },
-                        filterState = currentFilterState,
-                        onApply = core.onApplyFilters,
-                    )
-                }
-            } else {
-                SearchSuggestions(
-                    trendTags = core.trendTags.orEmpty(),
-                    searchHistory = core.searchHistory,
-                    isLoadingTrend = core.isTrendLoading,
-                    trendError = core.trendError,
-                    scrollBehavior = scrollBehavior,
-                    listState = suggestionsListState,
-                    contentPadding = PaddingValues(
-                        start = 0.dp,
-                        top = contentTopPadding,
-                        end = 0.dp,
-                        bottom = LocalBottomBarContentPadding.current,
-                    ),
-                    queryTarget = core.queryTarget,
-                    onIllustIdClick = onIllustClick,
-                    onUserIdClick = onUserClick,
-                    onTagClick = core.onTagClick,
-                    onHistoryRemove = core.onHistoryRemove,
-                    onClearHistory = core.onClearHistory,
-                    onRetryTrend = core.onRetryTrend,
-                )
-            }
-
-            if (showSauceNaoSheet) {
-                SauceNaoBottomSheet(
-                    isLoading = isSauceNaoLoading,
-                    error = sauceNaoError,
-                    results = sauceNaoResults,
-                    onDismissRequest = { showSauceNaoSheet = false },
-                    onRetry = {
-                        currentSauceNaoBytes?.let { bytes ->
-                            performSauceNaoSearch(bytes, currentSauceNaoName)
-                        } ?: launchPickPhoto()
-                    },
-                    onPickAnother = launchPickPhoto,
-                    onIllustClick = onIllustClick,
-                )
             }
         }
     }

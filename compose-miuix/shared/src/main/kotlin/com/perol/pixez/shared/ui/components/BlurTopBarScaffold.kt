@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -40,6 +41,9 @@ fun BlurTopBarScaffold(
 ) {
     val strings = LocalStrings.current
     ProvideTransitionViewportScope {
+        // 页面级场景采样源下放给内容区：玻璃弹层（GlassBottomSheet / Glass 菜单 / GlassSegmentedTabRow）
+        // 需要「页面与顶栏在内、弹层自身在外」的 Backdrop，由调用页已持有的同一实例提供。
+        CompositionLocalProvider(LocalBackdrop provides backdrop) {
         Scaffold(
         modifier = modifier,
         topBar = {
@@ -73,5 +77,6 @@ fun BlurTopBarScaffold(
         },
         content = content,
     )
+        }
     }
 }

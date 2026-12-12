@@ -3,6 +3,7 @@ package com.perol.pixez.shared.ui.screens
 import io.github.aakira.napier.Napier
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -46,7 +47,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -202,7 +203,8 @@ fun DownloadSettingScreen(
                                 )
                             }
                         }
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.dialogSaveMode,
                             items = saveModeOptions,
                             selectedIndex = saveModeIndex,
@@ -278,7 +280,8 @@ fun DownloadSettingScreen(
                             summary = format,
                             onClick = { showFormatDialog = true },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.dialogTaskCount,
                             items = taskCountOptions,
                             selectedIndex = (maxRunningTask - 1).coerceIn(0, taskCountOptions.lastIndex),

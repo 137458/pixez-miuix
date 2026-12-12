@@ -1,12 +1,19 @@
 /**
- * [IllustDetailTopBar]「更多操作」下拉菜单条目构建。
+ * [IllustDetailTopBar]「更多操作」玻璃菜单条目构建。
  *
- * 本文件只把参数映射为 [DropdownEntry] 列表；弹层外观与关闭行为由
- * `IllustDetailTopBar` 内的材质菜单容器负责，复制 / 分享 / 屏蔽的协程逻辑集中在此。
+ * 本文件只把参数映射为菜单行模型；弹层外观与关闭行为由
+ * `IllustDetailTopBar` 内的玻璃弹层负责，复制 / 分享 / 屏蔽的协程逻辑集中在此。
+ *
+ * 条目图标以 [ImageVector] 承载：玻璃菜单行 `GlassPopupItem` 只接受 ImageVector，
+ * 不接受 Miuix `DropdownItem` 的 @Composable 图标闭包。
  */
 
 package com.perol.pixez.shared.ui.components
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import coil3.PlatformContext
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.repository.BanRepository
@@ -20,9 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.Copy
@@ -32,7 +38,37 @@ import top.yukonga.miuix.kmp.icon.extended.Share
 import top.yukonga.miuix.kmp.icon.extended.Show
 
 /**
- * 构建「更多操作」下拉菜单条目，按功能分三组（组间分隔线由 Miuix 弹层内置）：
+ * 玻璃菜单的单行条目：文案 + 图标 + 点击动作。
+ */
+internal class IllustDetailMoreMenuRow(
+    val text: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+/**
+ * 一组玻璃菜单行；组与组之间由弹层内容绘制 [GlassMenuDivider]。
+ */
+internal class IllustDetailMoreMenuGroup(
+    val rows: List<IllustDetailMoreMenuRow>,
+)
+
+/**
+ * 玻璃菜单的组间分隔线，间距与粗细取菜单组件的默认值。
+ */
+@Composable
+internal fun GlassMenuDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(
+            horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+            vertical = GlassPopupDefaults.DividerPaddingVertical,
+        ),
+        thickness = GlassPopupDefaults.DividerThickness,
+    )
+}
+
+/**
+ * 构建「更多操作」菜单条目，按功能分三组：
  * 复制信息 / 复制图片 / 复制链接；分享作品 / 浏览器打开 / SauceNao 搜图；屏蔽作品与屏蔽画师（作品未屏蔽时）。
  */
 internal fun buildIllustDetailMoreMenuEntries(
@@ -47,13 +83,13 @@ internal fun buildIllustDetailMoreMenuEntries(
     context: PlatformContext,
     coroutineScope: CoroutineScope,
     copyInfoTemplate: String = SettingsRepository.DEFAULT_COPY_TEXT_FORMAT,
-): List<DropdownEntry> = buildList {
+): List<IllustDetailMoreMenuGroup> = buildList {
     add(
-        DropdownEntry(
-            items = listOf(
-                DropdownItem(
+        IllustDetailMoreMenuGroup(
+            rows = listOf(
+                IllustDetailMoreMenuRow(
                     text = strings.menuCopyInfo,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Copy, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Copy,
                     onClick = {
                         val text = buildIllustCopyInfo(illust, copyInfoTemplate)
                         runClipboardShare(
@@ -63,9 +99,9 @@ internal fun buildIllustDetailMoreMenuEntries(
                         ) { clipboard.copy(text) }
                     },
                 ),
-                DropdownItem(
+                IllustDetailMoreMenuRow(
                     text = strings.menuCopyImage,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Show, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Show,
                     onClick = {
                         coroutineScope.launch {
                             suspendRunClipboardShare(
@@ -86,9 +122,9 @@ internal fun buildIllustDetailMoreMenuEntries(
                         }
                     },
                 ),
-                DropdownItem(
+                IllustDetailMoreMenuRow(
                     text = strings.menuCopyLink,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Link, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Link,
                     onClick = {
                         val link = buildIllustShareLink(illust)
                         runClipboardShare(
@@ -102,11 +138,11 @@ internal fun buildIllustDetailMoreMenuEntries(
         ),
     )
     add(
-        DropdownEntry(
-            items = listOf(
-                DropdownItem(
+        IllustDetailMoreMenuGroup(
+            rows = listOf(
+                IllustDetailMoreMenuRow(
                     text = strings.share,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Share, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Share,
                     onClick = {
                         val link = buildIllustShareLink(illust)
                         runClipboardShare(
@@ -116,16 +152,16 @@ internal fun buildIllustDetailMoreMenuEntries(
                         ) { share.share(link, illust.title) }
                     },
                 ),
-                DropdownItem(
+                IllustDetailMoreMenuRow(
                     text = strings.openInBrowser,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Link, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Link,
                     onClick = {
                         openSafeUrl(buildIllustShareLink(illust), strings, onError = { onToast(ToastData(it, ToastType.Error)) })
                     },
                 ),
-                DropdownItem(
+                IllustDetailMoreMenuRow(
                     text = strings.menuSauceNao,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Search, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Search,
                     onClick = {
                         val imgUrl = illust.imageUrls.medium.ifEmpty { illust.imageUrls.large }
                         val sauceUrl = buildSauceNaoUrl(imgUrl)
@@ -137,11 +173,11 @@ internal fun buildIllustDetailMoreMenuEntries(
     )
     if (!isBanned) {
         add(
-            DropdownEntry(
-                items = listOf(
-                    DropdownItem(
+            IllustDetailMoreMenuGroup(
+                rows = listOf(
+                    IllustDetailMoreMenuRow(
                         text = strings.menuBanWork,
-                        icon = { modifier -> Icon(imageVector = MiuixIcons.Blocklist, contentDescription = null, modifier = modifier) },
+                        icon = MiuixIcons.Blocklist,
                         onClick = {
                             coroutineScope.launch {
                                 suspendRunCatchingNonCancel {
@@ -156,9 +192,9 @@ internal fun buildIllustDetailMoreMenuEntries(
                             }
                         },
                     ),
-                    DropdownItem(
+                    IllustDetailMoreMenuRow(
                         text = strings.menuBanUser,
-                        icon = { modifier -> Icon(imageVector = MiuixIcons.Blocklist, contentDescription = null, modifier = modifier) },
+                        icon = MiuixIcons.Blocklist,
                         onClick = {
                             coroutineScope.launch {
                                 suspendRunCatchingNonCancel {

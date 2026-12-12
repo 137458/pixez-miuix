@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.screens
 
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
@@ -137,7 +138,8 @@ fun LayoutSettingScreen(
 
                 item {
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.dialogDisplayMode,
                             items = displayModeLabels,
                             selectedIndex = displayMode.coerceIn(0, displayModeLabels.lastIndex),
@@ -170,7 +172,8 @@ fun LayoutSettingScreen(
                                 },
                             )
                         } else {
-                            OverlayDropdownPreference(
+                            GlassDropdownPreference(
+                                backdrop = LocalBackdrop.current,
                                 title = strings.crossCountPortrait,
                                 items = crossCountOptions,
                                 selectedIndex = (crossCount - 2).coerceIn(0, crossCountOptions.lastIndex),
@@ -205,7 +208,8 @@ fun LayoutSettingScreen(
                                 },
                             )
                         } else {
-                            OverlayDropdownPreference(
+                            GlassDropdownPreference(
+                                backdrop = LocalBackdrop.current,
                                 title = strings.crossCountLandscape,
                                 items = crossCountOptions,
                                 selectedIndex = (hCrossCount - 2).coerceIn(0, crossCountOptions.lastIndex),

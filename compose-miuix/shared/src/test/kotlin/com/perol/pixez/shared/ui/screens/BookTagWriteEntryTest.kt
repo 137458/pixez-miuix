@@ -52,7 +52,7 @@ class BookTagWriteEntryTest {
     fun `两皮肤详情页标签长按菜单提供屏蔽与收藏标签并写入 bookTagList`() {
         val miuixChip = locateSharedSourceFile("ui/screens/IllustDetailInfoSection.kt").readText()
         assertTrue(miuixChip.contains("combinedClickable("), "MIUIX 标签 chip 必须支持长按")
-        assertTrue(miuixChip.contains("WindowBottomSheet("), "MIUIX 标签长按菜单必须走 WindowBottomSheet")
+        assertTrue(miuixChip.contains("GlassBottomSheet("), "MIUIX 标签长按菜单必须走 GlassBottomSheet")
         assertTrue(miuixChip.contains("strings.menuBanTag"), "MIUIX 菜单必须提供屏蔽标签项")
         assertTrue(miuixChip.contains("strings.settingBookTags"), "MIUIX 菜单必须提供收藏标签项")
 

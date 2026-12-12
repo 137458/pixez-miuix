@@ -32,7 +32,7 @@ import coil3.compose.AsyncImage
 import com.perol.pixez.shared.data.model.SauceNaoParser
 import com.perol.pixez.shared.data.model.SauceNaoResult
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
-import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -44,12 +44,14 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 
 /**
  * SauceNAO 以图搜图底部抽屉面板。
  * 遵循 MIUIX 设计规范，支持展示上传进度、异常重试与解析后的作品结果列表。
+ * 弹层渲染在根 Scaffold 的弹层槽里：搜索页作为一级页面时悬浮导航栏绘制在页面 Scaffold 之上，
+ * 页面级弹层必然被其遮挡，只有根弹层槽才能完整压在导航栏之上；材质采样页面场景 backdrop。
  */
 @Composable
 internal fun SauceNaoBottomSheet(
@@ -63,14 +65,14 @@ internal fun SauceNaoBottomSheet(
 ) {
     val strings = LocalStrings.current
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // 悬浮底栏绘制在抽屉之上，底部需额外让出底栏高度，避免操作按钮被遮挡。
-    val bottomBarClearance = LocalBottomBarContentPadding.current
 
-    OverlayBottomSheet(
+    GlassBottomSheet(
         show = true,
-        title = strings.menuSauceNao,
         onDismissRequest = onDismissRequest,
-    ) {
+        backdrop = LocalBackdrop.current,
+        title = strings.menuSauceNao,
+        renderInRootScaffold = true,
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -78,7 +80,7 @@ internal fun SauceNaoBottomSheet(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = 16.dp + navBarBottom + bottomBarClearance,
+                    bottom = 16.dp + navBarBottom,
                 ),
         ) {
             when {

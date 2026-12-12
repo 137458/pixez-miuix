@@ -35,9 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +55,7 @@ import com.perol.pixez.shared.ui.LocalNovelRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.BlurredBar
+import com.perol.pixez.shared.ui.components.GlassMenuDivider
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -80,9 +85,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -90,6 +92,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Copy
@@ -99,7 +103,6 @@ import top.yukonga.miuix.kmp.icon.extended.Link
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Share
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface NovelViewState {
@@ -173,6 +176,8 @@ fun NovelViewerScreen(
     // 收藏状态为 UI 本地可变状态，详情接口返回只做初值。
     var isBookmarked by remember(novelId) { mutableStateOf(false) }
     var showMoreMenu by remember(novelId) { mutableStateOf(false) }
+    // 「更多」按钮在窗口坐标下的边界：玻璃弹层以此为展开起点。
+    var moreAnchorBounds by remember(novelId) { mutableStateOf(Rect.Zero) }
 
     // 字号持久化与微调（基准 AppConstants.Novel.DEFAULT_FONT_SIZE_SP，范围 MIN_FONT_SIZE_SP ~ MAX_FONT_SIZE_SP）
     var fontSizeSp by remember(settings.novelFontSize) {
@@ -277,6 +282,8 @@ fun NovelViewerScreen(
     val webTitle = (state as? NovelViewState.Success)?.data?.title
 
     ProvideTransitionViewportScope {
+    // 玻璃弹层需要与页面同尺寸的宿主（整页点外关闭、按窗口坐标定位）。
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             BlurredBar(
@@ -339,35 +346,16 @@ fun NovelViewerScreen(
                         }
                         // 更多：字号、复制正文、分享与浏览器打开收进下拉菜单，
                         // 顶栏只保留评论 / 收藏 / 更多 3 个动作，避免窄屏挤压标题。
-                        IconButton(onClick = { showMoreMenu = !showMoreMenu }) {
+                        IconButton(
+                            onClick = { showMoreMenu = !showMoreMenu },
+                            modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
+                        ) {
                             Icon(
                                 imageVector = MiuixIcons.More,
                                 contentDescription = strings.menuMoreActions,
                             )
                         }
                     },
-                )
-                // 更多菜单：锚定顶栏、于栏下展开；遮罩、进出场与点外关闭由 Miuix 弹层接管
-                // （对齐 IllustDetailTopBar 的更多菜单范式）。
-                OverlayDropdownPopup(
-                    entries = buildNovelReaderMoreMenuEntries(
-                        strings = strings,
-                        fontSizeSp = fontSizeSp,
-                        currentText = (state as? NovelViewState.Success)?.data?.text,
-                        novelId = novelId,
-                        onFontSizeChange = { nextFontSizeSp ->
-                            fontSizeSp = nextFontSizeSp
-                            settings.novelFontSize = nextFontSizeSp
-                        },
-                        onToast = toastSink,
-                    ),
-                    show = showMoreMenu,
-                    onDismiss = { showMoreMenu = false },
-                    onDismissFinished = {},
-                    maxHeight = null,
-                    dropdownColors = DropdownDefaults.dropdownColors(),
-                    renderInRootScaffold = true,
-                    collapseOnSelection = true,
                 )
             }
         },
@@ -612,6 +600,41 @@ fun NovelViewerScreen(
             }
         }
     }
+    // 更多玻璃菜单：紧贴顶栏「更多」按钮下沿展开（右对齐），材质采样页面 backdrop。
+    GlassDropdownPopup(
+        show = showMoreMenu,
+        onDismissRequest = { showMoreMenu = false },
+        // 库按锚点上沿对齐面板：把锚点上沿下移到按钮底边，菜单即紧贴按钮下方。
+        anchorBounds = moreAnchorBounds.copy(top = moreAnchorBounds.bottom),
+        backdrop = backdrop,
+    ) {
+        buildNovelReaderMoreMenuEntries(
+            strings = strings,
+            fontSizeSp = fontSizeSp,
+            currentText = (state as? NovelViewState.Success)?.data?.text,
+            novelId = novelId,
+            onFontSizeChange = { nextFontSizeSp ->
+                fontSizeSp = nextFontSizeSp
+                settings.novelFontSize = nextFontSizeSp
+            },
+            onToast = toastSink,
+        ).forEachIndexed { groupIndex, group ->
+            if (groupIndex > 0) GlassMenuDivider()
+            group.rows.forEach { row ->
+                GlassPopupItem(
+                    text = row.text,
+                    icon = row.icon,
+                    summary = row.summary,
+                    enabled = row.enabled,
+                    onClick = {
+                        showMoreMenu = false
+                        row.onClick?.invoke()
+                    },
+                )
+            }
+        }
+    }
+    }
     }
 }
 
@@ -750,6 +773,24 @@ private fun NovelEmbeddedImage(
 }
 
 /**
+ * 阅读器玻璃菜单的单行条目；图标以 [ImageVector] 承载，供 `GlassPopupItem` 渲染。
+ */
+private class NovelReaderMoreMenuRow(
+    val text: String,
+    val icon: ImageVector? = null,
+    val summary: String? = null,
+    val enabled: Boolean = true,
+    val onClick: (() -> Unit)? = null,
+)
+
+/**
+ * 一组阅读器菜单行；组间由玻璃菜单绘制分隔线。
+ */
+private class NovelReaderMoreMenuGroup(
+    val rows: List<NovelReaderMoreMenuRow>,
+)
+
+/**
  * 阅读器更多菜单：字号档位与正文操作收进下拉，顶栏只留核心动作。
  * 字号项超出上下限时置灰，避免点击无反馈。
  */
@@ -760,16 +801,16 @@ private fun buildNovelReaderMoreMenuEntries(
     novelId: Long,
     onFontSizeChange: (Float) -> Unit,
     onToast: (ToastData) -> Unit,
-): List<DropdownEntry> = buildList {
+): List<NovelReaderMoreMenuGroup> = buildList {
     add(
-        DropdownEntry(
-            items = listOf(
-                DropdownItem(
+        NovelReaderMoreMenuGroup(
+            rows = listOf(
+                NovelReaderMoreMenuRow(
                     text = strings.novelFontSize,
-                    enabled = false,
                     summary = fontSizeSp.toInt().toString() + " sp",
+                    enabled = false,
                 ),
-                DropdownItem(
+                NovelReaderMoreMenuRow(
                     text = strings.novelFontSmaller,
                     enabled = fontSizeSp > AppConstants.Novel.MIN_FONT_SIZE_SP,
                     onClick = {
@@ -778,7 +819,7 @@ private fun buildNovelReaderMoreMenuEntries(
                         )
                     },
                 ),
-                DropdownItem(
+                NovelReaderMoreMenuRow(
                     text = strings.novelFontLarger,
                     enabled = fontSizeSp < AppConstants.Novel.MAX_FONT_SIZE_SP,
                     onClick = {
@@ -791,11 +832,11 @@ private fun buildNovelReaderMoreMenuEntries(
         ),
     )
     add(
-        DropdownEntry(
-            items = listOf(
-                DropdownItem(
+        NovelReaderMoreMenuGroup(
+            rows = listOf(
+                NovelReaderMoreMenuRow(
                     text = strings.copy,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Copy, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Copy,
                     onClick = {
                         if (!currentText.isNullOrBlank()) {
                             com.perol.pixez.shared.platform.IllustClipboard().copy(currentText)
@@ -803,9 +844,9 @@ private fun buildNovelReaderMoreMenuEntries(
                         }
                     },
                 ),
-                DropdownItem(
+                NovelReaderMoreMenuRow(
                     text = strings.share,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Share, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Share,
                     onClick = {
                         com.perol.pixez.shared.platform.IllustShare().share(
                             AppConstants.Urls.pixivNovelUrl(novelId),
@@ -813,9 +854,9 @@ private fun buildNovelReaderMoreMenuEntries(
                         )
                     },
                 ),
-                DropdownItem(
+                NovelReaderMoreMenuRow(
                     text = strings.openInBrowser,
-                    icon = { modifier -> Icon(imageVector = MiuixIcons.Link, contentDescription = null, modifier = modifier) },
+                    icon = MiuixIcons.Link,
                     onClick = {
                         openSafeUrl(
                             AppConstants.Urls.pixivNovelUrl(novelId),

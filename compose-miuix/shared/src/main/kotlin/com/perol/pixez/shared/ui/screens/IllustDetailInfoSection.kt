@@ -34,6 +34,7 @@ import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.IllustTag
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.HtmlCaptionText
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
@@ -41,13 +42,13 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
  * 作品详情页的信息卡片区块：作品信息卡、简介卡、标签卡与互动卡，以及标签胶囊 [TagCapsuleChip]。
@@ -343,11 +344,14 @@ internal fun IllustDetailTagsCard(
         }
     }
     menuTag?.let { tag ->
-        WindowBottomSheet(
+        GlassBottomSheet(
             show = true,
-            title = tag.name,
             onDismissRequest = { menuTag = null },
-        ) {
+            backdrop = LocalBackdrop.current,
+            title = tag.name,
+            // 标签卡片在详情页内容区内，由详情页自身的 Scaffold 承载弹层。
+            renderInRootScaffold = false,
+        ) { _ ->
             Column {
                 BasicComponent(
                     title = strings.menuBanTag,

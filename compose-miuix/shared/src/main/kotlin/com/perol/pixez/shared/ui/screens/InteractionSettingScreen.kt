@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.screens
 
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -33,7 +34,7 @@ import com.perol.pixez.shared.ui.navigation.animation.system.label
 import com.perol.pixez.shared.ui.navigation.animation.system.resolveSystemCardTransitionSummary
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.foundation.background
 
@@ -142,24 +143,26 @@ fun InteractionSettingScreen(
                                 settingsRepository.longPressSaveConfirm = checked
                             },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.settingWelcomePage,
                             summary = strings.settingWelcomePageSummary,
                             items = welcomePageLabels,
                             selectedIndex = welcomePageSelectedIndex,
                             onSelectedIndexChange = { index ->
-                                val selected = welcomePageValues.getOrNull(index) ?: return@OverlayDropdownPreference
+                                val selected = welcomePageValues.getOrNull(index) ?: return@GlassDropdownPreference
                                 welcomePageType = selected
                                 settingsRepository.welcomePageType = selected
                             },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.systemCardTransitionTitle,
                             summary = systemCardSummary,
                             items = systemCardOptions,
                             selectedIndex = systemCardSelectedIndex,
                             onSelectedIndexChange = { index ->
-                                val selected = SystemCardTransitionPreferenceOptions.getOrNull(index) ?: return@OverlayDropdownPreference
+                                val selected = SystemCardTransitionPreferenceOptions.getOrNull(index) ?: return@GlassDropdownPreference
                                 systemCardPreference = selected
                                 settingsRepository.systemCardTransitionPreference = selected
                             },

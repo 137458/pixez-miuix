@@ -9,20 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,15 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
@@ -56,11 +44,10 @@ import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.FileSystem
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 /**
  * 作品详情页沉浸式顶栏：
@@ -94,138 +81,83 @@ fun IllustDetailTopBar(
     val share = remember { IllustShare() }
 
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
+    // 「更多」按钮在窗口坐标下的边界：玻璃弹层以此为展开起点，由按钮布局时回填。
+    var moreAnchorBounds by remember { mutableStateOf(Rect.Zero) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        // 1. 底层全宽毛玻璃背景（随滚动进度平滑淡入淡出）
-        BlurredBar(
-            backdrop = detailBackdrop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = collapseProgress },
+    // 外层整页宿主：玻璃弹层按窗口坐标定位、且需要整页点外关闭，宿主必须与页面同尺寸。
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 顶栏本体沿用调用方传入的 modifier：顶栏遮挡边界仍按顶栏上报，不被整页宿主撑高。
+        Box(
+            modifier = modifier
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(
+            // 1. 底层全宽毛玻璃背景（随滚动进度平滑淡入淡出）
+            BlurredBar(
+                backdrop = detailBackdrop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(56.dp),
+                    .graphicsLayer { alpha = collapseProgress },
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(56.dp),
+                )
+            }
+
+            // 2. 顶栏主体内容行
+            IllustDetailTopBarHeader(
+                collapseProgress = collapseProgress,
+                illust = illust,
+                detailBackdrop = detailBackdrop,
+                isBookmarked = isBookmarked,
+                isBookmarkLoading = isBookmarkLoading,
+                bookmarkHeartScale = bookmarkHeartScale,
+                onBookmarkClick = onBookmarkClick,
+                isDownloading = isDownloading,
+                onDownloadClick = onDownloadClick,
+                onBack = onBack,
+                onMoreClick = { showMoreMenu = !showMoreMenu },
+                onMoreBounds = { moreAnchorBounds = it },
             )
         }
 
-        // 2. 顶栏主体内容行
-        IllustDetailTopBarHeader(
-            collapseProgress = collapseProgress,
-            illust = illust,
-            detailBackdrop = detailBackdrop,
-            isBookmarked = isBookmarked,
-            isBookmarkLoading = isBookmarkLoading,
-            bookmarkHeartScale = bookmarkHeartScale,
-            onBookmarkClick = onBookmarkClick,
-            isDownloading = isDownloading,
-            onDownloadClick = onDownloadClick,
-            onBack = onBack,
-            onMoreClick = { showMoreMenu = !showMoreMenu },
-        )
-
-        // 3. 更多操作下拉菜单：锚定顶栏容器、展开于其下方右缘。
-        // 容器自带半透明材质、描边与投影，避免 Miuix 原生弹层的实色 surfaceContainer
-        // 在浅色主题下呈现为无材质的大白块。
+        // 3. 更多操作玻璃菜单：以「更多」按钮下沿为锚点展开，材质由 detailBackdrop 实时采样。
         if (illust != null) {
             val settings = LocalSettingsRepository.current
-            IllustDetailMoreMenuPopup(
-                entries = buildIllustDetailMoreMenuEntries(
-                    strings = LocalStrings.current,
-                    illust = illust,
-                    isBanned = isBanned,
-                    banRepository = banRepository,
-                    onBanSuccess = onBanSuccess,
-                    onToast = onToast,
-                    clipboard = clipboard,
-                    share = share,
-                    context = context,
-                    coroutineScope = coroutineScope,
-                    copyInfoTemplate = settings.copyInfoText,
-                ),
-                show = showMoreMenu,
-                onDismiss = { showMoreMenu = false },
+            val entries = buildIllustDetailMoreMenuEntries(
+                strings = LocalStrings.current,
+                illust = illust,
+                isBanned = isBanned,
+                banRepository = banRepository,
+                onBanSuccess = onBanSuccess,
+                onToast = onToast,
+                clipboard = clipboard,
+                share = share,
+                context = context,
+                coroutineScope = coroutineScope,
+                copyInfoTemplate = settings.copyInfoText,
             )
-        }
-    }
-}
-
-/**
- * 详情页「更多操作」下拉菜单。
- *
- * 用独立 [Popup] 承载分组条目：容器为半透明主题容器色 + 细描边 + 投影，
- * 在浅色与暗色主题下都保留材质层次；点外部与返回键由 focusable 弹窗负责关闭。
- */
-@Composable
-private fun IllustDetailMoreMenuPopup(
-    entries: List<DropdownEntry>,
-    show: Boolean,
-    onDismiss: () -> Unit,
-) {
-    if (!show) return
-    val density = LocalDensity.current
-    val statusBarHeight = WindowInsets.statusBars.getTop(density)
-    val shape = RoundedCornerShape(18.dp)
-    val colorScheme = MiuixTheme.colorScheme
-    Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(
-            x = -with(density) { 12.dp.roundToPx() },
-            y = statusBarHeight + with(density) { 46.dp.roundToPx() },
-        ),
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
-    ) {
-        Column(
-            modifier = Modifier
-                .width(228.dp)
-                .shadow(elevation = 18.dp, shape = shape, clip = false)
-                .clip(shape)
-                .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.94f))
-                .border(0.5.dp, colorScheme.outline.copy(alpha = 0.18f), shape)
-                .padding(vertical = 6.dp),
-        ) {
-            entries.forEachIndexed { groupIndex, entry ->
-                if (groupIndex > 0) {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(colorScheme.dividerLine.copy(alpha = 0.5f)),
-                    )
-                }
-                entry.items.forEach { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                enabled = item.enabled,
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                            ) {
-                                onDismiss()
-                                item.onClick?.invoke()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item.icon?.let { icon ->
-                            icon(Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                        }
-                        Text(
-                            text = item.text,
-                            style = MiuixTheme.textStyles.body2,
-                            color = if (item.enabled) colorScheme.onSurface else colorScheme.disabledOnSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            // 库按锚点上沿对齐面板：把锚点上沿下移到按钮底边，菜单即紧贴按钮下方并右对齐。
+            val menuAnchorBounds = moreAnchorBounds.copy(top = moreAnchorBounds.bottom)
+            GlassDropdownPopup(
+                show = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+                anchorBounds = menuAnchorBounds,
+                backdrop = detailBackdrop,
+            ) {
+                entries.forEachIndexed { groupIndex, group ->
+                    if (groupIndex > 0) GlassMenuDivider()
+                    group.rows.forEach { row ->
+                        GlassPopupItem(
+                            text = row.text,
+                            icon = row.icon,
+                            onClick = {
+                                showMoreMenu = false
+                                row.onClick()
+                            },
                         )
                     }
                 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
@@ -21,6 +22,8 @@ import androidx.compose.ui.unit.dp
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.basic.Scaffold
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -753,6 +756,14 @@ private fun MainChildSection(
                             .fillMaxSize()
                             .transitionViewportContainer(),
                     ) {
+                // 根弹层宿主：Miuix 弹层默认渲染在根 Scaffold 的弹层槽里，只有这样玻璃底部面板才画在
+                // 悬浮导航栏之上；这里不传内边距与底色，主内容与底栏的布局保持原样。
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) { _ ->
+                Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -802,6 +813,8 @@ private fun MainChildSection(
                     }
                 }
                     }
+                    }
+                }
                 }
             }
         }

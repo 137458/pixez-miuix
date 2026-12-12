@@ -38,7 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +68,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Refresh
@@ -114,45 +119,49 @@ fun SpotlightDetailScreen(
     val share = remember { com.perol.pixez.shared.platform.IllustShare() }
 
     // toastSink 是闭包捕获的宿主回调，身份变化后旧闭包会继续向失效宿主投递，故一并入键。
-    val moreDropdownEntry = remember(article, strings, toastSink) {
-        top.yukonga.miuix.kmp.basic.DropdownEntry(
-            items = listOf(
-                top.yukonga.miuix.kmp.basic.DropdownItem(
-                    text = strings.menuCopyLink,
-                    onClick = {
-                        runClipboardShare(
-                            success = ToastData(strings.copiedToClipboard, ToastType.Success),
-                            failurePrefix = "${strings.copy}${strings.failedSuffix}",
-                            onToast = toastSink,
-                        ) { clipboard.copy(article.articleUrl) }
-                            .onFailure { Napier.w("复制文章链接失败", it) }
-                    },
-                ),
-                top.yukonga.miuix.kmp.basic.DropdownItem(
-                    text = strings.share,
-                    onClick = {
-                        runClipboardShare(
-                            success = ToastData(strings.share, ToastType.Success),
-                            failurePrefix = "${strings.share}${strings.failedSuffix}",
-                            onToast = toastSink,
-                        ) { share.share(article.articleUrl, article.pureTitle.ifBlank { article.title }) }
-                            .onFailure { Napier.w("分享文章链接失败", it) }
-                    },
-                ),
-                top.yukonga.miuix.kmp.basic.DropdownItem(
-                    text = strings.openInBrowser,
-                    onClick = { openSafeUrl(article.articleUrl, strings, onError = showErrorToast) },
-                ),
+    val moreMenuRows = remember(article, strings, toastSink) {
+        listOf(
+            SpotlightMoreMenuRow(
+                text = strings.menuCopyLink,
+                onClick = {
+                    runClipboardShare(
+                        success = ToastData(strings.copiedToClipboard, ToastType.Success),
+                        failurePrefix = "${strings.copy}${strings.failedSuffix}",
+                        onToast = toastSink,
+                    ) { clipboard.copy(article.articleUrl) }
+                        .onFailure { Napier.w("复制文章链接失败", it) }
+                },
+            ),
+            SpotlightMoreMenuRow(
+                text = strings.share,
+                onClick = {
+                    runClipboardShare(
+                        success = ToastData(strings.share, ToastType.Success),
+                        failurePrefix = "${strings.share}${strings.failedSuffix}",
+                        onToast = toastSink,
+                    ) { share.share(article.articleUrl, article.pureTitle.ifBlank { article.title }) }
+                        .onFailure { Napier.w("分享文章链接失败", it) }
+                },
+            ),
+            SpotlightMoreMenuRow(
+                text = strings.openInBrowser,
+                onClick = { openSafeUrl(article.articleUrl, strings, onError = showErrorToast) },
             ),
         )
     }
+
+    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
+    // 「更多」按钮在窗口坐标下的边界：玻璃弹层以此为展开起点。
+    var moreAnchorBounds by remember { mutableStateOf(Rect.Zero) }
 
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
 
+    // 玻璃弹层需要与页面同尺寸的宿主（整页点外关闭、按窗口坐标定位）。
+    Box(modifier = modifier.fillMaxSize()) {
     BlurTopBarScaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         title = article.pureTitle.ifBlank { article.title },
         backdrop = backdrop,
         scrollBehavior = scrollBehavior,
@@ -167,8 +176,9 @@ fun SpotlightDetailScreen(
                 }
             }
             top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.menuMoreActions) {
-                top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu(
-                    entry = moreDropdownEntry,
+                IconButton(
+                    onClick = { showMoreMenu = !showMoreMenu },
+                    modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
                 ) {
                     Icon(
                         imageVector = MiuixIcons.More,
@@ -367,8 +377,35 @@ fun SpotlightDetailScreen(
             }
         }
     }
+    }
+    // 更多玻璃菜单：紧贴顶栏「更多」按钮下沿展开（右对齐），材质采样页面 backdrop。
+    GlassDropdownPopup(
+        show = showMoreMenu,
+        onDismissRequest = { showMoreMenu = false },
+        // 库按锚点上沿对齐面板：把锚点上沿下移到按钮底边，菜单即紧贴按钮下方。
+        anchorBounds = moreAnchorBounds.copy(top = moreAnchorBounds.bottom),
+        backdrop = backdrop,
+    ) {
+        moreMenuRows.forEach { row ->
+            GlassPopupItem(
+                text = row.text,
+                onClick = {
+                    showMoreMenu = false
+                    row.onClick()
+                },
+            )
+        }
+    }
+    }
 }
-}
+
+/**
+ * 特辑更多菜单的单行条目。
+ */
+private class SpotlightMoreMenuRow(
+    val text: String,
+    val onClick: () -> Unit,
+)
 
 /**
  * 特辑顶部封面大图与标题卡片。

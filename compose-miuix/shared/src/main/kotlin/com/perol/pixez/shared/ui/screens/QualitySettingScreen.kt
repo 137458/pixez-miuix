@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.screens
 
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -28,7 +29,7 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import androidx.compose.foundation.background
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 
 /**
  * 画质与保存偏好设置页：
@@ -111,7 +112,8 @@ fun QualitySettingScreen(
                 // ── 1. 画质选择 ──
                 item {
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.feedPreviewQuality,
                             items = feedPreviewQualityOptions,
                             selectedIndex = feedPreviewQuality.coerceIn(0, feedPreviewQualityOptions.lastIndex),
@@ -120,7 +122,8 @@ fun QualitySettingScreen(
                                 settingsRepository.feedPreviewQuality = index
                             },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.pictureQuality,
                             items = detailQualityOptions,
                             selectedIndex = pictureQuality.coerceIn(0, detailQualityOptions.lastIndex),
@@ -129,7 +132,8 @@ fun QualitySettingScreen(
                                 settingsRepository.pictureQuality = index
                             },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.mangaQuality,
                             items = detailQualityOptions,
                             selectedIndex = mangaQuality.coerceIn(0, detailQualityOptions.lastIndex),
@@ -138,7 +142,8 @@ fun QualitySettingScreen(
                                 settingsRepository.mangaQuality = index
                             },
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalBackdrop.current,
                             title = strings.zoomQuality,
                             items = zoomQualityOptions,
                             selectedIndex = zoomQuality.coerceIn(0, zoomQualityOptions.lastIndex),

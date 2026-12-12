@@ -22,8 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
@@ -61,6 +64,7 @@ internal fun IllustDetailTopBarHeader(
     onDownloadClick: () -> Unit,
     onBack: () -> Unit,
     onMoreClick: () -> Unit,
+    onMoreBounds: (Rect) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     Row(
@@ -126,6 +130,7 @@ internal fun IllustDetailTopBarHeader(
             isDownloading = isDownloading,
             onDownloadClick = onDownloadClick,
             onMoreClick = onMoreClick,
+            onMoreBounds = onMoreBounds,
         )
     }
 }
@@ -147,6 +152,7 @@ internal fun IllustDetailTopBarActions(
     isDownloading: Boolean,
     onDownloadClick: () -> Unit,
     onMoreClick: () -> Unit,
+    onMoreBounds: (Rect) -> Unit = {},
 ) {
     val strings = LocalStrings.current
     Row(
@@ -204,6 +210,8 @@ internal fun IllustDetailTopBarActions(
                 onClick = onMoreClick,
                 bubbleAlpha = bubbleAlpha,
                 detailBackdrop = detailBackdrop,
+                // 玻璃菜单以按钮的窗口边界为展开起点，由按钮布局时回填给顶栏。
+                modifier = Modifier.onGloballyPositioned { onMoreBounds(it.boundsInWindow()) },
             ) {
                 Icon(
                     imageVector = MiuixIcons.More,
