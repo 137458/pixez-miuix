@@ -338,4 +338,46 @@ class HelloFeedStateTest {
         assertTrue(showAfterFailure, "静默恢复结束仍未登录时应提示登录")
         assertTrue(promptedAfterFailure)
     }
+
+    @Test
+    fun `离屏页在未登录时不弹出登录弹窗也不消耗一次性标记，仅活跃页触发一次`() {
+        // 1. 离屏页（如 HorizontalPager 预组合的动态页）：即使已判定未登录也不得抢弹，也不消耗标记。
+        val (offscreenShow, offscreenPrompted) = resolveLoginDialogOpen(
+            currentShowLoginDialog = false,
+            hasPromptedLogin = false,
+            isLoggedIn = false,
+            isPageActive = false,
+        )
+        assertFalse(offscreenShow, "离屏页不得在未登录时主动弹出登录弹窗")
+        assertFalse(offscreenPrompted, "离屏页未实际弹窗前不得消耗提示标记")
+
+        // 2. 当前可见页（如首页推荐页）：首次检测到未登录时弹出一次并标记已提示。
+        val (activeShow, activePrompted) = resolveLoginDialogOpen(
+            currentShowLoginDialog = false,
+            hasPromptedLogin = offscreenPrompted,
+            isLoggedIn = false,
+            isPageActive = true,
+        )
+        assertTrue(activeShow, "活跃页首次未登录应弹出一次登录弹窗")
+        assertTrue(activePrompted, "活跃页弹窗后应标记为已提示")
+
+        // 3. 同一主页下另一页变为可见（共享标记已消费）：不再重复弹出。
+        val (secondTabShow, secondTabPrompted) = resolveLoginDialogOpen(
+            currentShowLoginDialog = false,
+            hasPromptedLogin = activePrompted,
+            isLoggedIn = false,
+            isPageActive = true,
+        )
+        assertFalse(secondTabShow, "同一次未登录会话中已提示过时不得重复弹出第二个弹窗")
+        assertTrue(secondTabPrompted)
+
+        // 4. 离屏后再次收到已登录事件时仍应关闭已有弹窗。
+        val (reloginShow, _) = resolveLoginDialogOpen(
+            currentShowLoginDialog = true,
+            hasPromptedLogin = true,
+            isLoggedIn = true,
+            isPageActive = false,
+        )
+        assertFalse(reloginShow, "登录后无论页面是否激活都必须关闭登录弹窗")
+    }
 }

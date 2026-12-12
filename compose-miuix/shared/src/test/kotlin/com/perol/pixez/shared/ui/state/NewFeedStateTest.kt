@@ -295,4 +295,27 @@ class NewFeedStateTest {
             "可见性筛选切换应整体重建动态状态机（等价清空重拉）",
         )
     }
+
+    @Test
+    fun `算子接线守护：动态页登录提示必须受活跃页门控并与主页共享防重状态`() {
+        val newFeedSource = StateSourceReader.readUi("state/NewFeedState.kt")
+        val helloFeedSource = StateSourceReader.readUi("state/HelloFeedState.kt")
+        val rootScreensSource = StateSourceReader.readUi("navigation/RootChildScreens.kt")
+
+        assertTrue(
+            "LocalMainTabPageActive" in helloFeedSource && "rememberFeedLoginDialogState(" in newFeedSource,
+            "推荐页与动态页都必须通过共享的 rememberFeedLoginDialogState 与 LocalMainTabPageActive 判断页面可见性，避免预加载同时弹出两个登录窗",
+        )
+        assertTrue(
+            "LocalMainLoginPromptedState" in rootScreensSource &&
+                "LocalMainLoginPromptedState" in helloFeedSource,
+            "MainContent 必须向主页标签提供共享登录提示状态，防止不同标签页重复弹窗",
+        )
+        assertTrue(
+            "awaitFeedInitialSessionSync(" in newFeedSource &&
+                "readSyncedFeedSession(" in newFeedSource &&
+                "isRefreshingSession" in newFeedSource,
+            "动态页必须与推荐页共用静默恢复等待与会话解析逻辑",
+        )
+    }
 }

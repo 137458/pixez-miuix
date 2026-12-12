@@ -11,9 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import com.perol.pixez.shared.ui.components.LocalMainLoginPromptedState
 import com.perol.pixez.shared.ui.components.LocalMainTabPageActive
 import com.perol.pixez.shared.ui.state.MainFeedRestore
 import com.perol.pixez.shared.ui.skin.LocalSkinPages
@@ -95,6 +97,7 @@ internal fun MainContent(
     }
     val selectedTab by component.selectedTab.collectAsState()
     val tabGesturePosition = LocalTabGesturePosition.current
+    val mainLoginPromptedState = rememberSaveable { mutableStateOf(false) }
 
     key(isCouiSkin) {
         val initialTarget = if (selectedTab in visibleDescriptors.map { it.tab }) selectedTab else initialTab
@@ -151,9 +154,10 @@ internal fun MainContent(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val descriptor = visibleDescriptors[page]
-            // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源。
+            // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源与触发首次登录引导。
             CompositionLocalProvider(
                 LocalMainTabPageActive provides (page == pagerState.currentPage),
+                LocalMainLoginPromptedState provides mainLoginPromptedState,
             ) {
                 if (skinPages != null) {
                     // 皮肤接缝收敛在页面宿主：COUI 标签走皮肤实现，皮肤关闭时走下方 else 分支的 MIUIX 页面。

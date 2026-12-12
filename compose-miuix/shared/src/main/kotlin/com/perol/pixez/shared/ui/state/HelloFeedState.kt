@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,11 +17,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
+import com.perol.pixez.shared.data.repository.AccountRepository
 import com.perol.pixez.shared.data.repository.filterIllustsBySettings
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalIllustRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
+import com.perol.pixez.shared.ui.components.LocalMainLoginPromptedState
+import com.perol.pixez.shared.ui.components.LocalMainTabPageActive
+import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -49,17 +55,67 @@ internal fun resolveHelloFeedLoggedInState(
 /**
  * 根据最新登录态收敛登录引导弹窗状态：
  * - 会话恢复为已登录（true）时强制关闭弹窗；
- * - 首次确认未登录（false 且尚未提示过）时弹出一次；
+ * - 仅当当前标签页可见（[isPageActive]）且尚未提示过时，首次确认未登录才弹出一次并消耗标记；
+ * - 离屏预加载页保持关闭且不消耗标记，避免多标签同时弹出多个登录框；
  * - 登录态未决（null）期间保持当前弹窗状态。
  */
 internal fun resolveLoginDialogOpen(
     currentShowLoginDialog: Boolean,
     hasPromptedLogin: Boolean,
     isLoggedIn: Boolean?,
+    isPageActive: Boolean = true,
 ): Pair<Boolean, Boolean> = when (isLoggedIn) {
     true -> false to hasPromptedLogin
-    false -> if (!hasPromptedLogin) true to true else currentShowLoginDialog to true
+    false -> if (isPageActive && !hasPromptedLogin) true to true else currentShowLoginDialog to hasPromptedLogin
     null -> currentShowLoginDialog to hasPromptedLogin
+}
+
+/** 首帧等待启动静默恢复完成：软失效待恢复账号若早于启动自检协程执行，先让渡并等待恢复结束。 */
+internal suspend fun awaitFeedInitialSessionSync(accountRepository: AccountRepository) {
+    val initialUser = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
+    if (initialUser.isPendingSilentRecovery && !accountRepository.isRefreshingSession.value) {
+        yield()
+    }
+    if (accountRepository.isRefreshingSession.value && !initialUser.isLoggedIn) {
+        accountRepository.isRefreshingSession.first { !it }
+    }
+}
+
+/** 读取当前账号并解析为三态登录状态，供推荐页与动态页共用。 */
+internal suspend fun readSyncedFeedSession(
+    accountRepository: AccountRepository,
+    logTag: String,
+): Pair<AccountPersist?, Boolean?> {
+    val latestUser = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
+        .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "加载当前账号失败($logTag)" } }
+        .getOrNull()
+    val resolved = resolveHelloFeedLoggedInState(
+        account = latestUser,
+        isRefreshingSession = accountRepository.isRefreshingSession.value,
+    )
+    return latestUser to resolved
+}
+
+/** 主页未登录引导弹窗协调器：结合 [LocalMainTabPageActive] 与 [LocalMainLoginPromptedState] 防重防抢弹。 */
+@Composable
+internal fun rememberFeedLoginDialogState(isLoggedIn: Boolean?): MutableState<Boolean> {
+    val showLoginDialogState = rememberSaveable { mutableStateOf(false) }
+    val localPromptedState = rememberSaveable { mutableStateOf(false) }
+    val sharedPromptedState = LocalMainLoginPromptedState.current
+    val isPageActive = LocalMainTabPageActive.current
+
+    LaunchedEffect(isLoggedIn, isPageActive, sharedPromptedState) {
+        val promptedState = sharedPromptedState ?: localPromptedState
+        val (nextShow, nextPrompted) = resolveLoginDialogOpen(
+            currentShowLoginDialog = showLoginDialogState.value,
+            hasPromptedLogin = promptedState.value,
+            isLoggedIn = isLoggedIn,
+            isPageActive = isPageActive,
+        )
+        showLoginDialogState.value = nextShow
+        promptedState.value = nextPrompted
+    }
+    return showLoginDialogState
 }
 
 /**
@@ -98,17 +154,13 @@ internal fun rememberHelloFeedState(
     var user by remember { mutableStateOf<AccountPersist?>(null) }
     var isLoggedIn by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
-    // 未登录提示弹窗：仅当首次检测到未登录时主动弹出一次，避免旋转屏幕等场景反复打扰。
-    var showLoginDialog by rememberSaveable { mutableStateOf(false) }
-    var hasPromptedLogin by rememberSaveable { mutableStateOf(false) }
+    // 未登录提示弹窗：受活跃页与主页共享标记约束，仅首次未登录时在当前可见页弹出一次。
+    val showLoginDialogState = rememberFeedLoginDialogState(isLoggedIn)
+    var showLoginDialog by showLoginDialogState
     LaunchedEffect(accountRepository) {
         suspend fun syncSessionState() {
-            val latestUser = accountRepository.currentAccount()
+            val (latestUser, resolved) = readSyncedFeedSession(accountRepository, "HelloScreen")
             user = latestUser
-            val resolved = resolveHelloFeedLoggedInState(
-                account = latestUser,
-                isRefreshingSession = accountRepository.isRefreshingSession.value,
-            )
             if (resolved != null) {
                 isLoggedIn = resolved
                 if (resolved) {
@@ -117,15 +169,7 @@ internal fun rememberHelloFeedState(
             }
         }
 
-        val initialUser = accountRepository.currentAccount()
-        user = initialUser
-        // 软失效待恢复账号若早于 RootContent 的启动自检协程执行，先让渡一次调度，防止首帧抢跑判未登录。
-        if (initialUser.isPendingSilentRecovery && !accountRepository.isRefreshingSession.value) {
-            yield()
-        }
-        if (accountRepository.isRefreshingSession.value && !initialUser.isLoggedIn) {
-            accountRepository.isRefreshingSession.first { !it }
-        }
+        awaitFeedInitialSessionSync(accountRepository)
         syncSessionState()
 
         coroutineScope {
@@ -142,17 +186,6 @@ internal fun rememberHelloFeedState(
                 }
             }
         }
-    }
-
-    // 当登录状态检测完成且为未登录时，触发一次性登录提示弹窗；会话恢复后自动关闭弹窗。
-    LaunchedEffect(isLoggedIn) {
-        val (nextShow, nextPrompted) = resolveLoginDialogOpen(
-            currentShowLoginDialog = showLoginDialog,
-            hasPromptedLogin = hasPromptedLogin,
-            isLoggedIn = isLoggedIn,
-        )
-        showLoginDialog = nextShow
-        hasPromptedLogin = nextPrompted
     }
 
     // 过滤被屏蔽作品与画师

@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.MangaSeries
 import com.perol.pixez.shared.data.model.appendDistinct as appendDistinctSeries
-import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.repository.filterIllustsBySettings
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
@@ -28,7 +27,7 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalWatchlistRepository
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import io.github.aakira.napier.Napier
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -96,26 +95,37 @@ internal fun rememberNewFeedState(
     var currentAccount by remember { mutableStateOf<AccountPersist?>(null) }
     var isLoggedIn by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
-    // 未登录提示弹窗：仅当首次检测到未登录时主动弹出一次，避免旋转屏幕等场景反复打扰。
-    var showLoginDialog by rememberSaveable { mutableStateOf(false) }
-    var hasPromptedLogin by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        currentAccount = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-            .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "加载当前账号失败(NewScreen)" } }
-            .getOrNull()
-        isLoggedIn = currentAccount.isLoggedIn
-        accountRepository.loginEventFlow.collect {
-            currentAccount = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-                .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "登录事件后加载当前账号失败(NewScreen)" } }
-                .getOrNull()
-            isLoggedIn = currentAccount.isLoggedIn
+    // 未登录提示弹窗：复用推荐页同源的活跃页门控与主页共享防重协调，避免离屏页抢弹第二个登录窗。
+    val showLoginDialogState = rememberFeedLoginDialogState(isLoggedIn)
+    var showLoginDialog by showLoginDialogState
+    LaunchedEffect(accountRepository) {
+        suspend fun syncSessionState() {
+            val (latestUser, resolved) = readSyncedFeedSession(accountRepository, "NewScreen")
+            currentAccount = latestUser
+            if (resolved != null) {
+                isLoggedIn = resolved
+                if (resolved) {
+                    showLoginDialog = false
+                }
+            }
         }
-    }
 
-    LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn == false && !hasPromptedLogin) {
-            showLoginDialog = true
-            hasPromptedLogin = true
+        awaitFeedInitialSessionSync(accountRepository)
+        syncSessionState()
+
+        coroutineScope {
+            launch {
+                accountRepository.loginEventFlow.collect {
+                    syncSessionState()
+                }
+            }
+            launch {
+                accountRepository.isRefreshingSession.collect { refreshing ->
+                    if (!refreshing) {
+                        syncSessionState()
+                    }
+                }
+            }
         }
     }
 
