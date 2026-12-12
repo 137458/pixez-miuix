@@ -1,6 +1,7 @@
 package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,11 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,18 +35,18 @@ import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.RankingDateSelection
 import com.perol.pixez.shared.ui.state.RankingFeedRestoreCache
 import com.perol.pixez.shared.ui.state.RankingMode
 import com.perol.pixez.shared.ui.state.rememberRankingFeedState
-import top.yukonga.miuix.kmp.basic.Button
+import java.time.LocalDate
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -74,8 +75,19 @@ fun RankingScreen(
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
 
-    val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
+    val strings = LocalStrings.current
     var showDateDialog by rememberSaveable { mutableStateOf(false) }
+    // 日期滚轮草稿：每次打开弹窗按已选日期（缺省今天）重建，确认后才写回筛选状态。
+    val today = remember { LocalDate.now() }
+    var draftDate by remember(showDateDialog, dateInput) {
+        mutableStateOf(
+            RankingDateSelection.clampToRange(
+                RankingDateSelection.parseOrNull(dateInput) ?: today,
+                RankingDateSelection.earliestDate,
+                today,
+            ),
+        )
+    }
 
     ProvideTransitionViewportScope {
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
@@ -199,23 +211,33 @@ fun RankingScreen(
                 backdrop = LocalBackdrop.current,
                 title = strings.rankingDateLabel,
             ) {
-                RankingDateInput(
-                    date = dateInput,
-                    onDateChange = feed.onDateInputChange,
-                    onClear = {
-                        feed.onDateInputChange("")
-                        showDateDialog = false
-                    },
+                RankingDateWheels(
+                    date = draftDate,
+                    latest = today,
+                    onDateChange = { draftDate = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
                 )
+                if (dateInput.isNotBlank()) {
+                    TextButton(
+                        text = strings.actionClear,
+                        onClick = {
+                            feed.onDateInputChange("")
+                            showDateDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 GlassDialogDualButtons(
                     secondaryText = strings.cancel,
                     onSecondaryClick = { showDateDialog = false },
                     primaryText = strings.confirm,
-                    onPrimaryClick = { showDateDialog = false },
+                    onPrimaryClick = {
+                        feed.onDateInputChange(RankingDateSelection.format(draftDate))
+                        showDateDialog = false
+                    },
                 )
             }
         }
@@ -226,48 +248,46 @@ fun RankingScreen(
 
 
 /**
- * 排行榜日期输入区：TextField + 清空按钮。
+ * 排行榜日期选择区：Miuix [NumberPicker] 三列年月日滚轮。
  *
- * 接收 YYYY-MM-DD 格式；清空后恢复最新榜单。
+ * 可选上限固定为 [latest]（今天）：今天所在年份只滚到当月、当月只滚到当天，
+ * 往日按该月实际天数；换年/换月/换日经 [RankingDateSelection] 收敛，不会产生非法日期。
  */
 @Composable
-private fun RankingDateInput(
-    date: String,
-    onDateChange: (String) -> Unit,
-    onClear: () -> Unit,
+private fun RankingDateWheels(
+    date: LocalDate,
+    latest: LocalDate,
+    onDateChange: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strings = LocalStrings.current
-    val isValid = date.isEmpty() || date.matches(RankingDateRegex)
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextField(
-                value = date,
-                onValueChange = onDateChange,
-                label = strings.rankingDateLabel,
-                modifier = Modifier.weight(1f),
-                enabled = true,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onClear,
-                enabled = date.isNotEmpty(),
-            ) {
-                Text(strings.actionClear)
-            }
-        }
-        if (!isValid) {
-            Text(
-                text = strings.rankingDateFormatError,
-                color = MiuixTheme.colorScheme.error,
-                style = MiuixTheme.textStyles.body2,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NumberPicker(
+            value = date.year,
+            onValueChange = {
+                onDateChange(RankingDateSelection.clampToLatest(RankingDateSelection.withYear(date, it), latest))
+            },
+            modifier = Modifier.weight(1.4f),
+            range = RankingDateSelection.selectableYears(latest),
+        )
+        NumberPicker(
+            value = date.monthValue,
+            onValueChange = {
+                onDateChange(RankingDateSelection.clampToLatest(RankingDateSelection.withMonth(date, it), latest))
+            },
+            modifier = Modifier.weight(1f),
+            range = RankingDateSelection.selectableMonths(date, latest),
+        )
+        NumberPicker(
+            value = date.dayOfMonth,
+            onValueChange = {
+                onDateChange(RankingDateSelection.clampToLatest(RankingDateSelection.withDay(date, it), latest))
+            },
+            modifier = Modifier.weight(1f),
+            range = RankingDateSelection.selectableDays(date, latest),
+        )
     }
 }
-
-private val RankingDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")

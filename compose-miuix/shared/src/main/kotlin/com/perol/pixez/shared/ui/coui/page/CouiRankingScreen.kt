@@ -4,15 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,11 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.picker.CalendarPicker
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -37,7 +35,6 @@ import com.itos.coui.theme.LocalCouiContentColor
 import com.perol.pixez.shared.ui.coui.component.CouiChipTabRow
 import com.perol.pixez.shared.ui.coui.component.CouiFilterChip
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
-import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
@@ -48,9 +45,11 @@ import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
 import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.RankingDateSelection
 import com.perol.pixez.shared.ui.state.RankingFeedRestoreCache
 import com.perol.pixez.shared.ui.state.RankingMode
 import com.perol.pixez.shared.ui.state.rememberRankingFeedState
+import java.time.LocalDate
 
 /**
  * COUI 排行榜页：复用 [rememberRankingFeedState] 的分页/日期/恢复逻辑，仅替换视觉壳。
@@ -188,8 +187,8 @@ private fun CouiTopBarTextAction(
 }
 
 /**
- * 日期筛选弹窗：使用 COUI 官方 Dialog，输入区作为自定义内容，
- * 玻璃材质按能力边界自动降级为不透明。
+ * 日期筛选弹窗：COUI 官方 Dialog + [CalendarPicker]（月网格与可展开的三列年月日滚轮同源），
+ * 点选只改草稿，确认才写回筛选状态；玻璃材质按能力边界自动降级为不透明。
  */
 @Composable
 private fun CouiRankingDateDialog(
@@ -198,43 +197,44 @@ private fun CouiRankingDateDialog(
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    val scheme = CouiTheme.colorScheme
-    // 与 MIUIX 版一致：日期格式校验仅在非空时生效。
-    val isValid = date.isEmpty() || date.matches(RankingDateRegex)
+    val today = remember { LocalDate.now() }
+    var draftDate by remember(date) {
+        mutableStateOf(
+            RankingDateSelection.clampToRange(
+                RankingDateSelection.parseOrNull(date) ?: today,
+                RankingDateSelection.earliestDate,
+                today,
+            ),
+        )
+    }
     Dialog(
         onDismissRequest = onDismiss,
         visible = true,
         material = couiDialogMaterialOrNull(),
         title = strings.rankingDateLabel,
-        message = if (isValid) null else strings.rankingDateFormatError,
         placement = couiDialogPlacement(),
         confirmAction = CouiDialogAction(
             text = strings.confirm,
-            onClick = onDismiss,
+            onClick = {
+                onDateChange(RankingDateSelection.format(draftDate))
+                onDismiss()
+            },
             style = CouiDialogActionStyle.Primary,
             colors = couiPrimaryActionColors(),
         ),
         dismissAction = CouiDialogAction(text = strings.cancel, onClick = onDismiss),
     ) {
-        Row(
+        CalendarPicker(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CouiTextInput(
-                value = date,
-                onValueChange = onDateChange,
-                placeholder = strings.rankingDateLabel,
-                containerColor = scheme.surface,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = scheme.onSurface,
-                    fontSize = 15.sp,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            value = draftDate,
+            onValueChange = { draftDate = it },
+            minDate = RankingDateSelection.earliestDate,
+            maxDate = today,
+        )
+        if (date.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
             CouiDialogTextButton(
                 text = strings.actionClear,
-                enabled = date.isNotEmpty(),
                 onClick = {
                     onDateChange("")
                     onDismiss()
@@ -278,4 +278,3 @@ private fun CouiDialogTextButton(
     }
 }
 
-private val RankingDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
