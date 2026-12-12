@@ -282,7 +282,7 @@ object SystemIllustCardTransition {
 
             val windowCoordinates = capability.method == SystemCardTransitionMethod.VIVO_ONESHOT ||
                 capability.officialBoundsWindowCoordinates
-            val bounds = anchor.bounds(windowCoordinates, allowPartial = false)
+            val bounds = anchor.bounds(windowCoordinates, allowPartial = capturedImage != null)
                 ?: return rejected("source_bounds_unavailable")
 
             val sourceBackgroundColor = anchor.backgroundColorArgb
@@ -336,7 +336,7 @@ object SystemIllustCardTransition {
                 backAnimMetadata = capability.backAnimMetadata,
                 openingBounds = Rect(bounds),
                 windowCoordinates = windowCoordinates,
-                allowPartialSource = false,
+                allowPartialSource = capturedImage != null,
                 openingRadius = radius,
                 sourceAnchor = anchor,
             )
@@ -409,7 +409,7 @@ object SystemIllustCardTransition {
                         bounds,
                         radius,
                         windowCoordinates,
-                        allowPartial = false,
+                        allowPartial = capturedImage != null,
                     )
                 if (!canLaunch) return rejected("request_expired_before_launch")
 

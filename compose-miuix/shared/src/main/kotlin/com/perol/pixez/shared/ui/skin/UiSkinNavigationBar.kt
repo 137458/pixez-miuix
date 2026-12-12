@@ -9,6 +9,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiBarItem
 import com.perol.pixez.shared.ui.coui.core.CouiBottomBar
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.RootComponent
 
 /**
@@ -53,6 +54,7 @@ internal fun CouiSkinNavigationBar(
             icon = CouiIcons.Settings,
             description = strings.tabSettings,
             onClick = onClick,
+            transitionConfig = Config.Settings,
         )
     }
     val rightAccessory = onRightAccessoryClick?.let { onClick ->
@@ -60,6 +62,7 @@ internal fun CouiSkinNavigationBar(
             icon = CouiIcons.Search,
             description = strings.tabSearch,
             onClick = onClick,
+            transitionConfig = Config.Search(""),
         )
     }
     CouiBottomBar(

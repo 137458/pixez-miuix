@@ -11,6 +11,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,26 +27,48 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itos.coui.backdrop.CouiBackdrop
@@ -51,12 +76,26 @@ import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.effect.couiNavigationFeedback
 import com.itos.coui.navigation.CouiNavigationBarAction
+import com.itos.coui.navigation.CouiNavigationBarActionStyle
 import com.itos.coui.navigation.CouiNavigationBarDefaults
 import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.ui.coui.component.COUI_NAVIGATION_BAR_MIN_SDK
+import com.perol.pixez.shared.ui.navigation.Config
+import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
+import com.perol.pixez.shared.ui.navigation.animation.SharedBoundsRegistry
+import com.perol.pixez.shared.ui.navigation.animation.TransitionTarget
+import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
+import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardBackgroundColor
+import com.perol.pixez.shared.ui.navigation.animation.system.LocalSystemCardTransitionCapable
+import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardAnchorRegistry
+import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardSource
+import com.perol.pixez.shared.ui.navigation.animation.unclippedWindowRect
+import com.perol.pixez.shared.ui.navigation.toTransitionTarget
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 浮动底栏的玻璃采样源（正文视口）。
@@ -79,7 +118,76 @@ internal data class CouiBarAccessory(
     val icon: ImageVector,
     val description: String,
     val onClick: () -> Unit,
+    val transitionConfig: Config? = null,
 )
+
+private const val COUI_FLOATING_ACCESSORY_SIZE_DP = 56f
+private const val COUI_FLOATING_ACCESSORY_RADIUS_DP = 28f
+private const val COUI_FLOATING_BAR_HORIZONTAL_PADDING_DP = 16f
+private const val COUI_FLOATING_BAR_TOP_PADDING_DP = 16f
+private const val COUI_FLOATING_BAR_BOTTOM_PADDING_DP = 16f
+private const val COUI_FLOATING_BAR_GESTURE_EXTRA_BOTTOM_DP = 8f
+private const val COUI_FLOATING_CAPSULE_BASE_DP = 24f
+private const val COUI_FLOATING_ITEM_WIDTH_DP = 70f
+private const val COUI_FLOATING_ITEM_GAP_DP = 8f
+private const val COUI_FLOATING_ACTION_RESERVE_DP = 136f
+
+internal data class CouiOfficialAccessoryLayout(
+    val leftBounds: Rect,
+    val rightBounds: Rect,
+)
+
+/**
+ * 按 COUI [NavigationBar] 的实际边距与居中最宽约束计算左右 56dp 圆形附件按钮的物理矩形。
+ */
+internal fun computeCouiOfficialNavigationBarAccessoryLayout(
+    barWidthPx: Float,
+    barHeightPx: Float,
+    density: Float,
+    layoutDirection: LayoutDirection,
+    itemCount: Int,
+    tappableLeftPx: Float = 0f,
+    tappableRightPx: Float = 0f,
+    tappableBottomPx: Float = 0f,
+): CouiOfficialAccessoryLayout {
+    if (barWidthPx <= 0f || barHeightPx <= 0f || density <= 0f) {
+        return CouiOfficialAccessoryLayout(Rect.Zero, Rect.Zero)
+    }
+    val actionSizePx = COUI_FLOATING_ACCESSORY_SIZE_DP * density
+    val horizontalPaddingPx = COUI_FLOATING_BAR_HORIZONTAL_PADDING_DP * density
+    val topPaddingPx = COUI_FLOATING_BAR_TOP_PADDING_DP * density
+    val bottomGapPx = if (tappableBottomPx > 0f) 0f else COUI_FLOATING_BAR_GESTURE_EXTRA_BOTTOM_DP * density
+    val bottomPaddingPx = COUI_FLOATING_BAR_BOTTOM_PADDING_DP * density + tappableBottomPx + bottomGapPx
+
+    val safeItemCount = itemCount.coerceAtLeast(0)
+    val capsuleMaxWidthDp = COUI_FLOATING_CAPSULE_BASE_DP +
+        COUI_FLOATING_ITEM_WIDTH_DP * safeItemCount +
+        COUI_FLOATING_ITEM_GAP_DP * (safeItemCount - 1).coerceAtLeast(0)
+    val maxRowWidthPx = (capsuleMaxWidthDp + COUI_FLOATING_ACTION_RESERVE_DP) * density
+    val availableWidthPx = (barWidthPx - tappableLeftPx - tappableRightPx - horizontalPaddingPx * 2f).coerceAtLeast(0f)
+    val rowWidthPx = min(availableWidthPx, maxRowWidthPx)
+    val rowLeftPx = tappableLeftPx + horizontalPaddingPx + (availableWidthPx - rowWidthPx) / 2f
+    val rowRightPx = rowLeftPx + rowWidthPx
+    val rowTopPx = topPaddingPx + ((barHeightPx - topPaddingPx - bottomPaddingPx - actionSizePx).coerceAtLeast(0f) / 2f)
+
+    val startRect = Rect(
+        left = rowLeftPx,
+        top = rowTopPx,
+        right = rowLeftPx + actionSizePx,
+        bottom = rowTopPx + actionSizePx,
+    )
+    val endRect = Rect(
+        left = (rowRightPx - actionSizePx).coerceAtLeast(rowLeftPx),
+        top = rowTopPx,
+        right = rowRightPx,
+        bottom = rowTopPx + actionSizePx,
+    )
+    return if (layoutDirection == LayoutDirection.Ltr) {
+        CouiOfficialAccessoryLayout(leftBounds = startRect, rightBounds = endRect)
+    } else {
+        CouiOfficialAccessoryLayout(leftBounds = endRect, rightBounds = startRect)
+    }
+}
 
 /** 判定是否具备走官方三主体浮动 [NavigationBar] 的条件。 */
 internal fun shouldUseOfficialCouiNavigationBar(
@@ -138,43 +246,174 @@ internal fun CouiBottomBar(
             null
         }
     }
-    if (
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        shouldUseOfficialCouiNavigationBar(
-            sdkInt = Build.VERSION.SDK_INT,
-            isFloating = isFloating,
-            hasBackdrop = backdrop != null,
-            hasRenderer = renderer != null,
-        ) &&
-        backdrop != null &&
-        renderer != null
-    ) {
-        CouiOfficialNavigationBar(
-            items = items,
-            selectedIndex = safeIndex,
-            onSelect = onSelect,
-            backdrop = backdrop,
-            renderer = renderer,
-            visible = visible,
-            leftAccessory = leftAccessory,
-            rightAccessory = rightAccessory,
-            modifier = modifier,
-        )
-    } else {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-            modifier = modifier,
+    // 底栏直接挂在根层、在页面骨架之外：系统级转场位图垫底色需改为 COUI 表面色。
+    CompositionLocalProvider(LocalSystemCardBackgroundColor provides CouiTheme.colorScheme.surface) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            shouldUseOfficialCouiNavigationBar(
+                sdkInt = Build.VERSION.SDK_INT,
+                isFloating = isFloating,
+                hasBackdrop = backdrop != null,
+                hasRenderer = renderer != null,
+            ) &&
+            backdrop != null &&
+            renderer != null
         ) {
-            CouiPlainDockedBottomBar(
+            CouiOfficialNavigationBar(
                 items = items,
                 selectedIndex = safeIndex,
                 onSelect = onSelect,
+                backdrop = backdrop,
+                renderer = renderer,
+                visible = visible,
                 leftAccessory = leftAccessory,
                 rightAccessory = rightAccessory,
+                modifier = modifier,
             )
+        } else {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = modifier,
+            ) {
+                CouiPlainDockedBottomBar(
+                    items = items,
+                    selectedIndex = safeIndex,
+                    onSelect = onSelect,
+                    leftAccessory = leftAccessory,
+                    rightAccessory = rightAccessory,
+                )
+            }
         }
+    }
+}
+
+@Stable
+private class CouiOfficialAccessoryAnchorHandle(
+    val target: TransitionTarget?,
+    val owner: Any,
+    private val registry: SharedBoundsRegistry,
+    private val systemSource: SystemIllustCardSource?,
+) {
+    var coordinates: LayoutCoordinates? = null
+
+    fun updatePosition(coords: LayoutCoordinates, visible: Boolean) {
+        coordinates = coords
+        systemSource?.coordinates = coords
+        publishBounds(coords = coords, visible = visible, activateOwner = false)
+    }
+
+    fun activate(visible: Boolean) {
+        if (!visible || target == null) return
+        systemSource?.let { SystemIllustCardAnchorRegistry.markTouched(it) }
+        publishBounds(coords = coordinates, visible = visible, activateOwner = true)
+    }
+
+    private fun publishBounds(
+        coords: LayoutCoordinates?,
+        visible: Boolean,
+        activateOwner: Boolean,
+    ) {
+        if (!visible || target == null) return
+        val rect = coords?.unclippedWindowRect() ?: return
+        registry.putTarget(
+            target = target,
+            rect = rect,
+            cornerRadiusDp = COUI_FLOATING_ACCESSORY_RADIUS_DP,
+            safeViewport = null,
+            safeViewportProvider = null,
+            owner = owner,
+            activateOwner = activateOwner,
+        )
+    }
+}
+
+private fun CouiBarAccessory.toNavigationBarAction(
+    handle: CouiOfficialAccessoryAnchorHandle,
+    visible: Boolean,
+    style: CouiNavigationBarActionStyle,
+): CouiNavigationBarAction = CouiNavigationBarAction(
+    icon = icon,
+    contentDescription = description,
+    onClick = {
+        handle.activate(visible = visible)
+        onClick()
+    },
+    style = style,
+)
+
+@Composable
+private fun rememberCouiAccessoryAnchorHandle(
+    accessory: CouiBarAccessory?,
+    visible: Boolean,
+): CouiOfficialAccessoryAnchorHandle {
+    val registry = LocalSharedBoundsRegistry.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val backgroundColorArgb = CouiTheme.colorScheme.surface.toArgb()
+    val systemCapable = LocalSystemCardTransitionCapable.current
+    val target = accessory?.transitionConfig?.toTransitionTarget()
+    val cornerRadiusPx = with(density) { COUI_FLOATING_ACCESSORY_RADIUS_DP.dp.toPx() }
+    val systemSource = remember(target, view, systemCapable) {
+        if (target != null && systemCapable) {
+            SystemIllustCardSource(
+                target = target,
+                view = view,
+                cornerRadiusPx = cornerRadiusPx,
+                backgroundColorArgb = backgroundColorArgb,
+                layer = null,
+            )
+        } else {
+            null
+        }
+    }
+    SideEffect {
+        systemSource?.cornerRadiusPx = cornerRadiusPx
+        systemSource?.backgroundColorArgb = backgroundColorArgb
+    }
+    val handle = remember(target, registry, systemSource) {
+        CouiOfficialAccessoryAnchorHandle(
+            target = target,
+            owner = Any(),
+            registry = registry,
+            systemSource = systemSource,
+        )
+    }
+    DisposableEffect(systemSource, visible) {
+        if (visible && systemSource != null) {
+            SystemIllustCardAnchorRegistry.attach(systemSource)
+        }
+        onDispose {
+            if (systemSource != null) {
+                SystemIllustCardAnchorRegistry.detach(systemSource)
+            }
+        }
+    }
+    LaunchedEffect(visible, target, handle.owner) {
+        if (!visible && target != null) {
+            registry.removeTargetOwner(target, handle.owner)
+        }
+    }
+    return handle
+}
+
+@Composable
+private fun CouiOfficialAccessoryAnchors(
+    slots: List<Pair<CouiOfficialAccessoryAnchorHandle, Rect>>,
+    visible: Boolean,
+) {
+    if (!visible) return
+    slots.forEach { (handle, bounds) ->
+        if (handle.target == null || bounds.width <= 0f || bounds.height <= 0f) return@forEach
+        // 放在 NavigationBar 底层：无点击/语义修饰符，不截获触控，仅向双转场注册表同步按钮物理矩形。
+        Box(
+            modifier = Modifier
+                .absoluteOffset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+                .size(COUI_FLOATING_ACCESSORY_SIZE_DP.dp)
+                .onPlaced { coords -> handle.updatePosition(coords, visible = true) }
+                .onGloballyPositioned { coords -> handle.updatePosition(coords, visible = true) },
+        )
     }
 }
 
@@ -201,7 +440,66 @@ private fun CouiOfficialNavigationBar(
             )
         }
     }
-    Box(modifier = modifier.fillMaxWidth()) {
+    val leftHandle = rememberCouiAccessoryAnchorHandle(leftAccessory, visible)
+    val rightHandle = rememberCouiAccessoryAnchorHandle(rightAccessory, visible)
+    var barSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val tappable = WindowInsets.tappableElement
+    val tappableLeftPx = tappable.getLeft(density, layoutDirection).toFloat()
+    val tappableRightPx = tappable.getRight(density, layoutDirection).toFloat()
+    val tappableBottomPx = tappable.getBottom(density).toFloat()
+    val accessoryLayout = remember(
+        barSize,
+        density.density,
+        layoutDirection,
+        items.size,
+        tappableLeftPx,
+        tappableRightPx,
+        tappableBottomPx,
+    ) {
+        if (barSize.width > 0 && barSize.height > 0) {
+            computeCouiOfficialNavigationBarAccessoryLayout(
+                barWidthPx = barSize.width.toFloat(),
+                barHeightPx = barSize.height.toFloat(),
+                density = density.density,
+                layoutDirection = layoutDirection,
+                itemCount = items.size,
+                tappableLeftPx = tappableLeftPx,
+                tappableRightPx = tappableRightPx,
+                tappableBottomPx = tappableBottomPx,
+            )
+        } else {
+            null
+        }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { barSize = it }
+            .pointerInput(visible, accessoryLayout, leftHandle, rightHandle) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val layout = accessoryLayout ?: return@awaitEachGesture
+                    if (!visible) return@awaitEachGesture
+                    when {
+                        leftHandle.target != null && layout.leftBounds.contains(down.position) ->
+                            leftHandle.activate(visible = true)
+                        rightHandle.target != null && layout.rightBounds.contains(down.position) ->
+                            rightHandle.activate(visible = true)
+                    }
+                }
+            },
+    ) {
+        if (accessoryLayout != null) {
+            CouiOfficialAccessoryAnchors(
+                slots = listOf(
+                    leftHandle to accessoryLayout.leftBounds,
+                    rightHandle to accessoryLayout.rightBounds,
+                ),
+                visible = visible,
+            )
+        }
         // 轮廓光模式使用低高度投影，避免官方三主体默认 350px 软阴影在滚动时持续合成三份大纹理；
         // 视觉上仍是 COUI 的玻璃胶囊，只是投影更收敛，主页帧率优先。
         CompositionLocalProvider(LocalCouiContourGlowEnabled provides true) {
@@ -214,22 +512,16 @@ private fun CouiOfficialNavigationBar(
                 items = navItems,
                 selectedIndex = selectedIndex,
                 visible = visible,
-                leftAction = leftAccessory?.let {
-                    CouiNavigationBarAction(
-                        icon = it.icon,
-                        contentDescription = it.description,
-                        onClick = it.onClick,
-                        style = CouiNavigationBarDefaults.transparentActionStyle(),
-                    )
-                },
-                rightAction = rightAccessory?.let {
-                    CouiNavigationBarAction(
-                        icon = it.icon,
-                        contentDescription = it.description,
-                        onClick = it.onClick,
-                        style = CouiNavigationBarDefaults.coloredActionStyle(),
-                    )
-                },
+                leftAction = leftAccessory?.toNavigationBarAction(
+                    handle = leftHandle,
+                    visible = visible,
+                    style = CouiNavigationBarDefaults.transparentActionStyle(),
+                ),
+                rightAction = rightAccessory?.toNavigationBarAction(
+                    handle = rightHandle,
+                    visible = visible,
+                    style = CouiNavigationBarDefaults.coloredActionStyle(),
+                ),
                 dark = CouiTheme.isDark,
                 lightColor = Color.White,
                 onSelection = onSelect,
@@ -332,9 +624,17 @@ private fun RowScope.CouiDockedAccessoryItem(
     val scheme = CouiTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val tint = scheme.onSurfaceVariant
+    val transitionModifier = accessory.transitionConfig?.let { config ->
+        Modifier.containerTransitionBounds(
+            config = config,
+            cornerRadius = 24.dp,
+            respectSafeViewport = false,
+        )
+    } ?: Modifier
     Column(
         modifier = Modifier
             .weight(1f)
+            .then(transitionModifier)
             .clip(CouiCapsuleShape)
             .couiNavigationFeedback(dark = dark, interactionSource = source)
             .clickable(

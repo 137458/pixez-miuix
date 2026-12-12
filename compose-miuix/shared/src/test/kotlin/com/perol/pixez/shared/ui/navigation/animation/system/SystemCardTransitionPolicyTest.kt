@@ -332,4 +332,92 @@ class SystemCardTransitionPolicyTest {
             "Android 会拦截 ActivityOptions.getRemoteTransition (BLOCKED)，禁止反射依赖以免误判设备不支持 ColorOS 无缝转场",
         )
     }
+
+    @Test
+    fun `isSystemCardBoundsEligible 在支持离屏捕获时允许部分被顶底栏或屏幕边缘遮挡的卡片`() {
+        // 顶部第一排卡片上缘滑入顶栏或超出顶部屏幕边缘（visible.top = 0f, full.top = -80f），允许离屏图捕获
+        assertTrue(
+            isSystemCardBoundsEligible(
+                fullLeft = 24f,
+                fullTop = -80f,
+                fullRight = 524f,
+                fullBottom = 520f,
+                visibleLeft = 24f,
+                visibleTop = 0f,
+                visibleRight = 524f,
+                visibleBottom = 520f,
+                rootWidth = 1080f,
+                rootHeight = 2400f,
+                allowPartial = true,
+            ),
+        )
+        // 底部最后一排卡片下缘超出屏幕底部（visible.bottom = 2400f, full.bottom = 2550f），允许离屏图捕获
+        assertTrue(
+            isSystemCardBoundsEligible(
+                fullLeft = 556f,
+                fullTop = 1850f,
+                fullRight = 1056f,
+                fullBottom = 2550f,
+                visibleLeft = 556f,
+                visibleTop = 1850f,
+                visibleRight = 1056f,
+                visibleBottom = 2400f,
+                rootWidth = 1080f,
+                rootHeight = 2400f,
+                allowPartial = true,
+            ),
+        )
+        // 无离屏图层捕获（PixelCopy 模式）时仍要求完整可见
+        assertFalse(
+            isSystemCardBoundsEligible(
+                fullLeft = 24f,
+                fullTop = -80f,
+                fullRight = 524f,
+                fullBottom = 520f,
+                visibleLeft = 24f,
+                visibleTop = 0f,
+                visibleRight = 524f,
+                visibleBottom = 520f,
+                rootWidth = 1080f,
+                rootHeight = 2400f,
+                allowPartial = false,
+            ),
+        )
+        // HorizontalPager 离屏缓存页不可见卡片必须继续排除
+        assertFalse(
+            isSystemCardBoundsEligible(
+                fullLeft = 1080f,
+                fullTop = 200f,
+                fullRight = 1580f,
+                fullBottom = 800f,
+                visibleLeft = 1080f,
+                visibleTop = 200f,
+                visibleRight = 1080f,
+                visibleBottom = 800f,
+                rootWidth = 1080f,
+                rootHeight = 2400f,
+                allowPartial = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `系统卡片转场不因安全视口或部分遮挡拦截作品列表首尾排卡片`() {
+        val anchorSource = StateSourceReader.readUi("navigation/animation/system/SystemIllustCardAnchor.kt")
+        val transitionSource = StateSourceReader.readUi("navigation/animation/system/SystemIllustCardTransition.kt")
+
+        assertFalse(
+            anchorSource.contains("isRectContainedInViewport"),
+            "SystemIllustCardAnchor 不得用安全视口拦截顶部/底部排卡片的系统级转场",
+        )
+        assertTrue(
+            anchorSource.contains("allowPartial = source.captureLayer() != null") ||
+                anchorSource.contains("allowPartial = it.captureLayer() != null"),
+            "SystemIllustCardAnchorRegistry.peekAnchor 必须允许持有离屏图层的卡片部分可见触发系统转场",
+        )
+        assertTrue(
+            transitionSource.contains("allowPartial = capturedImage != null"),
+            "SystemIllustCardTransition.tryOpen 必须在成功捕获离屏图层后允许部分被遮挡卡片触发系统转场",
+        )
+    }
 }

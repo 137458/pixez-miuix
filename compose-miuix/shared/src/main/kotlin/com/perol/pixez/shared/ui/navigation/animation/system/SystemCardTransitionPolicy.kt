@@ -204,3 +204,36 @@ internal fun isReturnBoundsCompatibleWithOpeningGeometry(
     }
     return ratio.isFinite() && ratio <= MAX_RETURN_ASPECT_DRIFT_RATIO
 }
+
+/**
+ * 判定系统级卡片转场来源矩形在窗口内是否可用。
+ *
+ * 必须至少与窗口根节点存在有效可见交集（排除 HorizontalPager 离屏缓存页），
+ * 且在不支持离屏图层捕获（`allowPartial = false`，需 PixelCopy）时要求完整未被裁切。
+ */
+internal fun isSystemCardBoundsEligible(
+    fullLeft: Float,
+    fullTop: Float,
+    fullRight: Float,
+    fullBottom: Float,
+    visibleLeft: Float,
+    visibleTop: Float,
+    visibleRight: Float,
+    visibleBottom: Float,
+    rootWidth: Float,
+    rootHeight: Float,
+    allowPartial: Boolean,
+): Boolean {
+    val visibleWidth = visibleRight - visibleLeft
+    val visibleHeight = visibleBottom - visibleTop
+    val overlapsRoot = visibleRight > 1f &&
+        visibleBottom > 1f &&
+        visibleLeft < rootWidth - 1f &&
+        visibleTop < rootHeight - 1f
+    if (!overlapsRoot || visibleWidth <= 1f || visibleHeight <= 1f) return false
+    if (allowPartial) return true
+    return kotlin.math.abs(fullLeft - visibleLeft) <= 1f &&
+        kotlin.math.abs(fullTop - visibleTop) <= 1f &&
+        kotlin.math.abs(fullRight - visibleRight) <= 1f &&
+        kotlin.math.abs(fullBottom - visibleBottom) <= 1f
+}

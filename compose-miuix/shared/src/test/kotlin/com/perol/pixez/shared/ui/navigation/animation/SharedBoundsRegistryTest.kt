@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.navigation.animation
 
 import androidx.compose.ui.geometry.Rect
 import com.arkivanov.decompose.extensions.compose.stack.animation.Direction
+import com.perol.pixez.shared.ui.navigation.ContainerTargetIds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -427,5 +428,70 @@ class SharedBoundsRegistryTest {
         registry.syncActiveRouteTarget(novelTarget)
         val candidates = registry.resolveTransitionTargetCandidates(novelTarget, Direction.ENTER_FRONT)
         assertNull(registry.resolveTargetAnchor(candidates, container))
+    }
+
+    @Test
+    fun `同一容器目标存在多个入口时后台重排不得覆盖当前点击激活入口的锚点`() {
+        val registry = SharedBoundsRegistry()
+        val settingsTarget = TransitionTarget(TransitionTargetKind.Container, ContainerTargetIds.SETTINGS)
+        val topRightOwner = Any()
+        val bottomLeftOwner = Any()
+        val topRightRect = Rect(left = 940f, top = 80f, right = 1040f, bottom = 180f)
+        val bottomLeftRect = Rect(left = 48f, top = 2160f, right = 216f, bottom = 2328f)
+
+        // 1. 首页顶栏右上角设置按钮与底栏左下角设置按钮各自登记几何位置
+        registry.putTarget(
+            target = settingsTarget,
+            rect = topRightRect,
+            cornerRadiusDp = 20f,
+            owner = topRightOwner,
+            activateOwner = false,
+        )
+        registry.putTarget(
+            target = settingsTarget,
+            rect = bottomLeftRect,
+            cornerRadiusDp = 28f,
+            owner = bottomLeftOwner,
+            activateOwner = false,
+        )
+
+        // 2. 用户点击底栏左下角设置按钮，激活 bottomLeftOwner
+        registry.putTarget(
+            target = settingsTarget,
+            rect = bottomLeftRect,
+            cornerRadiusDp = 28f,
+            owner = bottomLeftOwner,
+            activateOwner = true,
+        )
+
+        // 3. 后台首页顶栏再次触发 onGloballyPositioned（activateOwner = false）
+        val movedTopRightRect = Rect(left = 940f, top = 72f, right = 1040f, bottom = 172f)
+        registry.putTarget(
+            target = settingsTarget,
+            rect = movedTopRightRect,
+            cornerRadiusDp = 20f,
+            owner = topRightOwner,
+            activateOwner = false,
+        )
+
+        val resolved = registry.getTarget(settingsTarget)
+        assertEquals(bottomLeftRect, resolved?.rect, "底栏点击后，后台右上角按钮布局回调不得覆盖底栏锚点")
+        assertEquals(28f, resolved?.cornerRadiusDp)
+
+        // 4. 用户转而点击右上角设置按钮，激活 topRightOwner 后应切回右上角位置
+        registry.putTarget(
+            target = settingsTarget,
+            rect = movedTopRightRect,
+            cornerRadiusDp = 20f,
+            owner = topRightOwner,
+            activateOwner = true,
+        )
+        assertEquals(movedTopRightRect, registry.getTarget(settingsTarget)?.rect)
+
+        // 5. 移除当前激活宿主后应平滑回落到剩余有效宿主
+        registry.removeTargetOwner(settingsTarget, topRightOwner)
+        assertEquals(bottomLeftRect, registry.getTarget(settingsTarget)?.rect)
+        registry.removeTargetOwner(settingsTarget, bottomLeftOwner)
+        assertNull(registry.getTarget(settingsTarget))
     }
 }

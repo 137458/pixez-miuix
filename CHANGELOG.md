@@ -42,6 +42,8 @@
 
 ### 修复
 
+- 修复了作品列表仅屏幕中间区域可触发系统级无缝卡片转场的限制，屏幕上下边缘或受顶栏、底栏轻微遮挡的作品卡片现也可正常衔接系统级卡片转场。
+- 修复了 ColorOS 风格下点击底部导航栏左下角设置按钮时仍从首页右上角设置按钮弹出设置界面的问题，底部导航栏设置与搜索入口现均由各自按钮位置发起转场。
 - 修复未登录首页同时弹出两个登录提示弹窗，以及高版本 Android 上 ColorOS 无缝卡片转场被误判为设备不支持的问题：通过页面激活态与跨 Tab 共享门控避免推荐页与动态/排行榜页重复触发登录弹窗并同步会话刷新状态；移除 `OplusCardTransition` 中受 Hidden API 限制拦截的 `ActivityOptions.fromBundle` 与 `ActivityOptions.getRemoteTransition` 反射检查，直接由系统无缝转场协议驱动。
 - 修复 MIUIX 与 ColorOS 双皮肤登录提示与登录过期提示弹窗样式未对齐组件库标准的问题：MIUIX 页面与根级弹窗（含登录提示、登录凭证失效、剪贴板 OAuth、通用确认、添加标签、收藏标签、免责声明、注销确认、数据导入导出、下载格式、排行榜日期、主题拾色器与取消追更弹窗）统一迁移至 `GlassDialog` + 横向并排 `GlassDialogButton`，并在 `RootContent` 提供根 `Scaffold` 宿主与 `rootBackdrop` 采样源、将首页与动态/排行榜弹窗纳入 `LocalBackdrop` 作用域以消除按钮零间距粘连；ColorOS 皮肤补齐推荐首页 `CouiLoginPromptDialog` 接线并修复 `CouiAuthExpiredDialog` / `CouiClipboardOAuthDialog` 常驻 `visible = show` 进退场动画。
 

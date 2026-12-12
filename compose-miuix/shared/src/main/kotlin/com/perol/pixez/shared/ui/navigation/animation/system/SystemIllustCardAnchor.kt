@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import com.perol.pixez.shared.ui.navigation.animation.TransitionTarget
-import com.perol.pixez.shared.ui.navigation.animation.isRectContainedInViewport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,10 +43,9 @@ internal class SystemIllustCardSource(
     val view: View,
     var cornerRadiusPx: Float,
     var backgroundColorArgb: Int = android.graphics.Color.BLACK,
-    val layer: GraphicsLayer,
+    val layer: GraphicsLayer? = null,
 ) {
     var coordinates: LayoutCoordinates? = null
-    var safeViewportProvider: (() -> Rect?)? = null
     @Volatile
     var preCapturedSnapshot: Deferred<ImageBitmap?>? = null
     @Volatile
@@ -83,17 +81,22 @@ internal class SystemIllustCardSource(
         }
         val full = Rect(origin, bottom)
         val visible = coords.boundsInWindow()
-        // 排除 HorizontalPager 离屏缓存页中的不可见卡片。
-        val overlapsRoot = visible.right > 1f &&
-            visible.bottom > 1f &&
-            visible.left < rootView.width - 1f &&
-            visible.top < rootView.height - 1f
-        if (!overlapsRoot || visible.width <= 1f || visible.height <= 1f) return null
-        if (!allowPartial && !sameBounds(full, visible)) return null
-        // 卡片任一边缘被 TopBar / BottomBar / NavigationRail 遮挡时，系统级跨窗口转场返回会直接盖在栏位上方，
-        // 必须回退到应用内 CardExpandLayer 进行安全视口裁切。
-        val safeViewport = safeViewportProvider?.invoke()
-        if (safeViewport != null && !isRectContainedInViewport(full, safeViewport)) return null
+        if (!isSystemCardBoundsEligible(
+                fullLeft = full.left,
+                fullTop = full.top,
+                fullRight = full.right,
+                fullBottom = full.bottom,
+                visibleLeft = visible.left,
+                visibleTop = visible.top,
+                visibleRight = visible.right,
+                visibleBottom = visible.bottom,
+                rootWidth = rootView.width.toFloat(),
+                rootHeight = rootView.height.toFloat(),
+                allowPartial = allowPartial,
+            )
+        ) {
+            return null
+        }
 
         val offset = IntArray(2)
         if (!windowCoordinates) {
@@ -111,7 +114,7 @@ internal class SystemIllustCardSource(
         )
     }
 
-    fun captureLayer(): GraphicsLayer? = layer.takeIf {
+    fun captureLayer(): GraphicsLayer? = layer?.takeIf {
         !it.isReleased &&
             it.size.width > 1 &&
             it.size.height > 1 &&
@@ -235,7 +238,6 @@ internal object SystemIllustCardAnchorRegistry {
     fun detach(source: SystemIllustCardSource) {
         sources.remove(source)
         source.coordinates = null
-        source.safeViewportProvider = null
         source.onReturnLanding = null
         if (lastTouched?.get() === source) lastTouched = null
     }
@@ -248,21 +250,21 @@ internal object SystemIllustCardAnchorRegistry {
 
     fun isAttached(source: SystemIllustCardSource): Boolean = source in sources
 
+    private fun isAnchorSourceMatch(
+        source: SystemIllustCardSource,
+        target: TransitionTarget,
+        decor: View,
+    ): Boolean = source in sources &&
+        source.target == target &&
+        source.view.rootView === decor.rootView &&
+        source.bounds(windowCoordinates = true, allowPartial = source.captureLayer() != null) != null
+
     fun peekAnchor(activity: Activity, target: TransitionTarget): SystemIllustCardAnchor? {
         val decor = activity.window?.decorView ?: return null
-        val touched = lastTouched?.get()?.takeIf {
-            it in sources &&
-                it.target == target &&
-                it.view.rootView === decor.rootView &&
-                it.bounds(windowCoordinates = true, allowPartial = false) != null
-        }
+        val touched = lastTouched?.get()?.takeIf { isAnchorSourceMatch(it, target, decor) }
         if (touched != null) return SystemIllustCardAnchor(touched)
 
-        val matched = sources.firstOrNull {
-            it.target == target &&
-                it.view.rootView === decor.rootView &&
-                it.bounds(windowCoordinates = true, allowPartial = false) != null
-        } ?: return null
+        val matched = sources.firstOrNull { isAnchorSourceMatch(it, target, decor) } ?: return null
         return SystemIllustCardAnchor(matched)
     }
 

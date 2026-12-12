@@ -124,7 +124,7 @@ internal fun Modifier.containerTransitionBounds(
     )
 }
 
-private fun LayoutCoordinates.unclippedWindowRect(): Rect? {
+internal fun LayoutCoordinates.unclippedWindowRect(): Rect? {
     if (!isAttached) return null
     val width = size.width.toFloat()
     val height = size.height.toFloat()
@@ -185,16 +185,6 @@ private fun Modifier.transitionTargetBounds(
                         ),
                     )
                 }
-            }
-            source.safeViewportProvider = if (currentRespectSafeViewport) {
-                {
-                    currentViewportState?.resolveSafeViewport(
-                        fallbackWidth = view.rootView.width.toFloat(),
-                        fallbackHeight = view.rootView.height.toFloat(),
-                    )
-                }
-            } else {
-                null
             }
         }
         DisposableEffect(source) {
@@ -268,6 +258,7 @@ private fun Modifier.transitionTargetBounds(
     }
 
     val registryModifier = remember(registry, kind, id, view) {
+        val owner = Any()
         var latestCoordinates: LayoutCoordinates? = null
         val safeViewportProvider: () -> Rect? = {
             if (currentRespectSafeViewport) {
@@ -291,6 +282,8 @@ private fun Modifier.transitionTargetBounds(
                         cornerRadiusDp = currentCornerRadius.value,
                         safeViewport = safeViewportProvider(),
                         safeViewportProvider = if (currentRespectSafeViewport) safeViewportProvider else null,
+                        owner = owner,
+                        activateOwner = false,
                     )
                 }
             }
@@ -307,6 +300,8 @@ private fun Modifier.transitionTargetBounds(
                             cornerRadiusDp = currentCornerRadius.value,
                             safeViewport = safeViewportProvider(),
                             safeViewportProvider = if (currentRespectSafeViewport) safeViewportProvider else null,
+                            owner = owner,
+                            activateOwner = true,
                         )
                     }
                 }

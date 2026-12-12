@@ -1,6 +1,9 @@
 package com.perol.pixez.shared.ui.coui
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.LayoutDirection
+import com.perol.pixez.shared.ui.coui.core.computeCouiOfficialNavigationBarAccessoryLayout
 import com.perol.pixez.shared.ui.coui.core.shouldUseOfficialCouiNavigationBar
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.navigation.MAIN_TAB_DESCRIPTORS
@@ -136,6 +139,62 @@ class CouiBottomBarOfficialStyleTest {
         val source = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
         assertTrue(source.contains("visible: Boolean = true"))
         assertTrue(source.contains("visible = visible"))
+    }
+
+    @Test
+    fun `computeCouiOfficialNavigationBarAccessoryLayout computes exact 56dp bounds in phone, wide and RTL layouts`() {
+        // 标准手机竖屏（400dp 宽，1dp = 2px，4 个主标签），无 tappableBottom（手势导航）
+        val phone = computeCouiOfficialNavigationBarAccessoryLayout(
+            barWidthPx = 800f,
+            barHeightPx = 192f, // (16 + 56 + 16 + 8) * 2
+            density = 2f,
+            layoutDirection = LayoutDirection.Ltr,
+            itemCount = 4,
+            tappableBottomPx = 0f,
+        )
+        assertEquals(Rect(32f, 32f, 144f, 144f), phone.leftBounds)
+        assertEquals(Rect(656f, 32f, 768f, 144f), phone.rightBounds)
+
+        // 宽屏居中（800dp 宽，1dp = 2px，4 项行最大宽 464dp = 928px -> 左右居中留白 (1536 - 928) / 2 = 304px）
+        val tablet = computeCouiOfficialNavigationBarAccessoryLayout(
+            barWidthPx = 1600f,
+            barHeightPx = 192f,
+            density = 2f,
+            layoutDirection = LayoutDirection.Ltr,
+            itemCount = 4,
+            tappableBottomPx = 0f,
+        )
+        assertEquals(Rect(336f, 32f, 448f, 144f), tablet.leftBounds)
+        assertEquals(Rect(1152f, 32f, 1264f, 144f), tablet.rightBounds)
+
+        // RTL 镜像：左侧设置附件位于物理右侧，右侧搜索附件位于物理左侧
+        val rtl = computeCouiOfficialNavigationBarAccessoryLayout(
+            barWidthPx = 800f,
+            barHeightPx = 240f, // 含 32dp(64px) tappableBottom
+            density = 2f,
+            layoutDirection = LayoutDirection.Rtl,
+            itemCount = 4,
+            tappableBottomPx = 64f,
+        )
+        assertEquals(Rect(656f, 32f, 768f, 144f), rtl.leftBounds)
+        assertEquals(Rect(32f, 32f, 144f, 144f), rtl.rightBounds)
+    }
+
+    @Test
+    fun `COUI bottom bar accessories bind Settings and Search container transition anchors`() {
+        val navBarSource = locateSharedSourceFile("ui/skin/UiSkinNavigationBar.kt").readText()
+        val couiBottomBarSource = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
+
+        assertTrue(
+            navBarSource.contains("transitionConfig = Config.Settings") &&
+                navBarSource.contains("transitionConfig = Config.Search(\"\")"),
+            "UiSkinNavigationBar 必须为 COUI 底栏设置与搜索附件绑定对应的 Config 容器转场目标",
+        )
+        assertTrue(
+            couiBottomBarSource.contains("containerTransitionBounds(") &&
+                couiBottomBarSource.contains("CouiOfficialAccessoryAnchors("),
+            "CouiBottomBar 必须在贴底栏与官方浮动底栏同时登记附件转场锚点，防止误从右上角按钮弹出",
+        )
     }
 
     private fun locateSharedSourceFile(relativePath: String): File {

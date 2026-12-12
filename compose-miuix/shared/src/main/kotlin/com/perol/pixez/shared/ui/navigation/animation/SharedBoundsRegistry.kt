@@ -39,6 +39,8 @@ data class TransitionTarget(
 class SharedBoundsRegistry {
 
     private val bounds = mutableStateMapOf<TransitionTarget, IllustCardBounds>()
+    private val boundsByOwner = mutableMapOf<TransitionTarget, MutableMap<Any, IllustCardBounds>>()
+    private val selectedOwnerByTarget = mutableMapOf<TransitionTarget, Any>()
 
     private var _activeDetailTarget: TransitionTarget? by mutableStateOf(null)
 
@@ -153,6 +155,8 @@ class SharedBoundsRegistry {
         cornerRadiusDp: Float = DEFAULT_CARD_CORNER_RADIUS_DP,
         safeViewport: Rect? = null,
         safeViewportProvider: (() -> Rect?)? = null,
+        owner: Any? = null,
+        activateOwner: Boolean = owner == null,
     ) {
         if (rect == null || rect.width <= 0f || rect.height <= 0f) {
             return
@@ -161,25 +165,31 @@ class SharedBoundsRegistry {
         if (target == activeTransitionTarget && bounds.containsKey(target)) {
             return
         }
+        val ownerKey = owner ?: DefaultOwner
+        val ownerMap = boundsByOwner.getOrPut(target) { mutableMapOf() }
         val isListTransformed = listTranslationX != 0f || (backdropScale > 0f && backdropScale < 0.999f)
-        if (isListTransformed) {
-            if (bounds.containsKey(target)) {
-                return
-            }
-            bounds[target] = IllustCardBounds(
-                rect = rect.toStationaryBounds(),
-                cornerRadiusDp = cornerRadiusDp,
-                safeViewport = safeViewport,
-                safeViewportProvider = safeViewportProvider,
-            )
+        if (isListTransformed && ownerKey in ownerMap) {
             return
         }
-        bounds[target] = IllustCardBounds(
-            rect = rect,
+        val cardBounds = IllustCardBounds(
+            rect = if (isListTransformed) rect.toStationaryBounds() else rect,
             cornerRadiusDp = cornerRadiusDp,
             safeViewport = safeViewport,
             safeViewportProvider = safeViewportProvider,
         )
+        ownerMap[ownerKey] = cardBounds
+        val activeOwner = selectedOwnerByTarget[target]
+        val activeOwnerValid = activeOwner != null && activeOwner in ownerMap
+        val shouldPublish = activateOwner ||
+            activeOwner == ownerKey ||
+            !bounds.containsKey(target) ||
+            !activeOwnerValid
+        if (activateOwner) {
+            selectedOwnerByTarget[target] = ownerKey
+        }
+        if (shouldPublish) {
+            bounds[target] = cardBounds
+        }
     }
 
     /** 登记某个插画卡片的窗口坐标矩形与卡片圆角。 */
@@ -472,6 +482,24 @@ class SharedBoundsRegistry {
     /** 移除某个目标卡片的登记，避免已销毁页面的陈旧几何信息被复用。 */
     fun removeTarget(target: TransitionTarget) {
         bounds.remove(target)
+        boundsByOwner.remove(target)
+        selectedOwnerByTarget.remove(target)
+    }
+
+    /** 移除指定宿主在该目标下的几何登记；若该宿主曾是当前激活来源，则回退到剩余有效宿主。 */
+    fun removeTargetOwner(target: TransitionTarget, owner: Any) {
+        val ownerMap = boundsByOwner[target] ?: return
+        ownerMap.remove(owner)
+        val wasSelected = selectedOwnerByTarget[target] == owner
+        if (wasSelected) {
+            selectedOwnerByTarget.remove(target)
+        }
+        if (ownerMap.isEmpty()) {
+            boundsByOwner.remove(target)
+            bounds.remove(target)
+        } else if (wasSelected || selectedOwnerByTarget[target] !in ownerMap) {
+            bounds[target] = ownerMap.values.last()
+        }
     }
 
     /**
@@ -486,6 +514,8 @@ class SharedBoundsRegistry {
      */
     fun clear() {
         bounds.clear()
+        boundsByOwner.clear()
+        selectedOwnerByTarget.clear()
         displayedTargetByOrigin.clear()
         _activeDetailTarget = null
         lastActiveDetailTarget = null
@@ -531,6 +561,9 @@ class SharedBoundsRegistry {
     private companion object {
         /** 卡片在容器内仍可执行展开/收回动画的最小可见宽高比例。 */
         const val MIN_VISIBLE_RATIO = 0.25f
+
+        /** 未显式传入宿主键时的共享默认宿主标识。 */
+        val DefaultOwner = Any()
     }
 }
 
