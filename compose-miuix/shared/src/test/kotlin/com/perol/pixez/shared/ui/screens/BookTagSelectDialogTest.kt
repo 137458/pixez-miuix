@@ -205,7 +205,7 @@ class BookTagSelectDialogTest {
 
         assertTrue(dialog.contains("CouiBookTagSelectDialog"), "COUI 弹窗组件必须存在")
         assertTrue(dialog.contains("import com.itos.coui.dialog.Dialog"), "COUI 弹窗必须走官方 Dialog")
-        assertTrue(dialog.contains("CouiToggleRow("), "多选行必须用本仓 COUI 开关行")
+        assertTrue(dialog.contains("CouiCheckRow("), "多选行必须用本仓 COUI 复选行（多选语义为 Checkbox，而非开关）")
         assertTrue(dialog.contains("strings.settingBookTags"), "标题必须复用 strings.settingBookTags")
         assertTrue(dialog.contains("strings.cancel"), "取消按钮必须复用 strings.cancel")
         assertTrue(dialog.contains("strings.confirm"), "确认按钮必须复用 strings.confirm")

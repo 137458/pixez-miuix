@@ -29,6 +29,7 @@ import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
 import com.itos.coui.layout.Group
 import com.itos.coui.layout.Item
+import com.itos.coui.checkbox.Checkbox
 import com.itos.coui.radiobutton.RadioButton
 import com.itos.coui.switch.Switch
 import com.itos.coui.text.CouiTextKind
@@ -207,6 +208,44 @@ internal fun CouiToggleRow(
                 onCheckedChange = null,
                 enabled = enabled,
                 interactionSource = source,
+            )
+        },
+    )
+}
+
+/**
+ * 复选行：整行可点，勾选框只绘制。
+ *
+ * 与 [CouiToggleRow] 的分工是语义：多选列表行用 Role.Checkbox（勾选框表达「可选多项」），
+ * 立即生效的设置开关用 Role.Switch（滑块表达「开/关」）。
+ */
+@Composable
+internal fun CouiCheckRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = CouiPageDefaults.themeColors()
+    val source = remember { MutableInteractionSource() }
+    Item(
+        modifier = modifier
+            .toggleable(
+                value = checked,
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
+            .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = source, enabled = enabled, list = true),
+        enabled = enabled,
+        title = { CouiItemTitle(text = title, enabled = enabled, colors = colors) },
+        trailing = {
+            Checkbox(
+                checked = checked,
+                enabled = enabled,
             )
         },
     )

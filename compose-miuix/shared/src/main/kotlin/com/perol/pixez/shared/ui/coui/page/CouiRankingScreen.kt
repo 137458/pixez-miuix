@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -23,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.dp
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
@@ -233,48 +233,15 @@ private fun CouiRankingDateDialog(
         )
         if (date.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
-            CouiDialogTextButton(
+            Button(
                 text = strings.actionClear,
                 onClick = {
                     onDateChange("")
                     onDismiss()
                 },
+                style = CouiButtonStyle.Transparent,
             )
         }
-    }
-}
-
-/** COUI 弹窗内的内联文本按钮：库无通用 Button，自绘胶囊并保持 >= 44dp 热区。 */
-@Composable
-private fun CouiDialogTextButton(
-    text: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    val scheme = CouiTheme.colorScheme
-    val contentColor = if (enabled) scheme.onSurface else scheme.onSurfaceVariant
-    val pressInteraction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(50))
-            .background(scheme.container)
-            .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = pressInteraction, enabled = enabled, list = false)
-            .clickable(
-                interactionSource = pressInteraction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            kind = CouiTextKind.ItemTitle,
-            color = contentColor,
-            maxLines = 1,
-        )
     }
 }
 

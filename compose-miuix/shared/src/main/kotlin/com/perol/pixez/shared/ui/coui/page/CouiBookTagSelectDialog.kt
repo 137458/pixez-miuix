@@ -16,7 +16,7 @@ import com.itos.coui.dialog.Dialog
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
-import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
+import com.perol.pixez.shared.ui.coui.core.CouiCheckRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 
 /** 弹窗内标签列表的最大高度（dp）：标签较多时在弹窗内滚动，不撑破弹窗。 */
@@ -68,7 +68,7 @@ internal fun CouiBookTagSelectDialog(
                 key = { tags[it] },
             ) { index ->
                 val tag = tags[index]
-                CouiToggleRow(
+                CouiCheckRow(
                     title = tag,
                     checked = tag in selected,
                     onCheckedChange = { checked ->

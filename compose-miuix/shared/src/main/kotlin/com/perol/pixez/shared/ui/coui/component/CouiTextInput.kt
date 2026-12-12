@@ -37,9 +37,12 @@ import com.itos.coui.theme.LocalCouiTextStyle
 /**
  * COUI 文本输入原语：容器 + 官方版式令牌 + 空值占位。
  *
- * 库内没有可复用的输入框：`coui/input/` 只有 IME 定位、触觉与指针内部件
- * （CouiHaptics / PointerEvents / CouiMovingActionClick / CouiSearchRelocationBoundary），
- * SearchBar 与 InputDialog 的输入区都内嵌在各自组件里取不出来，所以这里继续用 BasicTextField 自绘。
+ * 17.0.1-alpha1 起库内已有 `com.itos.coui.textfield.TextField`（无边框输入行，定位为放进 Group 卡片），
+ * 但它的文字颜色由自身 colors 接管（内部对 textStyle 做 `copy(color = colors.text)`）、
+ * 最小高度固定为 CouiTextFieldDefaults.minHeight，且没有 containerColor / shape / minHeight 参数。
+ * 本封装要同时供给卡片底色、圆角、内边距与调用方自定义 textStyle 颜色（搜索胶囊、弹窗输入等特化形态），
+ * 直接换成 TextField 会覆盖调用方颜色并抬高行高，故仍保留自绘容器；编辑层沿用 BasicTextField。
+ * `coui/input/` 只有 IME 定位、触觉与指针内部件，SearchBar 与 InputDialog 的输入区也不外露。
  * 容器版式按官方分组卡片同源：
  * - 底色取 `CouiTheme.colorScheme.card`，与官方 Group 卡片同一令牌（CouiPageComponents.kt:92-93）；
  * - 圆角取 `CouiPageDefaults.shape`，即 CouiShape(24.dp, 3f)（CouiPageComponents.kt:54）；
