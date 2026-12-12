@@ -1,7 +1,6 @@
 package com.perol.pixez.shared.ui.navigation.animation.system
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -22,9 +21,24 @@ internal object OplusCardTransition {
     private const val TAG = "OplusCardTransition"
     private const val OPEN = "view_seamless_open"
 
+    internal val INPUT_OPTION_KEYS: Set<String> = setOf(
+        "view_seamless_bitmap",
+        "view_seamless_rect",
+        "view_seamless_radius",
+        "view_seamless_color",
+        "view_seamless_view_visible",
+    )
+
+    internal fun hasSystemTransitionKeys(keys: Iterable<String>): Boolean =
+        keys.any { key ->
+            key == "android:activity.remoteTransition" ||
+                key.startsWith("android:activity.") ||
+                key.startsWith("android.activity.")
+        }
+
     private val remoteManagerClass: Class<*>? by lazy {
         try {
-            Class.forName("android.app.viewseamless.OplusViewSeamlessRemoteManager", false, null)
+            Class.forName("android.app.viewseamless.OplusViewSeamlessRemoteManager", false, OplusCardTransition::class.java.classLoader)
         } catch (_: ClassNotFoundException) {
             null
         } catch (_: SecurityException) {
@@ -41,19 +55,18 @@ internal object OplusCardTransition {
         val open: Method,
         val skipBack: Method,
         val cancel: Method,
-        val fromBundle: Method,
-        val remoteTransition: Method,
         val callback: Class<*>,
         val setPositionOffset: Method?,
-        val createBridge: Method?,
+        val createBridge: Method,
     )
 
     private val protocol: Protocol? by lazy {
         var member = "com.oplus.animation.OplusViewSeamless"
+        val loader = OplusCardTransition::class.java.classLoader
         try {
-            val facade = Class.forName(member, false, null)
+            val facade = Class.forName(member, false, loader)
             member = "com.oplus.animation.OplusViewSeamless\$AnimationCallback"
-            val callback = Class.forName(member, false, null)
+            val callback = Class.forName(member, false, loader)
 
             member = "OplusViewSeamless.setSeamlessView"
             val open = facade.getMethod(
@@ -67,18 +80,16 @@ internal object OplusCardTransition {
             val skipBack = facade.getMethod("skipBackAnim", Activity::class.java)
             member = "OplusViewSeamless.finishCurrentAnimation"
             val cancel = facade.getMethod("finishCurrentAnimation")
-            member = "ActivityOptions.fromBundle"
-            val fromBundle = ActivityOptions::class.java.getMethod("fromBundle", Bundle::class.java)
-            member = "ActivityOptions.getRemoteTransition"
-            val remoteTransition = ActivityOptions::class.java.getMethod("getRemoteTransition")
             val setPositionOffset = runCatching {
                 callback.getMethod("setPositionOffset", PointF::class.java)
             }.getOrNull()
-            val createBridge = runCatching {
-                Class.forName("com.perol.pixez.shared.ui.navigation.animation.system.OplusAnimationCallbackBridge")
-                    .getMethod("create", BiConsumer::class.java)
-            }.getOrNull()
-            Protocol(open, skipBack, cancel, fromBundle, remoteTransition, callback, setPositionOffset, createBridge)
+            member = "OplusAnimationCallbackBridge.create"
+            val createBridge = Class.forName(
+                "com.perol.pixez.shared.ui.navigation.animation.system.OplusAnimationCallbackBridge",
+                false,
+                loader,
+            ).getMethod("create", BiConsumer::class.java)
+            Protocol(open, skipBack, cancel, callback, setPositionOffset, createBridge)
         } catch (error: ClassNotFoundException) {
             if (hasSystemManager) Napier.w(tag = TAG) { "旧无缝窗口协议类查找失败: member=$member error=$error" }
             null
@@ -229,7 +240,6 @@ internal object OplusCardTransition {
         listener: ViewAnimationListener,
     ): Opening? {
         val api = protocol ?: return null
-        val createBridge = api.createBridge ?: return null
         val config = Bundle().apply {
             putParcelable("view_seamless_bitmap", bitmap)
             putParcelable("view_seamless_rect", Rect(bounds))
@@ -244,20 +254,24 @@ internal object OplusCardTransition {
                 val mode = if (isOpen) ViewAnimationManager.ANIM_MODE_OPEN else ViewAnimationManager.ANIM_MODE_BACK
                 if (event == "start") listener.onAnimationStart(mode) else listener.onAnimationEnd(mode)
             }
-            val callback = createBridge.invoke(null, events) ?: return null
+            val callback = api.createBridge.invoke(null, events) ?: return null
             if (api.open.invoke(null, activity.window.decorView, activity, config, callback) != true) {
                 Napier.i(tag = TAG) { "系统拒绝旧无缝展开，回退应用内转场" }
                 return null
             }
             opened = true
-            val options = api.fromBundle.invoke(null, config) as? ActivityOptions
-            if (options == null || api.remoteTransition.invoke(options) == null) {
+            // setSeamlessView 已将 ActivityOptions.toBundle() 写入 config；
+            // Android targetSdk>=28 拦截 ActivityOptions.fromBundle / getRemoteTransition，
+            // 故直接校验系统写入的转场键、剥离仅作入参的键值并附上 view_seamless_open。
+            if (!hasSystemTransitionKeys(config.keySet())) {
                 cancel()
                 Napier.w(tag = TAG) { "旧无缝协议未返回远程转场" }
                 null
             } else {
+                INPUT_OPTION_KEYS.forEach(config::remove)
+                config.putBoolean(OPEN, true)
                 Opening(
-                    options.toBundle().apply { putBoolean(OPEN, true) },
+                    config,
                     callback,
                     api.setPositionOffset,
                     cachedSpringPositionOffsetSupported,

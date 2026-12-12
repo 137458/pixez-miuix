@@ -42,6 +42,7 @@
 
 ### 修复
 
+- 修复未登录首页同时弹出两个登录提示弹窗，以及高版本 Android 上 ColorOS 无缝卡片转场被误判为设备不支持的问题：通过页面激活态与跨 Tab 共享门控避免推荐页与动态/排行榜页重复触发登录弹窗并同步会话刷新状态；移除 `OplusCardTransition` 中受 Hidden API 限制拦截的 `ActivityOptions.fromBundle` 与 `ActivityOptions.getRemoteTransition` 反射检查，直接由系统无缝转场协议驱动。
 - 修复 MIUIX 与 ColorOS 双皮肤登录提示与登录过期提示弹窗样式未对齐组件库标准的问题：MIUIX 页面与根级弹窗（含登录提示、登录凭证失效、剪贴板 OAuth、通用确认、添加标签、收藏标签、免责声明、注销确认、数据导入导出、下载格式、排行榜日期、主题拾色器与取消追更弹窗）统一迁移至 `GlassDialog` + 横向并排 `GlassDialogButton`，并在 `RootContent` 提供根 `Scaffold` 宿主与 `rootBackdrop` 采样源、将首页与动态/排行榜弹窗纳入 `LocalBackdrop` 作用域以消除按钮零间距粘连；ColorOS 皮肤补齐推荐首页 `CouiLoginPromptDialog` 接线并修复 `CouiAuthExpiredDialog` / `CouiClipboardOAuthDialog` 常驻 `visible = show` 进退场动画。
 
 - 恢复 MIUIX 与 ColorOS 双皮肤个人主页顶部渐变模糊：重构共享折叠头部布局使瀑布流全屏滚动并允许资料区滑入顶栏模糊区，MIUIX 端顶部渐变模糊延伸至吸顶的「作品 / 收藏」玻璃栏（`MiuixGlassTabRow`）下沿并修正切页与返回时的 `contentOffset` 同步。

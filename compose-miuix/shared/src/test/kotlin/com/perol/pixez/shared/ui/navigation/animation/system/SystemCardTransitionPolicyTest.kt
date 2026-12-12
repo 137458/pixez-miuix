@@ -4,6 +4,7 @@ import com.itgsa.animation.sharedview.ViewAnimationType
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.ui.i18n.AppStrings
+import com.perol.pixez.shared.ui.state.StateSourceReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -280,6 +281,55 @@ class SystemCardTransitionPolicyTest {
                 lastOpenedMethod = SystemCardTransitionMethod.OFFICIAL,
                 strings = strings,
             ),
+        )
+    }
+
+    @Test
+    fun `OplusCardTransition 选项校验识别系统注入转场键并剥离仅作入参的键值`() {
+        assertTrue(
+            OplusCardTransition.hasSystemTransitionKeys(
+                listOf("view_seamless_bitmap", "android:activity.remoteTransition"),
+            ),
+            "setSeamlessView 写入 android:activity.remoteTransition 时应判定转场选项有效",
+        )
+        assertTrue(
+            OplusCardTransition.hasSystemTransitionKeys(
+                listOf("android:activity.animType", "android:activity.animRemoteAdapter"),
+            ),
+            "兼容旧版本系统写入 android:activity.* 键的场景",
+        )
+        assertFalse(
+            OplusCardTransition.hasSystemTransitionKeys(
+                listOf("view_seamless_bitmap", "view_seamless_rect", "view_seamless_radius"),
+            ),
+            "仅保留入参键而未注入任何系统转场键时必须判定失败",
+        )
+        assertFalse(
+            OplusCardTransition.hasSystemTransitionKeys(emptyList()),
+            "空键集合必须判定失败",
+        )
+
+        val expectedInputOnly = setOf(
+            "view_seamless_bitmap",
+            "view_seamless_rect",
+            "view_seamless_radius",
+            "view_seamless_color",
+            "view_seamless_view_visible",
+        )
+        assertEquals(expectedInputOnly, OplusCardTransition.INPUT_OPTION_KEYS)
+        assertFalse("view_seamless_open" in OplusCardTransition.INPUT_OPTION_KEYS)
+    }
+
+    @Test
+    fun `OplusCardTransition 不得反射被隐藏 API 封禁的 ActivityOptions fromBundle 与 getRemoteTransition`() {
+        val source = StateSourceReader.readUi("navigation/animation/system/OplusCardTransition.kt")
+        assertFalse(
+            source.contains("\"fromBundle\""),
+            "Android targetSdk>=28 会拦截 ActivityOptions.fromBundle (MAX-TARGET-O)，禁止反射依赖以免误判设备不支持 ColorOS 无缝转场",
+        )
+        assertFalse(
+            source.contains("\"getRemoteTransition\""),
+            "Android 会拦截 ActivityOptions.getRemoteTransition (BLOCKED)，禁止反射依赖以免误判设备不支持 ColorOS 无缝转场",
         )
     }
 }
