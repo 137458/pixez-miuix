@@ -47,6 +47,7 @@ import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
@@ -91,6 +92,13 @@ internal fun CouiNewScreen(
     val restrictLabels = remember(strings) {
         NewFeedRestrict.entries.map { it.label(strings) }
     }
+    // 同一屏有上下两条分段栏：次级筛选栏随列表滚动、位于正文采样内容内部，
+    // 无法与顶栏行共用玻璃采样，因此两行统一用不透明常规档。
+    val segmentVariant = resolveCouiSegmentVariant(
+        small = false,
+        sharedBackdropAvailable = true,
+        anyRowInsideBackdropContent = true,
+    )
 
     CouiLoginPromptDialog(
         show = feed.showLoginDialog,
@@ -118,7 +126,7 @@ internal fun CouiNewScreen(
                     onSelect = { idx ->
                         NewFeedRestrict.entries.getOrNull(idx)?.let(feed.onRestrictSelected)
                     },
-                    small = true,
+                    variant = segmentVariant,
                 )
             }
         }
@@ -184,6 +192,7 @@ internal fun CouiNewScreen(
                 items = mainTabLabels,
                 selectedIndex = if (feed.selectedMainTab == 1) 1 else 0,
                 onSelect = feed.onMainTabSelected,
+                variant = segmentVariant,
             )
         },
     ) { padding ->

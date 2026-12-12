@@ -2,7 +2,6 @@ package com.perol.pixez.shared.ui.coui.component
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -44,6 +43,7 @@ import com.itos.coui.effect.rememberCouiSpotlight
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.motion.couiPressMotion
 import com.itos.coui.motion.rememberCouiPressMotion
+import com.itos.coui.segmentbutton.CouiSegmentedControlDefaults
 import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -64,12 +64,37 @@ internal fun resolveCouiChipTabKey(selectedKey: String, chips: List<CouiFilterCh
 }
 
 /**
- * 胶囊分段选择（参考 jm3 `CouiSegmentedCapsules`）：
- * - API 34+ 委托给 COUI 库官方 [SegmentedControl]（支持拖选、弹性阻尼与微光）；
- * - API 31-33 退化为等分胶囊实现（带按压缩放与凝光）。
+ * 分段栏外观变体：尺寸档位与是否采样正文玻璃。
+ * 同一屏的所有分段栏必须使用同一个变体，上下两行才会呈现同样的高度、颜色、文字与按压反馈。
+ */
+internal data class CouiSegmentVariant(
+    val small: Boolean,
+    val sampleBackdrop: Boolean,
+)
+
+/**
+ * 按整屏事实解析分段栏变体，调用方不得按行的位置分别传参。
  *
- * [backdrop] 默认为空，采用官方不透明分组填色，可安全放进滚动列表、卡片或弹窗内；
- * 放在顶栏 [topBarBottom] 槽位时通过 [CouiTopBarSegmentedTabs] 传入正文兄弟源开启毛玻璃模糊。
+ * [sharedBackdropAvailable] 为真表示页面顶栏槽内提供正文采样源；
+ * [anyRowInsideBackdropContent] 为真表示该屏存在随正文滚动的分段栏 —— 它位于采样内容内部，
+ * 采样会录到自身而不可用，此时整屏统一不透明，避免上下两行一个玻璃一个填色。
+ */
+internal fun resolveCouiSegmentVariant(
+    small: Boolean,
+    sharedBackdropAvailable: Boolean,
+    anyRowInsideBackdropContent: Boolean,
+): CouiSegmentVariant = CouiSegmentVariant(
+    small = small,
+    sampleBackdrop = sharedBackdropAvailable && !anyRowInsideBackdropContent,
+)
+
+/**
+ * 胶囊分段选择：
+ * - API 34+ 委托给 COUI 库官方 [SegmentedControl]（支持拖选、弹性阻尼与微光）；
+ * - API 31-33 退化为等分胶囊实现（带按压缩放与凝光），色值与文字样式同样取官方默认值。
+ *
+ * [variant] 决定尺寸档位与是否采样正文；不采样时采用官方不透明分组填色，
+ * 可安全放进滚动列表、卡片或弹窗内。
  */
 @Composable
 internal fun CouiSegmentedTabs(
@@ -77,20 +102,21 @@ internal fun CouiSegmentedTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    small: Boolean = false,
+    variant: CouiSegmentVariant,
     enabled: Boolean = true,
-    backdrop: CouiBackdrop? = null,
     commitOnRelease: Boolean = true,
 ) {
     val clampedIndex = clampCouiTabIndex(selectedIndex, items.size)
     if (clampedIndex < 0) return
+    // 只有变体允许采样时才读取正文采样源：采样内容内部的分段栏读到的源包含自身，不能使用。
+    val backdrop = if (variant.sampleBackdrop) LocalCouiSharedBackdrop.current else null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         CouiLibrarySegmentedControl(
             items = items,
             selectedIndex = clampedIndex,
             onSelect = onSelect,
             modifier = modifier,
-            small = small,
+            small = variant.small,
             enabled = enabled,
             backdrop = backdrop,
             commitOnRelease = commitOnRelease,
@@ -102,15 +128,13 @@ internal fun CouiSegmentedTabs(
         selectedIndex = clampedIndex,
         onSelect = onSelect,
         modifier = modifier,
-        small = small,
+        small = variant.small,
         enabled = enabled,
     )
 }
 
 /**
- * 固定在顶栏下方的分段胶囊栏：
- * 放置在 `Scaffold` 的 `topBarBottom` 槽位内，直接消费官方 [LocalCouiBackdrop] 采样滚动正文，
- * API 34+ 呈现原厂透明模糊与凝光滑块，API 31-33 退化为等分胶囊。
+ * 固定在顶栏下方的分段胶囊栏：只负责页边距，内容与 [CouiSegmentedTabs] 是同一实现。
  */
 @Composable
 internal fun CouiTopBarSegmentedTabs(
@@ -118,11 +142,10 @@ internal fun CouiTopBarSegmentedTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    small: Boolean = false,
+    variant: CouiSegmentVariant,
     enabled: Boolean = true,
     commitOnRelease: Boolean = true,
 ) {
-    val backdrop = LocalCouiSharedBackdrop.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -132,9 +155,8 @@ internal fun CouiTopBarSegmentedTabs(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
-            small = small,
+            variant = variant,
             enabled = enabled,
-            backdrop = backdrop,
             commitOnRelease = commitOnRelease,
         )
     }
@@ -248,18 +270,25 @@ private fun CouiFallbackSegmentedTabs(
     enabled: Boolean,
 ) {
     val colors = CouiTheme.colorScheme
-    val labelStyle = rememberCouiTextStyle(CouiTextKind.ItemValue)
+    // 与官方 SegmentedControl 同源：文字样式、容器色、指示器色都取官方默认值，
+    // 低版本与 API 34+ 的分段栏因此是同一套外观。
+    val labelStyle = CouiSegmentedControlDefaults.textStyle()
+    val dark = CouiTheme.isDark
+    val containerColor = CouiSegmentedControlDefaults.containerColor(dark)
+    val indicatorColor = CouiSegmentedControlDefaults.indicatorColor(dark)
+    // 官方内部尺寸：常规 40dp / 内边距 4dp，小号 32dp / 内边距 2dp。
     val capsuleHeight = if (small) 32.dp else 40.dp
     val containerPadding = if (small) 2.dp else 4.dp
-    val dark = CouiTheme.isDark
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val tabsCount = items.size
+    // 官方控件的标签色不随选中变化，选中态由指示器表达；禁用时整体降透明度。
+    val labelColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(CouiCapsuleShape)
-            .background(colors.container)
+            .background(containerColor)
             .padding(containerPadding)
             .selectableGroup(),
     ) {
@@ -268,10 +297,11 @@ private fun CouiFallbackSegmentedTabs(
         val rawItemWidth = (maxWidth - spacing * (tabsCount - 1)) / tabsCount
         val itemWidth = if (rawItemWidth < 0.dp) 0.dp else rawItemWidth
         val targetOffset = (itemWidth + spacing) * selectedIndex
-        // 与官方 SegmentedControl 同语义：选中指示器滑动过渡，而不是直接替换底色。
+        // 与官方 SegmentedControl 同语义：选中指示器滑动过渡，而不是直接替换底色；
+        // 临界阻尼保证切换与松手都不回弹过冲。
         val animatedOffset by animateDpAsState(
             targetValue = targetOffset,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
             label = "coui_segment_indicator_offset",
         )
         if (itemWidth > 0.dp) {
@@ -281,7 +311,7 @@ private fun CouiFallbackSegmentedTabs(
                     .width(itemWidth)
                     .height(capsuleHeight)
                     .clip(CouiCapsuleShape)
-                    .background(colors.accent.copy(alpha = 0.16f)),
+                    .background(indicatorColor),
             )
         }
         Row(
@@ -299,14 +329,6 @@ private fun CouiFallbackSegmentedTabs(
                     preset = SpotlightPreset.ChipTab,
                     dark = dark,
                     color = if (selected) colors.accent else colors.onSurfaceVariant,
-                )
-                val textColor by animateColorAsState(
-                    targetValue = when {
-                        !enabled -> (if (selected) colors.accent else colors.onSurfaceVariant).copy(alpha = 0.38f)
-                        selected -> colors.accent
-                        else -> colors.onSurfaceVariant
-                    },
-                    label = "coui_segment_text_color",
                 )
                 Box(
                     modifier = Modifier
@@ -333,7 +355,7 @@ private fun CouiFallbackSegmentedTabs(
                     BasicText(
                         text = label,
                         style = labelStyle,
-                        color = { textColor },
+                        color = { labelColor },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp),

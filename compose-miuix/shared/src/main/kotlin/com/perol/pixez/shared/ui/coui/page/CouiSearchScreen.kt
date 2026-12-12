@@ -44,6 +44,7 @@ import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.CouiFilterChip
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.core.CouiActionRow
 import com.perol.pixez.shared.ui.coui.core.CouiBodyTitle
 import com.perol.pixez.shared.ui.coui.core.CouiErrorMessage
@@ -346,7 +347,12 @@ private fun CouiSearchChipsHeader(
                 items = remember(searchTypeChips) { searchTypeChips.map { it.label } },
                 selectedIndex = searchTypeIndex,
                 onSelect = onSearchTypeSelected,
-                small = true,
+                // 本屏没有正文采样源，分段栏在正文内统一用不透明小号档。
+                variant = resolveCouiSegmentVariant(
+                    small = true,
+                    sharedBackdropAvailable = false,
+                    anyRowInsideBackdropContent = true,
+                ),
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
             if (quickFilterRow != null) {

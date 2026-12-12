@@ -76,6 +76,7 @@ import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
@@ -293,7 +294,12 @@ internal fun CouiDownloadTaskScreen(
                 onSelect = { idx ->
                     selectedFilter = TaskFilter.entries.getOrNull(idx) ?: TaskFilter.All
                 },
-                small = true,
+                // 本屏只有顶栏这一条分段栏，可安全采样正文玻璃；筛选栏沿用小号档。
+                variant = resolveCouiSegmentVariant(
+                    small = true,
+                    sharedBackdropAvailable = true,
+                    anyRowInsideBackdropContent = false,
+                ),
             )
         },
     ) { padding ->

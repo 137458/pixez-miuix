@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,17 +33,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.CouiMenuAnchor
 import com.itos.coui.menu.couiMenuAnchor
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
 import com.itos.coui.menu.rememberCouiMenuAnchor
-import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -68,14 +69,16 @@ import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.runClipboardShare
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import com.perol.pixez.shared.ui.components.UserDetailCollapsibleLayout
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
+import com.perol.pixez.shared.ui.coui.component.CouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiSecondaryScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
-import com.perol.pixez.shared.ui.coui.core.withExtra
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -87,6 +90,7 @@ import com.perol.pixez.shared.ui.LocalUserRepository
 import com.perol.pixez.shared.ui.state.GridScrollPosition
 import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
+import com.perol.pixez.shared.ui.state.UserDetailHeaderCollapseState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
 import com.perol.pixez.shared.ui.state.sanitizeBookmarkRestrictIndex
 import com.perol.pixez.shared.ui.state.visibleBookmarkRestrictCount
@@ -351,8 +355,16 @@ private fun CouiUserMoreMenu(
 }
 
 /**
- * 「作品 / 收藏」双 Tab 容器：两个网格都保持组合（切走只做透明度位移），
- * 与 MIUIX 版一样避免切换时销毁列表、重建后重复请求。
+ * 页签正文是否允许发起数据加载。
+ *
+ * 两个 Tab 的正文始终保持组合（切换时不销毁列表、重建后不重复请求），
+ * 但未访问过的 Tab 不应提前发请求，因此加载单独门控。
+ */
+internal fun shouldLoadCouiTabContent(active: Boolean, loadedOnce: Boolean): Boolean = active || loadedOnce
+
+/**
+ * 「作品 / 收藏」双 Tab 容器：顶部共享唯一资料区与「作品 / 收藏」主 TabRow，
+ * 上滑时资料区折叠让主 TabRow 吸顶；下方两个网格均保持组合避免切换销毁列表。
  */
 @Composable
 private fun CouiUserDetailTabs(
@@ -374,7 +386,20 @@ private fun CouiUserDetailTabs(
     onToast: (ToastData) -> Unit,
 ) {
     val strings = LocalStrings.current
+    val tabLabels = remember(strings) {
+        listOf(strings.userWorkTab, strings.userBookmarkTab)
+    }
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
+    // 两行均在资料区下方正文内，统一采用不透明常规档分段控件，避免视觉风格与尺寸割裂。
+    val segmentVariant = resolveCouiSegmentVariant(
+        small = false,
+        sharedBackdropAvailable = false,
+        anyRowInsideBackdropContent = true,
+    )
+    val collapseState = remember(userId, pageState) {
+        UserDetailHeaderCollapseState(initialOffsetPx = pageState.headerCollapseOffsetPx)
+    }
+    val headerCollapseConnection = remember(collapseState) { collapseState.asNestedScrollConnection() }
 
     val worksGridState = rememberLazyStaggeredGridState(
         initialFirstVisibleItemIndex = pageState.worksScroll.index,
@@ -385,8 +410,8 @@ private fun CouiUserDetailTabs(
         initialFirstVisibleItemScrollOffset = pageState.bookmarksScroll.offset,
     )
 
-    // 组合销毁（栈换层）时回写滚动位置；重建时由上面的初值播种。
-    DisposableEffect(worksGridState, bookmarksGridState, pageState) {
+    // 组合销毁（栈换层）时回写滚动位置与头部折叠偏移；重建时由上面的初值播种。
+    DisposableEffect(worksGridState, bookmarksGridState, collapseState, pageState) {
         onDispose {
             pageState.worksScroll = GridScrollPosition(
                 index = worksGridState.firstVisibleItemIndex,
@@ -396,6 +421,7 @@ private fun CouiUserDetailTabs(
                 index = bookmarksGridState.firstVisibleItemIndex,
                 offset = bookmarksGridState.firstVisibleItemScrollOffset,
             )
+            pageState.headerCollapseOffsetPx = collapseState.offsetPx
         }
     }
 
@@ -407,12 +433,10 @@ private fun CouiUserDetailTabs(
         if (selectedTabIndex == 1) bookmarksLoadedOnce = true
     }
 
-    val tabLabels = remember(strings) {
-        listOf(strings.userWorkTab, strings.userBookmarkTab)
-    }
-
-    val headerContent: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    UserDetailCollapsibleLayout(
+        topPaddingProvider = { padding.calculateTopPadding() },
+        collapseState = collapseState,
+        profileHeader = {
             CouiUserProfileHeader(
                 userDetail = userDetail,
                 isCurrentUser = isCurrentUser,
@@ -424,18 +448,24 @@ private fun CouiUserDetailTabs(
                 onIllustClick = onIllustClick,
                 onToast = onToast,
             )
-            CouiSegmentedTabs(
-                items = tabLabels,
-                selectedIndex = selectedTabIndex,
-                onSelect = { selectedTabIndex = it },
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-            )
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        val isWorksActive = selectedTabIndex == 0
-        if (isWorksActive || worksLoadedOnce) {
+        },
+        mainTabRow = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = 6.dp),
+            ) {
+                CouiSegmentedTabs(
+                    items = tabLabels,
+                    selectedIndex = selectedTabIndex,
+                    onSelect = { selectedTabIndex = it },
+                    variant = segmentVariant,
+                )
+            }
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val isWorksActive = selectedTabIndex == 0
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -448,20 +478,19 @@ private fun CouiUserDetailTabs(
                 CouiUserWorksTab(
                     userId = userId,
                     pageState = pageState,
-                    header = headerContent,
                     gridState = worksGridState,
                     onIllustClick = onIllustClick,
                     repository = repository,
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     padding = padding,
+                    headerNestedScroll = headerCollapseConnection,
                     emptyText = strings.userNoWorks,
+                    loadEnabled = shouldLoadCouiTabContent(active = isWorksActive, loadedOnce = worksLoadedOnce),
                 )
             }
-        }
 
-        val isBookmarksActive = selectedTabIndex == 1
-        if (isBookmarksActive || bookmarksLoadedOnce) {
+            val isBookmarksActive = selectedTabIndex == 1
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -475,13 +504,15 @@ private fun CouiUserDetailTabs(
                     userId = userId,
                     pageState = pageState,
                     isCurrentUser = isCurrentUser,
-                    header = headerContent,
                     gridState = bookmarksGridState,
                     onIllustClick = onIllustClick,
                     repository = repository,
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     padding = padding,
+                    headerNestedScroll = headerCollapseConnection,
+                    variant = segmentVariant,
+                    loadEnabled = shouldLoadCouiTabContent(active = isBookmarksActive, loadedOnce = bookmarksLoadedOnce),
                 )
             }
         }
@@ -665,14 +696,15 @@ private fun CouiProfileLinkText(
 private fun CouiUserWorksTab(
     userId: Long,
     pageState: UserDetailPageState,
-    header: @Composable () -> Unit,
     gridState: LazyStaggeredGridState,
     onIllustClick: (Long) -> Unit,
     repository: UserRepository,
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
     padding: PaddingValues,
+    headerNestedScroll: NestedScrollConnection,
     emptyText: String,
+    loadEnabled: Boolean,
 ) {
     var retryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
 
@@ -689,7 +721,8 @@ private fun CouiUserWorksTab(
     val coroutineScope = rememberCoroutineScope()
 
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
-    LaunchedEffect(userId, retryCount, filterChangeVersion) {
+    LaunchedEffect(userId, retryCount, filterChangeVersion, loadEnabled) {
+        if (!loadEnabled) return@LaunchedEffect
         if (listState.refilterIfChanged()) return@LaunchedEffect
         listState.loadFirst(force = retryCount > 0)
     }
@@ -705,12 +738,13 @@ private fun CouiUserWorksTab(
         isLoadingMore = listState.isLoadingMore,
         loadMoreError = listState.loadMoreError,
         isRefreshing = listState.isRefreshing,
-        header = header,
+        header = null,
         gridState = gridState,
         onLoadMore = loadMore,
         onIllustClick = onIllustClick,
-        onRetry = { retryCount++ },
         padding = padding,
+        headerNestedScroll = headerNestedScroll,
+        onRetry = { retryCount++ },
         emptyText = emptyText,
     )
 }
@@ -721,13 +755,15 @@ private fun CouiUserBookmarksTab(
     userId: Long,
     pageState: UserDetailPageState,
     isCurrentUser: Boolean,
-    header: @Composable () -> Unit,
     gridState: LazyStaggeredGridState,
     onIllustClick: (Long) -> Unit,
     repository: UserRepository,
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
     padding: PaddingValues,
+    headerNestedScroll: NestedScrollConnection,
+    variant: CouiSegmentVariant,
+    loadEnabled: Boolean,
 ) {
     val strings = LocalStrings.current
     // 收藏可见性：0 = 公开(public)，1 = 私密(private)。
@@ -764,7 +800,8 @@ private fun CouiUserBookmarksTab(
     }
 
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
-    LaunchedEffect(effectiveRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion) {
+    LaunchedEffect(effectiveRestrictIndex, publicRetryCount, privateRetryCount, filterChangeVersion, loadEnabled) {
+        if (!loadEnabled) return@LaunchedEffect
         val isPublic = effectiveRestrictIndex == 0
         val activeState = if (isPublic) publicState else privateState
         val activeRetryCount = if (isPublic) publicRetryCount else privateRetryCount
@@ -781,22 +818,23 @@ private fun CouiUserBookmarksTab(
         listOf(strings.userPublicRestrict, strings.userPrivateRestrict)
             .take(visibleBookmarkRestrictCount(isCurrentUser))
     }
-    val bookmarkHeader: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            header()
-            // 他人主页只有公开收藏一个入口时不再渲染单项分段控件。
-            if (restrictLabels.size > 1) {
+    // 他人主页只有公开收藏一个入口时不再渲染单项分段控件。
+    val bookmarkHeader: (@Composable () -> Unit)? = if (restrictLabels.size > 1) {
+        {
+            // 网格外层 contentPadding 已留左右 10.dp，此处补 6.dp 使总边距与主 TabRow（16.dp）对齐。
+            Box(modifier = Modifier.padding(start = 6.dp, top = 4.dp, end = 6.dp, bottom = 2.dp)) {
                 CouiSegmentedTabs(
                     items = restrictLabels,
                     selectedIndex = effectiveRestrictIndex,
                     onSelect = {
                         selectedRestrictIndex = sanitizeBookmarkRestrictIndex(isCurrentUser, it)
                     },
-                    small = true,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    variant = variant,
                 )
             }
         }
+    } else {
+        null
     }
 
     val isPublic = effectiveRestrictIndex == 0
@@ -814,6 +852,7 @@ private fun CouiUserBookmarksTab(
         onLoadMore = loadMore,
         onIllustClick = onIllustClick,
         padding = padding,
+        headerNestedScroll = headerNestedScroll,
         onRetry = { if (isPublic) publicRetryCount++ else privateRetryCount++ },
         emptyText = if (isPublic) {
             strings.userNoBookmarks.format(strings.userPublicRestrict)
@@ -824,10 +863,8 @@ private fun CouiUserBookmarksTab(
 }
 
 /**
- * Tab 内容容器：头部常驻，按三态渲染加载占位 / 空态 / 错误 / 瀑布流。
- *
- * 行为对齐 MIUIX 版 [IllustTabBody]，差异在于 COUI 列表不做下拉刷新，
- * 刷新入口收敛到顶栏图标与错误占位的重试。
+ * Tab 内容容器：通过 [CouiIllustGrid] 的 `stateContent` 在同一网格实例内部渲染加载 / 空态 / 错误 / 列表，
+ * 保持 `header` 内的「公开 / 私密」分段控件存活，避免首次切换丢动画。
  */
 @Composable
 private fun CouiUserTabBody(
@@ -837,90 +874,62 @@ private fun CouiUserTabBody(
     isLoadingMore: Boolean,
     loadMoreError: Throwable?,
     isRefreshing: Boolean,
-    header: @Composable () -> Unit,
+    header: (@Composable () -> Unit)?,
     gridState: LazyStaggeredGridState,
     onLoadMore: () -> Unit,
     onIllustClick: (Long) -> Unit,
     padding: PaddingValues,
+    headerNestedScroll: NestedScrollConnection,
     onRetry: () -> Unit,
     emptyText: String,
 ) {
     val strings = LocalStrings.current
-    // 惰性求值：折叠顶栏高度逐帧变化，组合期读取会让整个瀑布流每帧重组。
-    val contentPadding = remember(padding) {
-        padding.withExtra(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 8.dp)
-    }
-
-    when {
-        illusts == null && initialError == null -> CouiUserTabPlaceholderList(
-            header = header,
-            contentPadding = contentPadding,
-            modifier = Modifier
-                .fillMaxSize()
-                .consumeWindowInsets(padding),
-        ) {
-            CouiPlaceholder(message = strings.loading)
-        }
-        illusts != null && illusts.isEmpty() && !isLoadingMore -> CouiUserTabPlaceholderList(
-            header = header,
-            contentPadding = contentPadding,
-            modifier = Modifier
-                .fillMaxSize()
-                .consumeWindowInsets(padding),
-        ) {
-            CouiPlaceholder(message = emptyText)
-        }
-        illusts != null -> CouiIllustGrid(
-            illusts = illusts,
-            state = gridState,
-            onIllustClick = onIllustClick,
-            modifier = Modifier
-                .fillMaxSize()
-                .consumeWindowInsets(padding),
-            contentPadding = contentPadding,
-            header = header,
-            hasMore = hasMore,
-            isLoadingMore = isLoadingMore,
-            loadMoreError = loadMoreError,
-            isRefreshing = isRefreshing,
-            onLoadMore = onLoadMore,
-        )
-        else -> CouiUserTabPlaceholderList(
-            header = header,
-            contentPadding = contentPadding,
-            modifier = Modifier
-                .fillMaxSize()
-                .consumeWindowInsets(padding),
-        ) {
-            CouiErrorPlaceholder(error = initialError, onRetry = onRetry)
+    val hasHeader = header != null
+    // 顶部留白已由共享可折叠头部承接，这里仅延迟读取底部安全区与底栏留白。
+    val contentPadding = remember(padding, hasHeader) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 10.dp
+            override fun calculateTopPadding() = if (hasHeader) 2.dp else 8.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 10.dp
+            override fun calculateBottomPadding() = padding.calculateBottomPadding() + 8.dp
         }
     }
-}
 
-/** 非列表态（加载/空/错误）：头部依旧常驻，占位区固定高度，避免整页闪烁。 */
-@Composable
-private fun CouiUserTabPlaceholderList(
-    header: @Composable () -> Unit,
-    contentPadding: PaddingValues,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = contentPadding,
-        overscrollEffect = rememberCouiOverscrollEffect(),
-    ) {
-        item(key = "coui_user_tab_header", contentType = "coui_user_tab_header") {
-            header()
+    val stateContent: (@Composable () -> Unit)? = when {
+        illusts == null && initialError == null -> {
+            { CouiPlaceholder(message = strings.loading, modifier = Modifier.fillMaxSize()) }
         }
-        item(key = "coui_user_tab_placeholder", contentType = "coui_user_tab_placeholder") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp),
-            ) {
-                content()
+        illusts != null && illusts.isEmpty() && !isLoadingMore -> {
+            { CouiPlaceholder(message = emptyText, modifier = Modifier.fillMaxSize()) }
+        }
+        illusts == null -> {
+            {
+                CouiErrorPlaceholder(
+                    error = initialError,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
+        else -> null
     }
+    val isListContent = stateContent == null
+
+    CouiIllustGrid(
+        illusts = if (isListContent) illusts.orEmpty() else emptyList(),
+        state = gridState,
+        onIllustClick = onIllustClick,
+        modifier = Modifier
+            .fillMaxSize()
+            .consumeWindowInsets(padding)
+            .nestedScroll(headerNestedScroll),
+        contentPadding = contentPadding,
+        header = header,
+        stateContent = stateContent,
+        hasMore = if (isListContent) hasMore else false,
+        isLoadingMore = if (isListContent) isLoadingMore else false,
+        loadMoreError = if (isListContent) loadMoreError else null,
+        isRefreshing = isRefreshing,
+        onLoadMore = if (isListContent) onLoadMore else null,
+    )
 }

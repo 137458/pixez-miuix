@@ -1,10 +1,10 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,8 +27,10 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.perol.pixez.shared.data.model.appendDistinct
 import com.perol.pixez.shared.data.repository.NovelRankingMode
+import com.perol.pixez.shared.ui.coui.component.CouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.core.CouiErrorMessage
 import com.perol.pixez.shared.ui.coui.core.CouiLoadMoreFooter
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
@@ -153,6 +155,13 @@ internal fun CouiNovelScreen(
     val mainTabLabels = remember(strings) {
         listOf(strings.novelRecommend, strings.novelRanking)
     }
+    // 同一屏有上下两条分段栏：排行榜周期栏随列表滚动、位于正文采样内容内部，
+    // 无法与顶栏行共用玻璃采样，因此两行统一用不透明常规档。
+    val segmentVariant = resolveCouiSegmentVariant(
+        small = false,
+        sharedBackdropAvailable = true,
+        anyRowInsideBackdropContent = true,
+    )
 
     CouiSecondaryScaffold(
         title = strings.novelBrowseTitle,
@@ -164,7 +173,7 @@ internal fun CouiNovelScreen(
                 onClick = ::triggerRefresh,
             )
         },
-        // 主 Tab 独占用吸顶条：整行等宽分段，不与其他选择器共享同一行。
+        // 主 Tab 独占吸顶条：整行铺满，不与其他选择器共享同一行。
         topBarBottom = {
             CouiTopBarSegmentedTabs(
                 items = mainTabLabels,
@@ -173,6 +182,7 @@ internal fun CouiNovelScreen(
                     val next = if (idx == 1) NovelBrowseTab.Ranking else NovelBrowseTab.Recommend
                     if (currentTab != next) pageState.currentTab = next
                 },
+                variant = segmentVariant,
             )
         },
     ) { padding ->
@@ -181,6 +191,7 @@ internal fun CouiNovelScreen(
                 CouiNovelRankingPeriodHeader(
                     rankingMode = rankingMode,
                     onRankingModeChange = { pageState.rankingMode = it },
+                    variant = segmentVariant,
                 )
             }
         }
@@ -254,26 +265,26 @@ internal fun CouiNovelScreen(
 /**
  * 排行榜周期分段切换（日 / 周）。
  *
- * 独占一行、两等分铺满（[CouiSegmentedTabs] 内部每段 weight(1f)，长文案省略号收敛），
- * 与顶栏的主 Tab 分段控件分属两行，任何语言下都不会互相挤压或溢出。
+ * 与「动态」页第二行同一写法：同一个组件、同一个 [variant]、同样的 6dp 内边距，
+ * 顶栏槽里的主 Tab 与这一行因此外观与行为一致。
  */
 @Composable
 private fun CouiNovelRankingPeriodHeader(
     rankingMode: NovelRankingMode,
     onRankingModeChange: (NovelRankingMode) -> Unit,
+    variant: CouiSegmentVariant,
 ) {
     val strings = LocalStrings.current
     val modes = remember { listOf(NovelRankingMode.Day, NovelRankingMode.Week) }
     val labels = remember(strings) { listOf(strings.rankingDay, strings.rankingWeek) }
-    CouiSegmentedTabs(
-        items = labels,
-        selectedIndex = modes.indexOf(rankingMode).coerceAtLeast(0),
-        onSelect = { idx -> modes.getOrNull(idx)?.let(onRankingModeChange) },
-        small = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-    )
+    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+        CouiSegmentedTabs(
+            items = labels,
+            selectedIndex = modes.indexOf(rankingMode).coerceAtLeast(0),
+            onSelect = { idx -> modes.getOrNull(idx)?.let(onRankingModeChange) },
+            variant = variant,
+        )
+    }
 }
 
 /** 占位态正文：分类胶囊固定在最上方，占位卡片吃掉剩余高度。 */

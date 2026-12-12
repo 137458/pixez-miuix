@@ -72,6 +72,7 @@ import com.perol.pixez.shared.ui.components.rememberIllustGridColumns
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
@@ -185,6 +186,12 @@ internal fun CouiHistoryScreen(
                 items = typeLabels,
                 selectedIndex = selectedType,
                 onSelect = { selectedType = it },
+                // 本屏只有顶栏这一条分段栏，可安全采样正文玻璃。
+                variant = resolveCouiSegmentVariant(
+                    small = false,
+                    sharedBackdropAvailable = true,
+                    anyRowInsideBackdropContent = false,
+                ),
             )
         },
     ) { padding ->

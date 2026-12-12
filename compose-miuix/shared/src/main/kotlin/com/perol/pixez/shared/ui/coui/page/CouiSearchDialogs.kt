@@ -48,6 +48,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.CouiCard
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.i18n.AppStrings
@@ -90,6 +91,13 @@ internal fun CouiSearchFilterSheet(
         strings.searchRatioHorizontal to 1,
         strings.searchRatioVertical to 2,
         strings.searchRatioSquare to 3,
+    )
+
+    // 面板内三条分段栏共用同一个变体：不透明小号档。
+    val segmentVariant = resolveCouiSegmentVariant(
+        small = true,
+        sharedBackdropAvailable = false,
+        anyRowInsideBackdropContent = true,
     )
 
     var draftState by remember { mutableStateOf(filterState) }
@@ -144,7 +152,7 @@ internal fun CouiSearchFilterSheet(
                             draftState = draftState.copy(searchTarget = value)
                         }
                     },
-                    small = true,
+                    variant = segmentVariant,
                 )
             }
 
@@ -196,7 +204,7 @@ internal fun CouiSearchFilterSheet(
                             draftState = draftState.copy(ugoiraFilter = value)
                         }
                     },
-                    small = true,
+                    variant = segmentVariant,
                 )
             }
 
@@ -209,7 +217,7 @@ internal fun CouiSearchFilterSheet(
                             draftState = draftState.copy(ratioFilter = value)
                         }
                     },
-                    small = true,
+                    variant = segmentVariant,
                 )
             }
 
