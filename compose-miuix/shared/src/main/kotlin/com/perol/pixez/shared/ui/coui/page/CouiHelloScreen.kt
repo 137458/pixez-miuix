@@ -21,6 +21,7 @@ import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
+import com.perol.pixez.shared.ui.coui.component.CouiLoginPromptDialog
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiMainScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
@@ -52,6 +53,12 @@ internal fun CouiHelloScreen(
 ) {
     val strings = LocalStrings.current
     val feed = rememberHelloFeedState(feedRestore, reselectFlow, onLoginClick)
+
+    CouiLoginPromptDialog(
+        show = feed.showLoginDialog,
+        onDismiss = feed.dismissLoginDialog,
+        onGoLogin = feed.goLogin,
+    )
 
     CouiMainScaffold(
         title = strings.tabRecommend,

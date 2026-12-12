@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,9 +25,11 @@ import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
 import com.perol.pixez.shared.ui.components.IllustStaggeredGrid
 import com.perol.pixez.shared.ui.components.LiquidFilterBar
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
@@ -35,7 +38,6 @@ import com.perol.pixez.shared.ui.state.RankingFeedRestoreCache
 import com.perol.pixez.shared.ui.state.RankingMode
 import com.perol.pixez.shared.ui.state.rememberRankingFeedState
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -45,10 +47,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -75,38 +77,8 @@ fun RankingScreen(
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     var showDateDialog by rememberSaveable { mutableStateOf(false) }
 
-    // 日期筛选弹窗
-    OverlayDialog(
-        title = strings.rankingDateLabel,
-        show = showDateDialog,
-        onDismissRequest = { showDateDialog = false },
-    ) {
-        RankingDateInput(
-            date = dateInput,
-            onDateChange = feed.onDateInputChange,
-            onClear = {
-                feed.onDateInputChange("")
-                showDateDialog = false
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-        )
-        TextButton(
-            text = strings.cancel,
-            onClick = { showDateDialog = false },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
-        TextButton(
-            text = strings.confirm,
-            onClick = { showDateDialog = false },
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
     ProvideTransitionViewportScope {
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -219,7 +191,35 @@ fun RankingScreen(
                     }
                 }
             }
+
+            // 日期筛选弹窗：放在 LocalBackdrop 与 Scaffold 内层以便玻璃采样，由根 Scaffold 覆盖底栏。
+            GlassDialog(
+                show = showDateDialog,
+                onDismissRequest = { showDateDialog = false },
+                backdrop = LocalBackdrop.current,
+                title = strings.rankingDateLabel,
+            ) {
+                RankingDateInput(
+                    date = dateInput,
+                    onDateChange = feed.onDateInputChange,
+                    onClear = {
+                        feed.onDateInputChange("")
+                        showDateDialog = false
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                GlassDialogDualButtons(
+                    secondaryText = strings.cancel,
+                    onSecondaryClick = { showDateDialog = false },
+                    primaryText = strings.confirm,
+                    onPrimaryClick = { showDateDialog = false },
+                )
+            }
         }
+    }
     }
     }
 }

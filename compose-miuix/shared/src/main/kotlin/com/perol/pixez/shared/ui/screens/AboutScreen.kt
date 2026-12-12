@@ -49,13 +49,14 @@ import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import androidx.compose.ui.res.painterResource
 import com.perol.pixez.shared.R
+import com.perol.pixez.shared.ui.components.GlassDialogActionButton
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.perol.pixez.shared.ui.AppConstants
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -221,21 +222,22 @@ fun AboutScreen(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
             }
-    }
 
-        OverlayDialog(
-            title = strings.aboutDisclaimer,
-            summary = strings.aboutDisclaimerContent,
+        GlassDialog(
             show = showDisclaimerDialog,
             onDismissRequest = { showDisclaimerDialog = false },
+            backdrop = LocalBackdrop.current,
+            title = strings.aboutDisclaimer,
+            summary = strings.aboutDisclaimerContent,
         ) {
-            TextButton(
+            GlassDialogActionButton(
                 text = strings.confirm,
                 onClick = { showDisclaimerDialog = false },
+                role = GlassDialogButtonRole.Primary,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
+    }
     }
 }
 

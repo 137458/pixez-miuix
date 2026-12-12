@@ -1,12 +1,9 @@
 package com.perol.pixez.shared.ui.components
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 /**
  * 通用二次确认弹窗，供收藏标签、屏蔽、历史、下载历史、追更、账号管理等页面复用。
@@ -21,6 +18,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
  * @param inProgress 处理中：禁用确认按钮。
  * @param dismissibleWhileInProgress 处理中是否允许关闭，默认不允许，避免重复提交。
  * @param confirmFirst 确认按钮是否排在取消按钮之前（历史页既有交互）。
+ * @param destructive 确认按钮是否为破坏性危险操作（删除、清空等）。
  */
 @Composable
 fun ConfirmDialog(
@@ -34,40 +32,32 @@ fun ConfirmDialog(
     inProgress: Boolean = false,
     dismissibleWhileInProgress: Boolean = false,
     confirmFirst: Boolean = false,
+    destructive: Boolean = false,
 ) {
     val strings = LocalStrings.current
     val dismiss: () -> Unit = {
         if (!inProgress || dismissibleWhileInProgress) onDismiss()
     }
 
-    OverlayDialog(
-        title = title,
-        summary = summary,
+    GlassDialog(
         show = show,
         onDismissRequest = dismiss,
+        backdrop = LocalBackdrop.current,
+        title = title,
+        summary = summary,
     ) {
-        val confirmButton: @Composable () -> Unit = {
-            TextButton(
-                text = confirmText,
-                onClick = onConfirm,
-                enabled = !inProgress,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        val cancelButton: @Composable () -> Unit = {
-            TextButton(
-                text = cancelText ?: strings.cancel,
-                onClick = dismiss,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (confirmFirst) {
-            confirmButton()
-            cancelButton()
-        } else {
-            cancelButton()
-            confirmButton()
-        }
+        GlassDialogDualButtons(
+            secondaryText = cancelText ?: strings.cancel,
+            onSecondaryClick = dismiss,
+            primaryText = confirmText,
+            onPrimaryClick = onConfirm,
+            primaryEnabled = !inProgress,
+            primaryRole = if (destructive) {
+                GlassDialogButtonRole.Destructive
+            } else {
+                GlassDialogButtonRole.Primary
+            },
+            primaryFirst = confirmFirst,
+        )
     }
 }

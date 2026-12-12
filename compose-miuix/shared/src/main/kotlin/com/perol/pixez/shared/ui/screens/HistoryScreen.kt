@@ -276,6 +276,7 @@ fun HistoryScreen(
                 confirmText = strings.confirm,
                 inProgress = isProcessing,
                 dismissibleWhileInProgress = true,
+                destructive = true,
                 onConfirm = {
                     isProcessing = true
                     coroutineScope.launch {
@@ -311,6 +312,7 @@ fun HistoryScreen(
                 confirmText = strings.confirm,
                 inProgress = isProcessing,
                 dismissibleWhileInProgress = true,
+                destructive = true,
                 onConfirm = {
                     val id = deleteId ?: return@ConfirmDialog
                     isProcessing = true

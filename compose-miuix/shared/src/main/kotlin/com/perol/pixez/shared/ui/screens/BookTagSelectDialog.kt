@@ -2,7 +2,9 @@ package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,12 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 弹窗内标签列表的最大高度（dp）：标签较多时在弹窗内滚动，不撑破弹窗。 */
@@ -45,10 +47,11 @@ internal fun MiuixBookTagSelectDialog(
     val strings = LocalStrings.current
     var selected by remember(tags) { mutableStateOf(emptySet<String>()) }
 
-    OverlayDialog(
-        title = strings.settingBookTags,
+    GlassDialog(
         show = true,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = strings.settingBookTags,
     ) {
         LazyColumn(
             modifier = Modifier
@@ -81,16 +84,12 @@ internal fun MiuixBookTagSelectDialog(
                 }
             }
         }
-        TextButton(
-            text = strings.cancel,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = strings.confirm,
-            onClick = { onConfirm(tags.filter { it in selected }) },
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
+        Spacer(modifier = Modifier.height(12.dp))
+        GlassDialogDualButtons(
+            secondaryText = strings.cancel,
+            onSecondaryClick = onDismiss,
+            primaryText = strings.confirm,
+            onPrimaryClick = { onConfirm(tags.filter { it in selected }) },
         )
     }
 }

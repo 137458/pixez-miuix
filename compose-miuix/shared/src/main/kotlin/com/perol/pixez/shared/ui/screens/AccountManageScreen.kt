@@ -260,6 +260,7 @@ fun AccountManageScreen(
                 summary = deleteTarget?.let { "${strings.accountDeleteConfirmMsg}\n(${it.name} - @${it.account})" }
                     ?: strings.accountDeleteConfirmMsg,
                 confirmText = strings.confirm,
+                destructive = true,
                 onDismiss = { showDeleteDialog = false },
                 onConfirm = {
                     val targetId = deleteTarget?.userId

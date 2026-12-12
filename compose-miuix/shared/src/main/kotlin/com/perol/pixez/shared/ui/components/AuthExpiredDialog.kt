@@ -1,12 +1,8 @@
 package com.perol.pixez.shared.ui.components
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /**
  * 登录凭证失效提示：账号行仍在但 token 已被清理/吊销时，由 UI 根层统一弹出。
@@ -20,24 +16,20 @@ fun AuthExpiredDialog(
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    // 该弹窗挂在 UI 根层，是各页面 Scaffold 的兄弟节点；Overlay* 依赖 Scaffold 内的
-    // MiuixPopupHost 渲染，此处没有宿主，必须改用窗口级弹窗。
-    WindowDialog(
-        title = strings.dialogAuthExpiredTitle,
-        summary = strings.dialogAuthExpiredSummary,
+    // 挂在 RootContent 根 Scaffold 宿主内：通过 GlassDialog 渲染在所有页面之上，
+    // 采样根级 LocalBackdrop（支持时开启毛玻璃，不支持或不可用时自动降级实色）。
+    GlassDialog(
         show = show,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = strings.dialogAuthExpiredTitle,
+        summary = strings.dialogAuthExpiredSummary,
     ) {
-        TextButton(
-            text = strings.btnLater,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = strings.btnRelogin,
-            onClick = onRelogin,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
+        GlassDialogDualButtons(
+            secondaryText = strings.btnLater,
+            onSecondaryClick = onDismiss,
+            primaryText = strings.btnRelogin,
+            onPrimaryClick = onRelogin,
         )
     }
 }

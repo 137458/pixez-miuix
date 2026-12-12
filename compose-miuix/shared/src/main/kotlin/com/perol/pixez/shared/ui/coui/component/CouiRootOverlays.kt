@@ -185,18 +185,17 @@ internal fun CouiToastOverlay(
     }
 }
 
-/** COUI 根级登录凭证失效弹窗，替代 MIUIX WindowDialog。 */
+/** COUI 根级登录凭证失效弹窗，保持常驻组合由 [visible] 驱动进退场动画。 */
 @Composable
 internal fun CouiAuthExpiredDialog(
     show: Boolean,
     onRelogin: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!show) return
     val strings = LocalStrings.current
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = show,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogAuthExpiredTitle,
         message = strings.dialogAuthExpiredSummary,
@@ -214,18 +213,45 @@ internal fun CouiAuthExpiredDialog(
     ) {}
 }
 
-/** COUI 根级剪贴板 OAuth 二次确认弹窗，替代 MIUIX WindowDialog。 */
+/** COUI 共享未登录提示弹窗，供推荐首页与动态页共用。 */
+@Composable
+internal fun CouiLoginPromptDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onGoLogin: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        visible = show,
+        material = couiDialogMaterialOrNull(),
+        title = strings.dialogNeedLogin,
+        message = strings.dialogNeedLoginSummary,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.btnGoLogin,
+            onClick = onGoLogin,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(),
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.btnCancelLogin,
+            onClick = onDismiss,
+        ),
+    ) {}
+}
+
+/** COUI 根级剪贴板 OAuth 二次确认弹窗，保持常驻组合由 [visible] 驱动进退场动画。 */
 @Composable
 internal fun CouiClipboardOAuthDialog(
     show: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!show) return
     val strings = LocalStrings.current
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = show,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogClipboardOAuthTitle,
         message = strings.dialogClipboardOAuthSummary,

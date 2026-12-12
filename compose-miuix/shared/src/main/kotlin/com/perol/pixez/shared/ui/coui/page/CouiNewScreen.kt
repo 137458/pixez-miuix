@@ -45,6 +45,7 @@ import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
+import com.perol.pixez.shared.ui.coui.component.CouiLoginPromptDialog
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
@@ -487,31 +488,6 @@ private fun CouiWatchlistRow(
             onClick = onRemoveClick,
         )
     }
-}
-
-/** 未登录提示：使用 COUI 官方 Dialog（材质不可用时自动退回不透明弹窗）。 */
-@Composable
-private fun CouiLoginPromptDialog(
-    show: Boolean,
-    onDismiss: () -> Unit,
-    onGoLogin: () -> Unit,
-) {
-    val strings = LocalStrings.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        visible = show,
-        material = couiDialogMaterialOrNull(),
-        title = strings.dialogNeedLogin,
-        message = strings.dialogNeedLoginSummary,
-        placement = couiDialogPlacement(),
-        confirmAction = CouiDialogAction(
-            text = strings.btnGoLogin,
-            onClick = onGoLogin,
-            style = CouiDialogActionStyle.Primary,
-            colors = couiPrimaryActionColors(),
-        ),
-        dismissAction = CouiDialogAction(text = strings.btnCancelLogin, onClick = onDismiss),
-    ) {}
 }
 
 /** 取消追更确认：破坏性主操作。 */

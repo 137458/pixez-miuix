@@ -390,6 +390,7 @@ fun ShieldScreen(
             confirmText = if (isDeleting) strings.btnDeleting else strings.btnDelete,
             inProgress = isDeleting,
             dismissibleWhileInProgress = true,
+            destructive = true,
             onDismiss = { showDeleteDialog = false },
             onConfirm = {
                 val target = deleteTarget ?: return@ConfirmDialog

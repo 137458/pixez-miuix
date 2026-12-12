@@ -1,6 +1,8 @@
 package com.perol.pixez.shared.ui.components
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,10 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /**
  * 添加标签弹窗：单个输入框 + 取消/添加按钮，供收藏标签与屏蔽标签页面复用。
@@ -37,11 +37,12 @@ fun AddTagDialog(
     val strings = LocalStrings.current
     var name by remember(show) { mutableStateOf("") }
 
-    OverlayDialog(
-        title = title,
-        summary = summary,
+    GlassDialog(
         show = show,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = title,
+        summary = summary,
     ) {
         TextField(
             value = name,
@@ -51,22 +52,18 @@ fun AddTagDialog(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
         )
-        TextButton(
-            text = strings.cancel,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = if (isLoading) strings.btnAdding else strings.btnAdd,
-            onClick = {
+        Spacer(modifier = Modifier.height(4.dp))
+        GlassDialogDualButtons(
+            secondaryText = strings.cancel,
+            onSecondaryClick = onDismiss,
+            primaryText = if (isLoading) strings.btnAdding else strings.btnAdd,
+            onPrimaryClick = {
                 val trimmed = name.trim()
                 if (trimmed.isNotBlank()) {
                     onConfirm(trimmed)
                 }
             },
-            enabled = !isLoading,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
+            primaryEnabled = !isLoading,
         )
     }
 }

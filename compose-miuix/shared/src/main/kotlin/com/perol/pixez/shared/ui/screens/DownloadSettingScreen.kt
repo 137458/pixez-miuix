@@ -37,15 +37,16 @@ import com.perol.pixez.shared.platform.rememberSafTreePicker
 import com.perol.pixez.shared.platform.SafTreeUriDisplay
 import com.perol.pixez.shared.platform.SaveMode
 import com.perol.pixez.shared.platform.SettingsSafTreeUriStore
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -360,10 +361,11 @@ fun DownloadSettingScreen(
         )
 
         // 保存格式编辑对话框，支持变量占位符快捷插入。
-        OverlayDialog(
-            title = strings.dialogSaveFormat,
+        GlassDialog(
             show = showFormatDialog,
             onDismissRequest = { showFormatDialog = false },
+            backdrop = LocalBackdrop.current,
+            title = strings.dialogSaveFormat,
         ) {
             TextField(
                 value = formatFieldValue,
@@ -390,23 +392,17 @@ fun DownloadSettingScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            TextButton(
-                text = strings.cancel,
-                onClick = { showFormatDialog = false },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(
-                text = strings.confirm,
-                onClick = {
+            Spacer(modifier = Modifier.height(12.dp))
+            GlassDialogDualButtons(
+                secondaryText = strings.cancel,
+                onSecondaryClick = { showFormatDialog = false },
+                primaryText = strings.confirm,
+                onPrimaryClick = {
                     val trimmed = formatFieldValue.text.trim()
                     format = trimmed
                     settingsRepository.format = trimmed
                     showFormatDialog = false
                 },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
     }

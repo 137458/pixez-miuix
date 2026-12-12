@@ -190,6 +190,7 @@ fun DownloadHistoryScreen(
                 summary = strings.downloadHistoryClearConfirm,
                 confirmText = strings.confirm,
                 inProgress = isProcessing,
+                destructive = true,
                 onDismiss = { showClearConfirm = false },
                 onConfirm = {
                     isProcessing = true

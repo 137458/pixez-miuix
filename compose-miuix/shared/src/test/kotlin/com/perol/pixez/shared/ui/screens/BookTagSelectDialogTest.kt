@@ -188,7 +188,7 @@ class BookTagSelectDialogTest {
 
         assertTrue(dialog.contains("MiuixBookTagSelectDialog"), "MIUIX 弹窗组件必须存在")
         assertTrue(dialog.contains("import top.yukonga.miuix.kmp.basic.Checkbox"), "多选行必须用 MIUIX Checkbox")
-        assertTrue(dialog.contains("OverlayDialog("), "MIUIX 弹窗必须走 OverlayDialog")
+        assertTrue(dialog.contains("GlassDialog("), "MIUIX 弹窗必须走 GlassDialog")
         assertTrue(dialog.contains("strings.settingBookTags"), "标题必须复用 strings.settingBookTags")
         assertTrue(dialog.contains("strings.cancel"), "取消按钮必须复用 strings.cancel")
         assertTrue(dialog.contains("strings.confirm"), "确认按钮必须复用 strings.confirm")

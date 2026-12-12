@@ -29,14 +29,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.ColorPicker
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
@@ -271,11 +272,12 @@ private fun ColorPickerDialog(
     var selectedColor by remember(show, currentColor) { mutableStateOf(Color(currentColor)) }
     var customHex by remember(show) { mutableStateOf("") }
 
-    OverlayDialog(
-        title = strings.dialogPickSeedColor,
-        summary = strings.dialogPickSeedColorSummary,
+    GlassDialog(
         show = show,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = strings.dialogPickSeedColor,
+        summary = strings.dialogPickSeedColorSummary,
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -324,14 +326,11 @@ private fun ColorPickerDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            TextButton(
-                text = strings.cancel,
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(
-                text = strings.confirm,
-                onClick = {
+            GlassDialogDualButtons(
+                secondaryText = strings.cancel,
+                onSecondaryClick = onDismiss,
+                primaryText = strings.confirm,
+                onPrimaryClick = {
                     if (customHex.isNotBlank()) {
                         val parsed = parseHexColor(customHex)
                         if (parsed != null) {
@@ -343,8 +342,6 @@ private fun ColorPickerDialog(
                         onColorSelected(selectedColor.copy(alpha = 1f).toArgb())
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
     }

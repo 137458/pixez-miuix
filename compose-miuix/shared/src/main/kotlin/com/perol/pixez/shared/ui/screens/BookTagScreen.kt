@@ -221,6 +221,7 @@ fun BookTagScreen(
             confirmText = if (isDeleting) strings.btnDeleting else strings.btnDelete,
             inProgress = isDeleting,
             dismissibleWhileInProgress = true,
+            destructive = true,
             onDismiss = { showDeleteDialog = false },
             onConfirm = {
                 val targetTag = tagToDelete

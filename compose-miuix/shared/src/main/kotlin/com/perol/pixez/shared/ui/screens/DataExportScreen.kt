@@ -29,14 +29,19 @@ import com.perol.pixez.shared.ui.components.DelayedClearEffect
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -271,11 +276,12 @@ private fun PathInputDialog(
     }
     var path by remember(dialogKey, operation?.type, operation?.action) { mutableStateOf(defaultFileName) }
 
-    OverlayDialog(
-        title = if (operation != null) "$typeStr - $actionStr" else "",
-        summary = strings.dataExportPathDialogSummary.format(actionStr),
+    GlassDialog(
         show = show,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = if (operation != null) "$typeStr - $actionStr" else "",
+        summary = strings.dataExportPathDialogSummary.format(actionStr),
     ) {
         TextField(
             value = path,
@@ -285,17 +291,13 @@ private fun PathInputDialog(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
         )
-        TextButton(
-            text = strings.cancel,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = if (isProcessing) strings.loading else strings.confirm,
-            onClick = { onConfirm(path) },
-            enabled = path.isNotBlank() && !isProcessing,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
+        Spacer(modifier = Modifier.height(4.dp))
+        GlassDialogDualButtons(
+            secondaryText = strings.cancel,
+            onSecondaryClick = onDismiss,
+            primaryText = if (isProcessing) strings.loading else strings.confirm,
+            onPrimaryClick = { onConfirm(path) },
+            primaryEnabled = path.isNotBlank() && !isProcessing,
         )
     }
 }

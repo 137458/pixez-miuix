@@ -30,13 +30,14 @@ import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.AddCircle
 import top.yukonga.miuix.kmp.icon.extended.Contacts
@@ -70,27 +71,6 @@ fun HelloScreen(
     val user = feed.user
     val isLoggedIn = feed.isLoggedIn
     val showLoginDialog = feed.showLoginDialog
-
-    // 未登录提示对话框：位于 Scaffold 外层，确保能覆盖整个页面。
-    OverlayDialog(
-        title = strings.dialogNeedLogin,
-        summary = strings.dialogNeedLoginSummary,
-        show = showLoginDialog,
-        onDismissRequest = { feed.dismissLoginDialog() },
-    ) {
-        TextButton(
-            text = strings.btnCancelLogin,
-            onClick = { feed.dismissLoginDialog() },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = strings.btnGoLogin,
-            onClick = { feed.goLogin() },
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-
     val triggerManualRefresh: () -> Unit = feed.refresh
 
     val scrollBehavior = MiuixScrollBehavior()
@@ -243,6 +223,23 @@ fun HelloScreen(
                         }
                     }
                 }
+            }
+
+            // 未登录提示弹窗：放在 BlurTopBarScaffold 内层以便读取 LocalBackdrop，同时由
+            // renderInRootScaffold = true 挂入根 Scaffold 槽位覆盖底栏。
+            GlassDialog(
+                show = showLoginDialog,
+                onDismissRequest = { feed.dismissLoginDialog() },
+                backdrop = LocalBackdrop.current,
+                title = strings.dialogNeedLogin,
+                summary = strings.dialogNeedLoginSummary,
+            ) {
+                GlassDialogDualButtons(
+                    secondaryText = strings.btnCancelLogin,
+                    onSecondaryClick = { feed.dismissLoginDialog() },
+                    primaryText = strings.btnGoLogin,
+                    onPrimaryClick = { feed.goLogin() },
+                )
             }
         }
     }

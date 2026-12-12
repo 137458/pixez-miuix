@@ -42,6 +42,8 @@
 
 ### 修复
 
+- 修复 MIUIX 与 ColorOS 双皮肤登录提示与登录过期提示弹窗样式未对齐组件库标准的问题：MIUIX 页面与根级弹窗（含登录提示、登录凭证失效、剪贴板 OAuth、通用确认、添加标签、收藏标签、免责声明、注销确认、数据导入导出、下载格式、排行榜日期、主题拾色器与取消追更弹窗）统一迁移至 `GlassDialog` + 横向并排 `GlassDialogButton`，并在 `RootContent` 提供根 `Scaffold` 宿主与 `rootBackdrop` 采样源、将首页与动态/排行榜弹窗纳入 `LocalBackdrop` 作用域以消除按钮零间距粘连；ColorOS 皮肤补齐推荐首页 `CouiLoginPromptDialog` 接线并修复 `CouiAuthExpiredDialog` / `CouiClipboardOAuthDialog` 常驻 `visible = show` 进退场动画。
+
 - 恢复 MIUIX 与 ColorOS 双皮肤个人主页顶部渐变模糊：重构共享折叠头部布局使瀑布流全屏滚动并允许资料区滑入顶栏模糊区，MIUIX 端顶部渐变模糊延伸至吸顶的「作品 / 收藏」玻璃栏（`MiuixGlassTabRow`）下沿并修正切页与返回时的 `contentOffset` 同步。
 - 修复个人主页（MIUIX 与 ColorOS 双皮肤）「公开 / 私密」TabRow 首次切换丢失指示器滑动动画的问题：将加载、空态与错误占位内聚到 `IllustStaggeredGrid` 与 `CouiIllustGrid` 内部，切换收藏筛选时不再切换容器树重建头部组件。
 - 修复 MIUIX 作品详情页顶栏「更多」按钮点击无响应：详情页补上 Miuix `Scaffold` 弹层宿主；「更多」菜单改用半透明容器色、细描边与投影的材质卡片，浅色与暗色主题下都不再是纯白无材质的弹层。

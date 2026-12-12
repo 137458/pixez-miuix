@@ -261,6 +261,7 @@ fun IllustSeriesScreen(
                 summary = strings.watchlistRemoveConfirm,
                 confirmText = strings.confirm,
                 inProgress = isTogglingWatchlist,
+                destructive = true,
                 onDismiss = { pendingUnwatchConfirm = false },
                 onConfirm = {
                     pendingUnwatchConfirm = false

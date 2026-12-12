@@ -1,12 +1,8 @@
 package com.perol.pixez.shared.ui.components
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
 
 /**
  * 剪贴板 OAuth 登录二次确认弹窗：
@@ -19,22 +15,18 @@ fun ClipboardOAuthDialog(
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    WindowDialog(
-        title = strings.dialogClipboardOAuthTitle,
-        summary = strings.dialogClipboardOAuthSummary,
+    GlassDialog(
         show = show,
         onDismissRequest = onDismiss,
+        backdrop = LocalBackdrop.current,
+        title = strings.dialogClipboardOAuthTitle,
+        summary = strings.dialogClipboardOAuthSummary,
     ) {
-        TextButton(
-            text = strings.cancel,
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = strings.btnContinueLogin,
-            onClick = onConfirm,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
+        GlassDialogDualButtons(
+            secondaryText = strings.cancel,
+            onSecondaryClick = onDismiss,
+            primaryText = strings.btnContinueLogin,
+            onPrimaryClick = onConfirm,
         )
     }
 }

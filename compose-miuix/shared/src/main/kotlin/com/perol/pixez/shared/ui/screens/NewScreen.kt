@@ -54,10 +54,10 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
@@ -67,7 +67,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
@@ -93,26 +94,6 @@ fun NewScreen(
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val feed = rememberNewFeedState(reselectFlow = reselectFlow, onLoginClick = onLoginClick)
     val currentRestrict = feed.selectedRestrict
-
-    // 未登录提示对话框：位于 Scaffold 外层，确保能覆盖整个页面。
-    OverlayDialog(
-        title = strings.dialogNeedLogin,
-        summary = strings.dialogNeedLoginSummary,
-        show = feed.showLoginDialog,
-        onDismissRequest = feed.dismissLoginDialog,
-    ) {
-        TextButton(
-            text = strings.btnCancelLogin,
-            onClick = feed.dismissLoginDialog,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(
-            text = strings.btnGoLogin,
-            onClick = feed.goLogin,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
@@ -343,28 +324,41 @@ fun NewScreen(
                 }
             }
 
-            // 取消追更二次确认（参照 HistoryScreen 的 OverlayDialog 确认模式）。
-            OverlayDialog(
-                title = strings.watchlistTitle,
-                summary = strings.watchlistRemoveConfirm,
+            // 未登录提示弹窗：放到 LocalBackdrop 与 Scaffold 内层，由根 Scaffold 宿主覆盖底栏。
+            GlassDialog(
+                show = feed.showLoginDialog,
+                onDismissRequest = feed.dismissLoginDialog,
+                backdrop = LocalBackdrop.current,
+                title = strings.dialogNeedLogin,
+                summary = strings.dialogNeedLoginSummary,
+            ) {
+                GlassDialogDualButtons(
+                    secondaryText = strings.btnCancelLogin,
+                    onSecondaryClick = feed.dismissLoginDialog,
+                    primaryText = strings.btnGoLogin,
+                    onPrimaryClick = feed.goLogin,
+                )
+            }
+
+            // 取消追更二次确认（使用玻璃弹窗与破坏性主操作角色）。
+            GlassDialog(
                 show = feed.seriesToRemove != null,
                 onDismissRequest = feed.dismissRemoveSeries,
+                backdrop = LocalBackdrop.current,
+                title = strings.watchlistTitle,
+                summary = strings.watchlistRemoveConfirm,
             ) {
-                TextButton(
-                    text = strings.cancel,
-                    onClick = feed.dismissRemoveSeries,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = strings.confirm,
-                    enabled = !feed.isRemovingWatchlist,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
+                GlassDialogDualButtons(
+                    secondaryText = strings.cancel,
+                    onSecondaryClick = feed.dismissRemoveSeries,
+                    primaryText = strings.confirm,
+                    onPrimaryClick = {
                         feed.confirmRemoveSeries { error ->
                             watchlistToast(actionFailureToast(strings.watchlistTitle, error, strings))
                         }
                     },
+                    primaryEnabled = !feed.isRemovingWatchlist,
+                    primaryRole = GlassDialogButtonRole.Destructive,
                 )
             }
         }

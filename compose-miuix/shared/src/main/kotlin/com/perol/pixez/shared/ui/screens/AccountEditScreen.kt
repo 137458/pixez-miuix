@@ -43,17 +43,18 @@ import com.perol.pixez.shared.ui.components.actionFailureMessage
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
+import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Show
@@ -294,27 +295,24 @@ fun AccountEditScreen(
             }
 
             // 账号注销二次确认：确认后使用系统浏览器打开注销页。
-            OverlayDialog(
-                title = strings.accountEditLogoutTitle,
-                summary = strings.accountEditLogoutConfirm,
+            GlassDialog(
                 show = showDeletionConfirm,
                 onDismissRequest = { showDeletionConfirm = false },
+                backdrop = LocalBackdrop.current,
+                title = strings.accountEditLogoutTitle,
+                summary = strings.accountEditLogoutConfirm,
             ) {
-                TextButton(
-                    text = strings.cancel,
-                    onClick = { showDeletionConfirm = false },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = strings.confirm,
-                    onClick = {
+                GlassDialogDualButtons(
+                    secondaryText = strings.cancel,
+                    onSecondaryClick = { showDeletionConfirm = false },
+                    primaryText = strings.confirm,
+                    onPrimaryClick = {
                         showDeletionConfirm = false
                         openSafeUrl(AppConstants.Urls.PIXIV_LEAVE_ACCOUNT, strings, onError = { message ->
                             toastSink(ToastData(message, ToastType.Error))
                         })
                     },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
+                    primaryRole = GlassDialogButtonRole.Destructive,
                 )
             }
         }

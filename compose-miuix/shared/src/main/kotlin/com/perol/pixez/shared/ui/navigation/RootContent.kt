@@ -60,6 +60,7 @@ import com.perol.pixez.shared.ui.navigation.animation.system.findComponentActivi
 
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.blurBackdropSource
+import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.data.repository.ReleaseInfo
 import com.perol.pixez.shared.ui.ProvideRepositories
 import com.perol.pixez.shared.ui.state.MainFeedRestore
@@ -135,6 +136,7 @@ fun RootContent(
     val active = stack.active.instance
 
     val floatingBackdrop = rememberBlurBackdrop(enableBlur = uiSkin != UiSkin.COLOROS)
+    val rootBackdrop = rememberBlurBackdrop(enableBlur = uiSkin != UiSkin.COLOROS)
     // 作品卡片几何信息源：列表卡片登记矩形，二级页面转场据此播放「卡片展开/收回」动画。
     val sharedBounds = remember { SharedBoundsRegistry() }
     // 页面内浮层（全屏看图器）的返回接管：根导航出栈前先询问，避免浮层返回误触发出栈。
@@ -237,93 +239,102 @@ fun RootContent(
                 LocalSystemTransitionSessionToken provides systemTransitionSessionToken,
             ) {
                 val skinPages = LocalSkinPages.current
-                val updateInfo = appReleaseInfo
-                if (showAppUpdateDialog && updateInfo != null) {
-                    val onOpenUpdateUrl: (String) -> Unit = { url ->
-                        showAppUpdateDialog = false
-                        openSafeUrl(url, strings, onError = { message ->
-                            rootToastSink(ToastData(message, ToastType.Error))
-                        })
-                    }
-                    val onIgnoreUpdate: (String) -> Unit = { ver ->
-                        settingsRepository.ignoreUpdateVersion = ver
-                        showAppUpdateDialog = false
-                    }
-                    if (skinPages != null) {
-                        skinPages.updateDialog(
-                            releaseInfo = updateInfo,
-                            onDismiss = { showAppUpdateDialog = false },
-                            onUpdate = onOpenUpdateUrl,
-                            onIgnore = onIgnoreUpdate,
-                        )
-                    } else {
-                        UpdateDialog(
-                            show = showAppUpdateDialog,
-                            releaseInfo = updateInfo,
-                            onDismiss = { showAppUpdateDialog = false },
-                            onUpdate = onOpenUpdateUrl,
-                            onIgnore = onIgnoreUpdate,
-                        )
-                    }
-                }
-
-                val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-                val pendingOAuthCode by component.pendingClipboardOAuthCode.collectAsState()
-                val showClipboardOAuth = !pendingOAuthCode.isNullOrBlank()
-                val onConfirmClipboardOAuth: () -> Unit = {
-                    val code = component.consumeClipboardOAuthConfirmation()
-                    if (code != null) {
-                        coroutineScope.launch {
-                            runCatching { registry.accountRepository.loginWithCode(code) }
-                                .onFailure { error ->
-                                    if (error is kotlinx.coroutines.CancellationException) throw error
-                                    rootToastSink(
-                                        ToastData(
-                                            PixivApiErrorFormatter.format(error, strings),
-                                            ToastType.Error,
-                                        ),
-                                    )
-                                }
+                // 根级弹窗宿主：在非 COUI 皮肤下提供全局 MiuixPopupHost 与 rootBackdrop，
+                // 让 AuthExpiredDialog / ClipboardOAuthDialog 等根层弹窗统一使用 GlassDialog 覆盖全栈。
+                Scaffold(
+                    modifier = modifier,
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) { _ ->
+                    CompositionLocalProvider(LocalBackdrop provides rootBackdrop) {
+                        val updateInfo = appReleaseInfo
+                        if (showAppUpdateDialog && updateInfo != null) {
+                            val onOpenUpdateUrl: (String) -> Unit = { url ->
+                                showAppUpdateDialog = false
+                                openSafeUrl(url, strings, onError = { message ->
+                                    rootToastSink(ToastData(message, ToastType.Error))
+                                })
+                            }
+                            val onIgnoreUpdate: (String) -> Unit = { ver ->
+                                settingsRepository.ignoreUpdateVersion = ver
+                                showAppUpdateDialog = false
+                            }
+                            if (skinPages != null) {
+                                skinPages.updateDialog(
+                                    releaseInfo = updateInfo,
+                                    onDismiss = { showAppUpdateDialog = false },
+                                    onUpdate = onOpenUpdateUrl,
+                                    onIgnore = onIgnoreUpdate,
+                                )
+                            } else {
+                                UpdateDialog(
+                                    show = showAppUpdateDialog,
+                                    releaseInfo = updateInfo,
+                                    onDismiss = { showAppUpdateDialog = false },
+                                    onUpdate = onOpenUpdateUrl,
+                                    onIgnore = onIgnoreUpdate,
+                                )
+                            }
                         }
-                    }
-                }
-                if (skinPages != null) {
-                    skinPages.clipboardOAuthDialog(
-                        show = showClipboardOAuth,
-                        onConfirm = onConfirmClipboardOAuth,
-                        onDismiss = { component.dismissClipboardOAuthConfirmation() },
-                    )
-                } else {
-                    ClipboardOAuthDialog(
-                        show = showClipboardOAuth,
-                        onConfirm = onConfirmClipboardOAuth,
-                        onDismiss = { component.dismissClipboardOAuthConfirmation() },
-                    )
-                }
 
-                val onReloginExpired: () -> Unit = {
-                    showAuthExpiredDialog = false
-                    component.onAccountManageClicked()
-                }
-                if (skinPages != null) {
-                    skinPages.authExpiredDialog(
-                        show = showAuthExpiredDialog,
-                        onRelogin = onReloginExpired,
-                        onDismiss = { showAuthExpiredDialog = false },
-                    )
-                } else {
-                    AuthExpiredDialog(
-                        show = showAuthExpiredDialog,
-                        onRelogin = onReloginExpired,
-                        onDismiss = { showAuthExpiredDialog = false },
-                    )
-                }
+                        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+                        val pendingOAuthCode by component.pendingClipboardOAuthCode.collectAsState()
+                        val showClipboardOAuth = !pendingOAuthCode.isNullOrBlank()
+                        val onConfirmClipboardOAuth: () -> Unit = {
+                            val code = component.consumeClipboardOAuthConfirmation()
+                            if (code != null) {
+                                coroutineScope.launch {
+                                    runCatching { registry.accountRepository.loginWithCode(code) }
+                                        .onFailure { error ->
+                                            if (error is kotlinx.coroutines.CancellationException) throw error
+                                            rootToastSink(
+                                                ToastData(
+                                                    PixivApiErrorFormatter.format(error, strings),
+                                                    ToastType.Error,
+                                                ),
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                        if (skinPages != null) {
+                            skinPages.clipboardOAuthDialog(
+                                show = showClipboardOAuth,
+                                onConfirm = onConfirmClipboardOAuth,
+                                onDismiss = { component.dismissClipboardOAuthConfirmation() },
+                            )
+                        } else {
+                            ClipboardOAuthDialog(
+                                show = showClipboardOAuth,
+                                onConfirm = onConfirmClipboardOAuth,
+                                onDismiss = { component.dismissClipboardOAuthConfirmation() },
+                            )
+                        }
 
-                BoxWithConstraints(
-                    modifier = modifier
-                        .fillMaxSize()
-                        .background(MiuixTheme.colorScheme.surface),
-                ) {
+                        val onReloginExpired: () -> Unit = {
+                            showAuthExpiredDialog = false
+                            component.onAccountManageClicked()
+                        }
+                        if (skinPages != null) {
+                            skinPages.authExpiredDialog(
+                                show = showAuthExpiredDialog,
+                                onRelogin = onReloginExpired,
+                                onDismiss = { showAuthExpiredDialog = false },
+                            )
+                        } else {
+                            AuthExpiredDialog(
+                                show = showAuthExpiredDialog,
+                                onRelogin = onReloginExpired,
+                                onDismiss = { showAuthExpiredDialog = false },
+                            )
+                        }
+
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .blurBackdropSource(rootBackdrop)
+                                .background(MiuixTheme.colorScheme.surface),
+                        ) {
                     val isWideScreen = maxWidth >= AppConstants.Layout.WIDE_SCREEN_MIN_WIDTH_DP.dp
                     val useFloatingBottomBar = settingsRepository.useFloatingBottomBar
                     val showNavigationRailInMain = isWideScreen && !useFloatingBottomBar
@@ -426,6 +437,8 @@ fun RootContent(
                             )
                         }
                     }
+                    }
+                }
 
                     // 全局 Toast：根层唯一实例，皮肤接缝非空时由皮肤渲染（避免 COUI 下弹出 MIUIX Toast）。
                     if (skinPages != null) {
