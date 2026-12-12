@@ -67,7 +67,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -188,6 +188,21 @@ fun HistoryScreen(
                     .padding(top = paddingValues.calculateTopPadding()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // 历史类型切换：插画 / 小说。标签行紧贴顶栏，作为顶栏之下第一个固定元素。
+                val historyTabs = remember(strings) {
+                    listOf(strings.historyTypeIllust, strings.historyTypeNovel)
+                }
+                MiuixGlassTabRowInContent(
+                    tabs = historyTabs,
+                    selectedTabIndex = selectedType,
+                    onTabSelected = { index -> selectedType = index },
+                    modifier = Modifier
+                        .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .transitionTopBarOccluder(),
+                )
+
                 // 顶部搜索框：按作品 ID 或标题过滤本地历史。
                 TextField(
                     value = query,
@@ -215,21 +230,6 @@ fun HistoryScreen(
                             }
                         }
                     },
-                )
-
-                // 历史类型切换：插画 / 小说。
-                val historyTabs = remember(strings) {
-                    listOf(strings.historyTypeIllust, strings.historyTypeNovel)
-                }
-                TabRowWithContour(
-                    tabs = historyTabs,
-                    selectedTabIndex = selectedType,
-                    onTabSelected = { index -> selectedType = index },
-                    modifier = Modifier
-                        .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .transitionTopBarOccluder(),
                 )
 
                 // 根据加载状态展示不同内容。

@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.perol.pixez.shared.ui.AppConstants
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -70,7 +70,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import com.perol.pixez.shared.ui.components.LocalBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Download
@@ -191,7 +192,7 @@ fun DownloadTaskScreen(
                 val filterTabs = remember(strings) {
                     TaskFilter.entries.map { it.label(strings) }
                 }
-                TabRowWithContour(
+                MiuixGlassTabRowInContent(
                     tabs = filterTabs,
                     selectedTabIndex = selectedFilter.ordinal,
                     onTabSelected = { index ->
@@ -603,10 +604,14 @@ private fun BatchActionMenu(
 ) {
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
 
-    OverlayBottomSheet(
+    GlassBottomSheet(
         show = true,
-        title = strings.batchActions,
         onDismissRequest = onDismissRequest,
+        // 页面采样源（BlurTopBarScaffold 提供）覆盖页面与顶栏且不含抽屉宿主本身。
+        backdrop = LocalBackdrop.current,
+        title = strings.batchActions,
+        // 抽屉由最近一层页面 Scaffold 承载：页面 Scaffold 不保证是全局最外层。
+        renderInRootScaffold = false,
     ) {
         Column {
             BasicComponent(

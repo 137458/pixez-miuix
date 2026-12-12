@@ -30,23 +30,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.components.LiquidFilterChip
-import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
+import com.perol.pixez.shared.ui.components.LocalBackdrop
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 
 /**
  * 搜索筛选底部抽屉：匹配目标、AI 作品、收藏数门槛、动图过滤与时间范围。
  *
  * 采用本地草稿状态，仅在用户点击「确定」时统一提交生效，避免频繁触发网络请求。
+ *
+ * 弹层渲染在根 Scaffold 的弹层槽里：搜索页作为一级页面时悬浮导航栏绘制在页面 Scaffold 之上，
+ * 页面级弹层必然被其遮挡，只有根弹层槽才能完整压在导航栏之上；材质采样页面场景 backdrop。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,20 +81,20 @@ internal fun SearchFilterBottomSheet(
     val selectedTargetIndex = targetOptions.indexOfFirst { it.second == draftState.searchTarget }.coerceAtLeast(0)
     val selectedUgoiraIndex = ugoiraOptions.indexOfFirst { it.second == draftState.ugoiraFilter }.coerceAtLeast(0)
 
-    OverlayBottomSheet(
+    GlassBottomSheet(
         show = true,
-        title = strings.searchFilter,
         onDismissRequest = onDismissRequest,
-    ) {
+        backdrop = LocalBackdrop.current,
+        title = strings.searchFilter,
+        renderInRootScaffold = true,
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     top = 8.dp,
-                    // 悬浮底栏绘制在抽屉之上，底部需额外让出底栏高度，避免操作按钮被遮挡。
-                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                        LocalBottomBarContentPadding.current,
+                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -193,11 +196,14 @@ internal fun SearchFilterTabGroup(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(text = title)
-        TabRowWithContour(
+        // 抽屉内的标签行无法采样玻璃材质：抽屉表面由抽屉宿主绘制，页面采样源不覆盖它，
+        // 本地录制层又无法把抽屉表面一并录进去，因此显式传 null 走轮廓标签行。
+        MiuixGlassTabRow(
             tabs = tabs,
             selectedTabIndex = selectedIndex,
             onTabSelected = onTabSelected,
             modifier = contentModifier,
+            backdrop = null,
         )
     }
 }

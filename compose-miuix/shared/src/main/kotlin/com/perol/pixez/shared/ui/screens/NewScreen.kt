@@ -28,6 +28,7 @@ import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PagingLoadMoreFooter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,7 +54,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.perol.pixez.shared.ui.components.LocalBackdrop
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -117,6 +119,8 @@ fun NewScreen(
     val colorScheme = MiuixTheme.colorScheme
 
     ProvideTransitionViewportScope {
+    // 页面级场景采样源下放：顶栏内的玻璃标签行需要「页面在内、顶栏自身在外」的 Backdrop。
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -182,11 +186,12 @@ fun NewScreen(
                     val mainTabs = remember(strings) {
                         listOf(strings.tabNew, strings.watchlistTitle)
                     }
-                    TabRowWithContour(
+                    MiuixGlassTabRow(
                         tabs = mainTabs,
                         selectedTabIndex = feed.selectedMainTab,
                         onTabSelected = feed.onMainTabSelected,
                         modifier = Modifier.fillMaxWidth(),
+                        backdrop = backdrop,
                     )
                     if (feed.isLoggedIn == true && feed.selectedMainTab == 0) {
                         LiquidFilterBar(
@@ -363,6 +368,7 @@ fun NewScreen(
                 )
             }
         }
+    }
     }
     }
 }
