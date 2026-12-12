@@ -1,9 +1,8 @@
 /**
  * [IllustDetailTopBar]「更多操作」下拉菜单条目构建。
  *
- * 原手写浮层（全屏遮罩、AnimatedVisibility 进出场、液态玻璃卡片与菜单行）已迁移至
- * Miuix 原生 OverlayDropdownPopup；本文件仅负责把参数映射为 [DropdownEntry] 列表，
- * 复制 / 分享 / 屏蔽的动作协程逻辑原样保留。
+ * 本文件只把参数映射为 [DropdownEntry] 列表；弹层外观与关闭行为由
+ * `IllustDetailTopBar` 内的材质菜单容器负责，复制 / 分享 / 屏蔽的协程逻辑集中在此。
  */
 
 package com.perol.pixez.shared.ui.components

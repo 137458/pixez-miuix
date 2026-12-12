@@ -3,18 +3,26 @@ package com.perol.pixez.shared.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,9 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
@@ -42,10 +56,11 @@ import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.FileSystem
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 作品详情页沉浸式顶栏：
@@ -115,11 +130,12 @@ fun IllustDetailTopBar(
             onMoreClick = { showMoreMenu = !showMoreMenu },
         )
 
-        // 3. 更多操作下拉菜单：锚定顶栏容器、展开于其下方右缘；
-        // 遮罩、进出场动画、点外关闭与返回键处理均由 Miuix 弹层接管。
+        // 3. 更多操作下拉菜单：锚定顶栏容器、展开于其下方右缘。
+        // 容器自带半透明材质、描边与投影，避免 Miuix 原生弹层的实色 surfaceContainer
+        // 在浅色主题下呈现为无材质的大白块。
         if (illust != null) {
             val settings = LocalSettingsRepository.current
-            OverlayDropdownPopup(
+            IllustDetailMoreMenuPopup(
                 entries = buildIllustDetailMoreMenuEntries(
                     strings = LocalStrings.current,
                     illust = illust,
@@ -135,12 +151,85 @@ fun IllustDetailTopBar(
                 ),
                 show = showMoreMenu,
                 onDismiss = { showMoreMenu = false },
-                onDismissFinished = {},
-                maxHeight = null,
-                dropdownColors = DropdownDefaults.dropdownColors(),
-                renderInRootScaffold = true,
-                collapseOnSelection = true,
             )
+        }
+    }
+}
+
+/**
+ * 详情页「更多操作」下拉菜单。
+ *
+ * 用独立 [Popup] 承载分组条目：容器为半透明主题容器色 + 细描边 + 投影，
+ * 在浅色与暗色主题下都保留材质层次；点外部与返回键由 focusable 弹窗负责关闭。
+ */
+@Composable
+private fun IllustDetailMoreMenuPopup(
+    entries: List<DropdownEntry>,
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    if (!show) return
+    val density = LocalDensity.current
+    val statusBarHeight = WindowInsets.statusBars.getTop(density)
+    val shape = RoundedCornerShape(18.dp)
+    val colorScheme = MiuixTheme.colorScheme
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(
+            x = -with(density) { 12.dp.roundToPx() },
+            y = statusBarHeight + with(density) { 46.dp.roundToPx() },
+        ),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(228.dp)
+                .shadow(elevation = 18.dp, shape = shape, clip = false)
+                .clip(shape)
+                .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.94f))
+                .border(0.5.dp, colorScheme.outline.copy(alpha = 0.18f), shape)
+                .padding(vertical = 6.dp),
+        ) {
+            entries.forEachIndexed { groupIndex, entry ->
+                if (groupIndex > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(colorScheme.dividerLine.copy(alpha = 0.5f)),
+                    )
+                }
+                entry.items.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                enabled = item.enabled,
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                            ) {
+                                onDismiss()
+                                item.onClick?.invoke()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item.icon?.let { icon ->
+                            icon(Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                        }
+                        Text(
+                            text = item.text,
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (item.enabled) colorScheme.onSurface else colorScheme.disabledOnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
