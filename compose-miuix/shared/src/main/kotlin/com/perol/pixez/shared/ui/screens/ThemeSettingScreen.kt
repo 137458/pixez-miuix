@@ -113,6 +113,7 @@ fun ThemeSettingScreen(
         ) {
             LazyColumn(
                 contentPadding = paddingValues,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)

@@ -79,6 +79,7 @@ fun LanguageSettingScreen(
         ) {
             LazyColumn(
                 contentPadding = paddingValues,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxHeight()
                     .widthIn(max = com.perol.pixez.shared.ui.AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)

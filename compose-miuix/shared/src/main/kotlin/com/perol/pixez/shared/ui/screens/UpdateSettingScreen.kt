@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -230,6 +231,7 @@ fun UpdateSettingScreen(
                     top = innerPadding.calculateTopPadding(),
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // ── 顶部官方规范 Hero 视觉：列表首项，随内容滚出，不被更新日志覆盖 ──
                 item(key = "hero", contentType = "hero") {
