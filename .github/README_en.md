@@ -22,7 +22,7 @@
 
 **PixEz MIUIX** is a rewrite of PixEz, a third-party Pixiv client focused on Android phones and tablets. It supports both Xiaomi HyperOS (MIUIX) and ColorOS (COUI) UI skins.
 
-The app reaches Pixiv from Mainland China without a proxy. Compatibility mode resolves hosts over DNS-over-HTTPS and falls back to system DNS; an image mirror is optional. Standard mode uses system DNS directly. The app offers no ECH toggle and does not modify SNI.
+The app reaches Pixiv over DNS-over-HTTPS with optional image mirrors. Compatibility mode uses DoH with a system DNS fallback, while standard mode uses system DNS directly; when a system proxy is set, traffic routes through the proxy. The app offers no ECH toggle and does not modify SNI.
 
 ---
 
@@ -30,23 +30,23 @@ The app reaches Pixiv from Mainland China without a proxy. Compatibility mode re
 
 ### Dual-Skin Design (HyperOS / MIUIX & ColorOS / COUI)
 
-- Supports both Xiaomi HyperOS (MIUIX) and ColorOS (COUI) UI skins, switchable in theme settings (MIUIX builds on `Card` and `BasicComponent`; COUI builds on official ColorOS Compose components).
-- The floating bottom bar renders Liquid Glass refraction with background blur, and drops to blur when `RuntimeShader` is unavailable.
-- Shader effects use the system `RuntimeShader` on Android 13 (API 33) and later, and COUI uses backdrop glass sampling on Android 14 (API 34) and later, falling back to blur on earlier versions.
-- The bottom bar carries five tabs: Recommend, Search, Ranking, Feed, and Spotlight.
+- Supports both Xiaomi HyperOS (MIUIX) and ColorOS (COUI) UI skins, switchable in theme settings.
+- The floating bottom bar renders Liquid Glass refraction with background blur, and falls back to blur when `RuntimeShader` is unavailable.
+- Shader effects use the system `RuntimeShader` on Android 13 (API 33) and later; COUI uses backdrop glass sampling on Android 14 (API 34) and later, falling back to blur or a docked bar on earlier versions.
+- The bottom bar carries five tabs: Recommend, Search, Ranking, Feed, and Spotlight. ColorOS moves Search to a separate button on the right.
 - Tablets and wide screens switch to a multi-column staggered grid. The floating bottom bar caps at 540 dp and stays centered; the content column caps at 760 dp.
 
 ### System Card Transitions
 
 - Four system protocols: standard ITGSA, ColorOS seamless, OriginOS OneShot, and HyperOS rounded corners.
-- The protocol is switchable in interaction settings (auto, a specific protocol, or off); multi-window and capture failures fall back to in-app transitions.
+- Switchable in interaction settings (auto, a specific protocol, or off); edge cards are supported, and multi-window or capture failures fall back to in-app transitions.
 - Coverage includes illustrations, novels, user profiles, Pixivision, search, settings, and common feature lists.
 
 ### Android Architecture
 
-- `shared/src/main/kotlin` holds 411 Kotlin files, including 87 `*Screen.kt` (covering both HyperOS and ColorOS skins).
+- `shared/src/main/kotlin` holds 421 Kotlin files, including 89 `*Screen.kt` (covering both HyperOS and ColorOS skins).
 - Decompose drives routing and navigation.
-- Ktor Client handles networking: OAuth2 PKCE login, automatic token refresh with a retry of the original request, and multi-account switching.
+- Ktor Client handles networking: OAuth2 PKCE login, automatic token refresh with retry of the original request, and multi-account switching.
 - SQLDelight stores local data; Coil 3 loads images.
 - Network: DNS-over-HTTPS resolution with a system DNS fallback and a five-minute circuit breaker. The image source can be the default host, a mirror host, or a custom host.
 - API, image, Pixivision, and release-asset URLs are validated against an allowlist of trusted hosts before any request is sent.
@@ -54,15 +54,15 @@ The app reaches Pixiv from Mainland China without a proxy. Compatibility mode re
 ### Pixiv Core Capabilities
 
 - Pull-to-refresh and load-more on home recommendations, the following feed, search, rankings, artist pages, series pages, comments, and the friends list.
-- Rankings cover 12 modes, including daily, weekly, monthly, male, female, original, rookie, AI, and R-18 variants.
-- Multi-page browsing for illustrations and manga; Ugoira playback frame by frame.
-- Novels: in-app search, detail pages, and a reader with rich-text rendering (embedded illustrations, chapter markers, and page links); bookmarks, reading history, and comments.
+- Artist profiles support collapsible header info with sticky Works / Bookmarks tabs across both skins.
+- Rankings cover daily, weekly, monthly, male, female, original, rookie, AI, and R-18 variants.
+- Multi-page browsing for illustrations and manga; Ugoira playback frame by frame; full-screen viewer intercepts back navigation to avoid exiting the artwork detail page.
+- Novels: in-app search, detail pages, reading progress persistence, and a reader with embedded illustrations, chapter markers, and page links; bookmarks and comments.
 - The following feed includes a manga series watchlist; a series can be watched or unwatched from its page in one tap.
-- Pixivision articles; multi-level comment replies.
-- Search by image: pick a local file and find similar works through SauceNAO.
-- Content filtering: tag, artist, and work muting; NSFW masking; AI-generated work filtering.
+- Pixivision articles, multi-level comment replies, and reverse image search through SauceNAO.
+- Content filtering: tag, artist, and work muting; NSFW masking; AI-generated work filtering; low-frequency options organized under More Settings.
 - Bookmark and download automation: auto-save on bookmark, auto-bookmark on save, auto-tag on bookmark, auto-follow the artist on bookmark.
-- Downloads: original images and per-page originals. Downloads and Ugoira archives share a 256 MB per-task cap; a task that exceeds the cap aborts and removes its temporary files. Queue concurrency runs from 1 to 6, default 2, and failed tasks can be retried.
+- Downloads: original images and per-page originals. Downloads and Ugoira archives share a 256 MB per-task cap; tasks exceeding the cap abort and remove temporary files. Queue concurrency runs from 1 to 6, default 2, and failed tasks can be retried.
 - Save target: the system gallery (MediaStore, `Pictures/PixEz` for images and `Downloads/PixEz` for Ugoira archives) or a user-picked folder through SAF, with persisted permission and nested subfolders.
 - File names: a template (`{illust_id}_p{part}`) or a JavaScript expression; the script is test-runnable and falls back to the template when it returns nothing.
 - Long-press save confirmation: when enabled, tapping save in the long-press menu asks first, and cancel or back aborts the save.
@@ -107,7 +107,7 @@ Install `PixEz-MIUIX-v*.apk` on the device. Android 12 (API 31) or later is requ
 | Gradle | 8.14.4, through the Wrapper |
 | Android Gradle Plugin | 8.13.0 |
 | Android SDK | `compileSdk = 36`, `targetSdk = 35`, `minSdk = 31` |
-| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 0.0.1-alpha22) |
+| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 17.0.1-alpha1) |
 
 ### Build Commands
 
@@ -170,5 +170,3 @@ Special thanks to [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/m
 ## License
 
 This project is licensed under the [GPL-3.0 License](../LICENSE).
-
----

@@ -4,7 +4,7 @@
 
 Klien pihak ketiga Pixiv untuk ponsel dan tablet Android, mendukung tema antarmuka Xiaomi HyperOS (MIUIX) dan ColorOS (COUI).
 
-Aplikasi menjangkau Pixiv dari Tiongkok Daratan tanpa proxy. Mode kompatibilitas memakai DNS-over-HTTPS dengan cadangan DNS sistem, dan mirror sumber gambar bersifat opsional. Mode standar memakai DNS sistem langsung. Aplikasi tidak menyediakan sakelar ECH dan tidak mengubah SNI.
+Aplikasi terhubung ke Pixiv melalui DoH dengan mirror sumber gambar opsional. Mode kompatibilitas memakai DNS-over-HTTPS dengan cadangan DNS sistem, sedangkan mode standar memakai DNS sistem langsung. Aplikasi tidak menyediakan sakelar ECH dan tidak mengubah SNI.
 
 ## Unduh
 
@@ -21,20 +21,21 @@ Rilis saat ini: `0.9.111.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih ba
 
 ## Tentang Repositori Ini
 
-PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 411 berkas Kotlin, termasuk 87 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 0.0.1-alpha22, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
+PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 421 berkas Kotlin, termasuk 89 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 17.0.1-alpha1, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
 
 Komponen utama:
 
-- Navigasi Decompose.
+- Navigasi Decompose dan pengamanan tombol kembali di penampil layar penuh.
 - Ktor Client: login OAuth2 PKCE, pembaruan token otomatis dengan pencobaan ulang permintaan asli, dan dukungan multi-akun.
 - SQLDelight untuk basis data lokal; Coil 3 untuk pemuatan gambar.
 - Jaringan: resolusi DoH dengan cadangan DNS sistem dan pemutus sirkuit lima menit. Sumber gambar dapat memakai host bawaan, host mirror, atau host kustom.
-- Bilah bawah mengapung dengan lima tab: Rekomendasi, Pencarian, Peringkat, Feed, dan Spotlight. Bilah ini mendukung rendering Liquid Glass dan otomatis kembali ke blur bila `RuntimeShader` tidak tersedia.
+- Bilah bawah mengapung dengan lima tab: Rekomendasi, Pencarian, Peringkat, Feed, dan Spotlight (tema ColorOS memisahkan Pencarian ke tombol kanan). Bilah ini mendukung rendering Liquid Glass dan otomatis kembali ke blur bila `RuntimeShader` tidak tersedia.
+- Profil seniman mendukung header yang dapat dilipat dengan bilah tab menempel di kedua tema; opsi berfrekuensi rendah diringkas di Pengaturan Lainnya.
 - Novel: pencarian dalam aplikasi, penjelajahan detail, dan pembaca dengan rendering teks kaya (ilustrasi tersemat, penanda bab, dan tautan halaman); bookmark, riwayat bacaan, dan komentar.
 - Feed mengikuti menyertakan daftar pantauan serial manga; serial dapat dipantau atau batal dipantau langsung dari halaman serial.
 - Daftar mendukung tarik-turun untuk menyegarkan dan memuat lebih banyak konten secara otomatis saat mencapai dasar daftar.
 - URL API, gambar, Pixivision, dan aset rilis divalidasi terhadap daftar host tepercaya sebelum permintaan dikirim.
-- Transisi kartu tingkat sistem mendukung empat protokol (ITGSA, ColorOS, OriginOS OneShot, HyperOS) dan dapat dimatikan; kegagalan kembali ke transisi dalam aplikasi.
+- Transisi kartu tingkat sistem mendukung empat protokol (ITGSA, ColorOS, OriginOS OneShot, HyperOS) termasuk kartu di tepi layar dan dapat dimatikan; kegagalan kembali ke transisi dalam aplikasi.
 - Unduhan: batas 256 MB per tugas, konkurensi 1 sampai 6 dengan bawaan 2. Simpan ke galeri sistem (MediaStore) atau folder pilihan pengguna (SAF). Nama berkas memakai templat atau skrip JavaScript.
 - Dialog tag favorit: daftar tag tidak kosong membuka pemilihan berganda, dan tag terpilih ikut dikirim bersama permintaan favorit.
 
@@ -61,7 +62,7 @@ Kontribusi kode, antarmuka, dan terjemahan diterima melalui Pull Request.
 
 Panduan penggunaan dan FAQ tersedia [di sini (bahasa Mandarin)](./FAQ.md).
 
-Umpan balik melalui surel: [PxezFeedBack@outlook.com](mailto:PxezFeedBack@outlook.com)
+Umpan balik melalui surel: [PxezFeedBack@outlook.com](mailto:PxezFeedBack@outlook.com).
 
 ## Penafian
 
