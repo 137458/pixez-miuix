@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.repository.BanRepository
@@ -66,6 +67,7 @@ internal fun UserWorksTab(
     repository: UserRepository,
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     scrollBehavior: ScrollBehavior,
     isRefreshing: Boolean = false,
@@ -116,6 +118,7 @@ internal fun UserWorksTab(
             onRefresh()
         },
         emptyText = strings.userNoWorks,
+        contentTopPadding = contentTopPadding,
         headerNestedScroll = headerNestedScroll,
         scrollBehavior = scrollBehavior,
         isRefreshing = isRefreshing,
@@ -139,6 +142,7 @@ internal fun UserBookmarksTab(
     repository: UserRepository,
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     scrollBehavior: ScrollBehavior,
     isRefreshing: Boolean = false,
@@ -241,6 +245,7 @@ internal fun UserBookmarksTab(
             strings.userNoBookmarks.format(strings.userPrivateRestrict)
         },
         emptyIcon = MiuixIcons.Favorites,
+        contentTopPadding = contentTopPadding,
         headerNestedScroll = headerNestedScroll,
         scrollBehavior = scrollBehavior,
         isRefreshing = isRefreshing,
@@ -269,6 +274,7 @@ internal fun IllustTabBody(
     onRetry: () -> Unit,
     emptyText: String,
     emptyIcon: ImageVector = MiuixIcons.Search,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     scrollBehavior: ScrollBehavior,
     isRefreshing: Boolean = false,
@@ -312,11 +318,24 @@ internal fun IllustTabBody(
         else -> null
     }
     val isListContent = stateContent == null
+    val hasHeader = header != null
+    val bottomPadding = LocalBottomBarContentPadding.current
+    // 顶部留白读取来自宿主的活 PaddingValues，在测量期随折叠进度实时变化而不触发每帧重组。
+    val gridContentPadding = remember(contentTopPadding, hasHeader, bottomPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 8.dp
+            override fun calculateTopPadding() =
+                contentTopPadding.calculateTopPadding() + if (hasHeader) 4.dp else 8.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 8.dp
+            override fun calculateBottomPadding() = bottomPadding
+        }
+    }
 
     PullToRefresh(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
+        contentPadding = contentTopPadding,
         topAppBarScrollBehavior = scrollBehavior,
     ) {
         IllustStaggeredGrid(
@@ -329,12 +348,7 @@ internal fun IllustTabBody(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(headerNestedScroll),
-            contentPadding = PaddingValues(
-                start = 8.dp,
-                top = if (header != null) 4.dp else 8.dp,
-                end = 8.dp,
-                bottom = LocalBottomBarContentPadding.current,
-            ),
+            contentPadding = gridContentPadding,
             hasMore = if (isListContent) hasMore else false,
             isLoadingMore = if (isListContent) isLoadingMore else false,
             loadMoreError = if (isListContent) loadMoreError else null,

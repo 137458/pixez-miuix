@@ -70,6 +70,7 @@ import com.perol.pixez.shared.ui.components.runClipboardShare
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.UserDetailCollapsibleLayout
+import com.perol.pixez.shared.ui.components.resolveGridTopScrollPx
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
@@ -436,6 +437,10 @@ private fun CouiUserDetailTabs(
     UserDetailCollapsibleLayout(
         topPaddingProvider = { padding.calculateTopPadding() },
         collapseState = collapseState,
+        activeTabKey = selectedTabIndex,
+        activeGridTopScrollPxProvider = {
+            resolveGridTopScrollPx(if (selectedTabIndex == 0) worksGridState else bookmarksGridState)
+        },
         profileHeader = {
             CouiUserProfileHeader(
                 userDetail = userDetail,
@@ -463,7 +468,7 @@ private fun CouiUserDetailTabs(
                 )
             }
         },
-    ) {
+    ) { contentTopPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             val isWorksActive = selectedTabIndex == 0
             Box(
@@ -484,6 +489,7 @@ private fun CouiUserDetailTabs(
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     padding = padding,
+                    contentTopPadding = contentTopPadding,
                     headerNestedScroll = headerCollapseConnection,
                     emptyText = strings.userNoWorks,
                     loadEnabled = shouldLoadCouiTabContent(active = isWorksActive, loadedOnce = worksLoadedOnce),
@@ -510,6 +516,7 @@ private fun CouiUserDetailTabs(
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     padding = padding,
+                    contentTopPadding = contentTopPadding,
                     headerNestedScroll = headerCollapseConnection,
                     variant = segmentVariant,
                     loadEnabled = shouldLoadCouiTabContent(active = isBookmarksActive, loadedOnce = bookmarksLoadedOnce),
@@ -702,6 +709,7 @@ private fun CouiUserWorksTab(
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
     padding: PaddingValues,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     emptyText: String,
     loadEnabled: Boolean,
@@ -743,6 +751,7 @@ private fun CouiUserWorksTab(
         onLoadMore = loadMore,
         onIllustClick = onIllustClick,
         padding = padding,
+        contentTopPadding = contentTopPadding,
         headerNestedScroll = headerNestedScroll,
         onRetry = { retryCount++ },
         emptyText = emptyText,
@@ -761,6 +770,7 @@ private fun CouiUserBookmarksTab(
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
     padding: PaddingValues,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     variant: CouiSegmentVariant,
     loadEnabled: Boolean,
@@ -852,6 +862,7 @@ private fun CouiUserBookmarksTab(
         onLoadMore = loadMore,
         onIllustClick = onIllustClick,
         padding = padding,
+        contentTopPadding = contentTopPadding,
         headerNestedScroll = headerNestedScroll,
         onRetry = { if (isPublic) publicRetryCount++ else privateRetryCount++ },
         emptyText = if (isPublic) {
@@ -879,17 +890,20 @@ private fun CouiUserTabBody(
     onLoadMore: () -> Unit,
     onIllustClick: (Long) -> Unit,
     padding: PaddingValues,
+    contentTopPadding: PaddingValues,
     headerNestedScroll: NestedScrollConnection,
     onRetry: () -> Unit,
     emptyText: String,
 ) {
     val strings = LocalStrings.current
     val hasHeader = header != null
-    // 顶部留白已由共享可折叠头部承接，这里仅延迟读取底部安全区与底栏留白。
-    val contentPadding = remember(padding, hasHeader) {
+    // 顶部留白读取来自宿主的活 PaddingValues（含顶栏 + 可见资料区 + 主 TabRow），
+    // 资料区收起且主 TabRow 吸顶后画作可滚入顶栏覆盖区触发 COUI 顶栏渐变模糊。
+    val contentPadding = remember(padding, contentTopPadding, hasHeader) {
         object : PaddingValues {
             override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 10.dp
-            override fun calculateTopPadding() = if (hasHeader) 2.dp else 8.dp
+            override fun calculateTopPadding() =
+                contentTopPadding.calculateTopPadding() + if (hasHeader) 2.dp else 8.dp
             override fun calculateRightPadding(layoutDirection: LayoutDirection) = 10.dp
             override fun calculateBottomPadding() = padding.calculateBottomPadding() + 8.dp
         }

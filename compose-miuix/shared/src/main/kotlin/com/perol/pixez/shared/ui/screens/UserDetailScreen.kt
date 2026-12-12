@@ -15,7 +15,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,10 +49,11 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUserRepository
 import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
 import com.perol.pixez.shared.ui.components.LocalBackdrop
-import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -59,6 +62,7 @@ import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.actionFailureMessage
 import com.perol.pixez.shared.ui.components.buildUserCopyInfo
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.resolveGridTopScrollPx
 import com.perol.pixez.shared.ui.components.runClipboardShare
 import com.perol.pixez.shared.ui.mirrorInRtl
 import com.perol.pixez.shared.ui.i18n.AppStrings
@@ -66,6 +70,8 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.GridScrollPosition
 import com.perol.pixez.shared.ui.state.UserDetailHeaderCollapseState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
+import com.perol.pixez.shared.ui.state.resolveBlurredBarHeightPx
+import com.perol.pixez.shared.ui.state.resolveUserDetailContentOffset
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.delay
@@ -352,49 +358,45 @@ private fun UserDetailTopAppBar(
     // 「更多」按钮在窗口坐标下的边界：玻璃菜单以它的下沿为展开起点，由按钮布局时回填。
     var moreAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     Box(modifier = Modifier.fillMaxWidth()) {
-        BlurredBar(
-            backdrop = backdrop,
+        TopAppBar(
+            title = title,
             scrollBehavior = scrollBehavior,
-        ) {
-            TopAppBar(
-                title = title,
-                scrollBehavior = scrollBehavior,
-                color = if (backdrop != null) Color.Transparent else colorScheme.surface,
-                navigationIcon = {
-                    TooltipBox(text = strings.back) {
-                        IconButton(onClick = onBack) {
+            color = if (backdrop != null) Color.Transparent else colorScheme.surface,
+            modifier = Modifier.transitionTopBarOccluder(),
+            navigationIcon = {
+                TooltipBox(text = strings.back) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.Back,
+                            contentDescription = strings.back,
+                            modifier = Modifier.mirrorInRtl(),
+                        )
+                    }
+                }
+            },
+            actions = {
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = MiuixIcons.Refresh,
+                        contentDescription = strings.refresh,
+                    )
+                }
+                if (moreEntry != null) {
+                    // 按钮布局时回填窗口边界，玻璃菜单据此定位。
+                    TooltipBox(
+                        text = strings.menuMoreActions,
+                        modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
+                    ) {
+                        IconButton(onClick = { showMoreMenu = true }) {
                             Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = strings.back,
-                                modifier = Modifier.mirrorInRtl(),
+                                imageVector = MiuixIcons.More,
+                                contentDescription = strings.menuMoreActions,
                             )
                         }
                     }
-                },
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = MiuixIcons.Refresh,
-                            contentDescription = strings.refresh,
-                        )
-                    }
-                    if (moreEntry != null) {
-                        // 按钮布局时回填窗口边界，玻璃菜单据此定位。
-                        TooltipBox(
-                            text = strings.menuMoreActions,
-                            modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
-                        ) {
-                            IconButton(onClick = { showMoreMenu = true }) {
-                                Icon(
-                                    imageVector = MiuixIcons.More,
-                                    contentDescription = strings.menuMoreActions,
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        }
+                }
+            },
+        )
         if (moreEntry != null) {
             // 顶栏槽位只有顶栏高度，不能作为弹层宿主：菜单挂到 Scaffold 的弹层宿主（整页、窗口原点）。
             val menuMounted = remember { mutableStateOf(false) }
@@ -473,8 +475,7 @@ private fun UserDetailContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colorScheme.surface)
-            .blurBackdropSource(backdrop),
+            .background(colorScheme.surface),
     ) {
         when {
             result == null -> LoadingPlaceholder(
@@ -500,6 +501,7 @@ private fun UserDetailContent(
                     initialTab = initialTab,
                     topPaddingProvider = { paddingValues.calculateTopPadding() },
                     scrollBehavior = scrollBehavior,
+                    backdrop = backdrop,
                     isRefreshing = isManualRefreshing,
                     onRefresh = onRefresh,
                     onToast = toastSink,
@@ -537,17 +539,21 @@ private fun UserDetailTabContent(
     initialTab: Int = 0,
     topPaddingProvider: () -> Dp = { 0.dp },
     scrollBehavior: ScrollBehavior,
+    backdrop: LayerBackdrop?,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onToast: (ToastData) -> Unit = {},
 ) {
     val strings = LocalStrings.current
+    val colorScheme = MiuixTheme.colorScheme
+    val density = LocalDensity.current
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
     val tabs = remember(strings) { listOf(strings.userWorkTab, strings.userBookmarkTab) }
     val collapseState = remember(userId, pageState) {
         UserDetailHeaderCollapseState(initialOffsetPx = pageState.headerCollapseOffsetPx)
     }
     val headerCollapseConnection = remember(collapseState) { collapseState.asNestedScrollConnection() }
+    var suppressCollapsedHeaderInTopBar by remember { mutableStateOf(false) }
 
     // 保留状态里的滚动位置用作初值：重建组合后网格回到离开时的位置，与出栈收回动画的落点一致。
     val worksGridState = rememberLazyStaggeredGridState(
@@ -592,19 +598,81 @@ private fun UserDetailTabContent(
         }
     }
 
-    LaunchedEffect(selectedTabIndex, isCurrentListAtTop, collapseState.isFullyExpanded) {
+    val fadeThresholdPx = with(density) { 48.dp.toPx() }
+    LaunchedEffect(
+        selectedTabIndex,
+        isCurrentListAtTop,
+        collapseState.isFullyExpanded,
+        suppressCollapsedHeaderInTopBar,
+        scrollBehavior.state.heightOffsetLimit,
+    ) {
         if (isCurrentListAtTop && collapseState.isFullyExpanded) {
             scrollBehavior.state.heightOffset = 0f
-            scrollBehavior.state.contentOffset = 0f
+        } else if (!isCurrentListAtTop &&
+            scrollBehavior.state.heightOffsetLimit < 0f &&
+            scrollBehavior.state.heightOffset == 0f
+        ) {
+            scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
         }
+        scrollBehavior.state.contentOffset = resolveUserDetailContentOffset(
+            currentContentOffset = scrollBehavior.state.contentOffset,
+            collapseOffsetPx = collapseState.offsetPx,
+            visibleHeaderHeightPx = collapseState.visibleHeaderHeightPx,
+            isFullyExpanded = collapseState.isFullyExpanded,
+            isCurrentListAtTop = isCurrentListAtTop,
+            suppressCollapsedHeaderInTopBar = suppressCollapsedHeaderInTopBar,
+            fadeThresholdPx = fadeThresholdPx,
+        )
     }
 
     // 共享资料区与「作品 / 收藏」主 TabRow 唯一挂载在两个 Tab 外部：
-    // 上滑先折叠资料区让主 TabRow 吸顶，切换 Tab 不重复渲染、不跳动位置。
+    // 资料区可滑入顶栏模糊区，吸顶后瀑布流画作继续穿过主 TabRow 与顶栏，顶部渐变模糊延伸至主 TabRow 下沿。
     UserDetailCollapsibleLayout(
         topPaddingProvider = topPaddingProvider,
         collapseState = collapseState,
+        activeTabKey = selectedTabIndex,
         headerExtraNestedScroll = scrollBehavior.nestedScrollConnection,
+        activeGridTopScrollPxProvider = {
+            resolveGridTopScrollPx(if (selectedTabIndex == 0) worksGridState else bookmarksGridState)
+        },
+        backdropSourceModifier = Modifier
+            .background(colorScheme.surface)
+            .blurBackdropSource(backdrop),
+        onSuppressionChanged = { suppressCollapsedHeaderInTopBar = it },
+        topBlurOverlay = { topPaddingPxProvider, visibleHeaderPxProvider, mainTabHeightPxProvider ->
+            val blurOverlayModifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val blurHeightPx = resolveBlurredBarHeightPx(
+                        topPaddingPx = topPaddingPxProvider(),
+                        visibleHeaderHeightPx = visibleHeaderPxProvider(),
+                        mainTabHeightPx = mainTabHeightPxProvider(),
+                    )
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minWidth = constraints.maxWidth,
+                            minHeight = blurHeightPx,
+                            maxHeight = blurHeightPx,
+                        ),
+                    )
+                    layout(placeable.width, blurHeightPx) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
+            if (backdrop != null) {
+                BlurredBar(
+                    backdrop = backdrop,
+                    scrollBehavior = scrollBehavior,
+                    modifier = blurOverlayModifier,
+                ) {}
+            } else {
+                Box(
+                    modifier = blurOverlayModifier
+                        .background(colorScheme.surface)
+                        .transitionTopBarOccluder(),
+                )
+            }
+        },
         profileHeader = {
             UserProfileHeader(
                 userDetail = userDetail,
@@ -619,16 +687,17 @@ private fun UserDetailTabContent(
             )
         },
         mainTabRow = {
-            MiuixGlassTabRowInContent(
+            MiuixGlassTabRow(
                 tabs = tabs,
                 selectedTabIndex = selectedTabIndex,
                 onTabSelected = { selectedTabIndex = it },
+                backdrop = backdrop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
         },
-    ) {
+    ) { contentTopPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             // 作品 Tab（保持组合生命周期，切换不销毁、不重新加载）
             val isWorksActive = selectedTabIndex == 0
@@ -650,6 +719,7 @@ private fun UserDetailTabContent(
                         repository = repository,
                         banRepository = banRepository,
                         settingsRepository = settingsRepository,
+                        contentTopPadding = contentTopPadding,
                         headerNestedScroll = headerCollapseConnection,
                         scrollBehavior = scrollBehavior,
                         isRefreshing = isRefreshing && isWorksActive,
@@ -679,6 +749,7 @@ private fun UserDetailTabContent(
                         repository = repository,
                         banRepository = banRepository,
                         settingsRepository = settingsRepository,
+                        contentTopPadding = contentTopPadding,
                         headerNestedScroll = headerCollapseConnection,
                         scrollBehavior = scrollBehavior,
                         isRefreshing = isRefreshing && isBookmarksActive,

@@ -41,8 +41,12 @@ class UserDetailTabUnificationTest {
             "UserWorksTab / UserBookmarksTab 不应再接收共享的 UserDetailTabHeader，避免切 Tab 时资料区与主 TabRow 重复/跳动",
         )
         assertTrue(
-            "MiuixGlassTabRowInContent(" in screenSource && "MiuixGlassTabRowInContent(" in tabSectionSource,
-            "UserDetailScreen 与 UserDetailTabSection 应统一使用 MiuixGlassTabRowInContent",
+            "MiuixGlassTabRow(" in screenSource && "MiuixGlassTabRowInContent(" in tabSectionSource,
+            "UserDetailScreen 主 TabRow 应置于采样源之外使用 MiuixGlassTabRow，UserDetailTabSection 列表内子 Tab 保持使用 MiuixGlassTabRowInContent",
+        )
+        assertTrue(
+            "topBlurOverlay =" in screenSource && "backdropSourceModifier =" in screenSource,
+            "UserDetailScreen 应将采样源限定在正文与资料区，并通过 topBlurOverlay 将顶栏渐变模糊延伸至吸顶 Tab 下沿",
         )
         assertTrue(
             ".padding(horizontal = 16.dp, vertical = 6.dp)" in screenSource &&

@@ -88,3 +88,85 @@ class UserDetailHeaderCollapseState(
             Offset(0f, onPostScroll(available.y))
     }
 }
+
+/** 计算资料区在全屏层内的垂直放置位置（支持滑入顶栏模糊区并随吸顶后网格滚出）。 */
+internal fun resolveCollapsedProfileHeaderTopPx(
+    topPaddingPx: Int,
+    offsetPx: Float,
+    visibleHeaderHeightPx: Int,
+    activeGridTopScrollPx: Int,
+    headerHeightPx: Int,
+    suppressCollapsedHeaderInTopBar: Boolean,
+): Int {
+    val safeHeaderHeight = headerHeightPx.coerceAtLeast(0)
+    if (suppressCollapsedHeaderInTopBar && visibleHeaderHeightPx == 0) {
+        return -safeHeaderHeight
+    }
+    val baseTop = topPaddingPx + offsetPx.roundToInt()
+    if (visibleHeaderHeightPx > 0) return baseTop
+    val clampedScroll = activeGridTopScrollPx.coerceAtLeast(0)
+    // 使用 Long 判定避免 Int.MAX_VALUE 减法溢出
+    if (clampedScroll.toLong() >= baseTop.toLong() + safeHeaderHeight.toLong()) {
+        return -safeHeaderHeight
+    }
+    return baseTop - clampedScroll
+}
+
+/** 计算资料区顶部裁剪像素：跨 Tab 切回且吸顶后下拉展开时只从顶栏下沿展开，避免突入顶栏区。 */
+internal fun resolveProfileHeaderVisibleClipTopPx(
+    topPaddingPx: Int,
+    headerTopPx: Int,
+    suppressCollapsedHeaderInTopBar: Boolean,
+): Int {
+    if (!suppressCollapsedHeaderInTopBar) return 0
+    return (topPaddingPx - headerTopPx).coerceAtLeast(0)
+}
+
+/** 计算网格内容层顶部裁剪像素：资料区未完全收起时裁在资料区下沿，收起后放开至 0 以穿过顶栏模糊区。 */
+internal fun resolveContentClipTopPx(
+    topPaddingPx: Int,
+    visibleHeaderHeightPx: Int,
+): Int = if (visibleHeaderHeightPx > 0) topPaddingPx.coerceAtLeast(0) + visibleHeaderHeightPx else 0
+
+/** 计算顶部渐变模糊层高度：资料区收起过程中平滑过渡并延伸至吸顶主 Tab 栏下沿。 */
+internal fun resolveBlurredBarHeightPx(
+    topPaddingPx: Int,
+    visibleHeaderHeightPx: Int,
+    mainTabHeightPx: Int,
+): Int {
+    val safeTabHeight = mainTabHeightPx.coerceAtLeast(0)
+    val tabExtension = (safeTabHeight - visibleHeaderHeightPx.coerceAtLeast(0)).coerceIn(0, safeTabHeight)
+    return topPaddingPx.coerceAtLeast(0) + tabExtension
+}
+
+/** 从交错网格首项位置换算内容顶部滚出像素（用于同步移出已吸顶的资料区，避免整数溢出）。 */
+internal fun resolveGridTopScrollPx(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    isVisibleItemsEmpty: Boolean,
+    firstItemOffsetY: Int?,
+): Int {
+    if (isVisibleItemsEmpty) {
+        return if (firstVisibleItemIndex > 0) Int.MAX_VALUE else firstVisibleItemScrollOffset.coerceAtLeast(0)
+    }
+    val offsetY = firstItemOffsetY ?: return Int.MAX_VALUE
+    return (-offsetY).coerceAtLeast(0)
+}
+
+/** 在 Tab 切换或状态恢复时同步顶栏模糊用的 contentOffset。 */
+internal fun resolveUserDetailContentOffset(
+    currentContentOffset: Float,
+    collapseOffsetPx: Float,
+    visibleHeaderHeightPx: Int,
+    isFullyExpanded: Boolean,
+    isCurrentListAtTop: Boolean,
+    suppressCollapsedHeaderInTopBar: Boolean,
+    fadeThresholdPx: Float,
+): Float {
+    if (isCurrentListAtTop && isFullyExpanded) return 0f
+    if (isCurrentListAtTop && visibleHeaderHeightPx == 0 && suppressCollapsedHeaderInTopBar) return 0f
+    if (!isCurrentListAtTop) {
+        return currentContentOffset.coerceAtMost(-fadeThresholdPx.coerceAtLeast(0f))
+    }
+    return currentContentOffset.coerceAtMost(collapseOffsetPx.coerceAtMost(0f))
+}
