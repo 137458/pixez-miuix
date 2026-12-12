@@ -44,6 +44,8 @@ fun IllustStaggeredGrid(
     state: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     columns: StaggeredGridCells? = null,
     header: (@Composable () -> Unit)? = null,
+    // 首屏三态内聚进网格：切换筛选或子页签时不销毁容器与 header，保留 TabRow 首次切换动画。
+    stateContent: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues? = null,
     hasMore: Boolean = false,
     isLoadingMore: Boolean = false,
@@ -134,6 +136,15 @@ fun IllustStaggeredGrid(
                     contentType = "grid_custom_header",
                 ) {
                     header()
+                }
+            }
+            if (stateContent != null) {
+                item(
+                    key = "grid_state_content",
+                    span = StaggeredGridItemSpan.FullLine,
+                    contentType = "grid_state_content",
+                ) {
+                    stateContent()
                 }
             }
             items(

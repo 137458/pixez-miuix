@@ -33,6 +33,9 @@ class UserDetailPageState {
 
     /** 收藏网格滚动位置快照，语义同 [worksScroll]。 */
     var bookmarksScroll: GridScrollPosition = GridScrollPosition.Zero
+
+    /** 共享资料区的垂直折叠偏移快照（像素，<= 0f），防止返回详情页后资料区突跳。 */
+    var headerCollapseOffsetPx: Float = 0f
 }
 
 /** 交错网格滚动位置快照（首项索引 + 偏移），仅本进程内跨组合保留，不参与进程死亡恢复。 */

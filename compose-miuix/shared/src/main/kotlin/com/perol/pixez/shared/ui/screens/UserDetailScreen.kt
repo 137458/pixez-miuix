@@ -2,15 +2,20 @@ package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,9 +49,12 @@ import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
+import com.perol.pixez.shared.ui.components.LocalBackdrop
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import com.perol.pixez.shared.ui.components.UserDetailCollapsibleLayout
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.actionFailureMessage
 import com.perol.pixez.shared.ui.components.buildUserCopyInfo
@@ -56,9 +64,11 @@ import com.perol.pixez.shared.ui.mirrorInRtl
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.GridScrollPosition
+import com.perol.pixez.shared.ui.state.UserDetailHeaderCollapseState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -67,7 +77,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -75,7 +84,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -210,6 +221,7 @@ fun UserDetailScreen(
     }
 
     ProvideTransitionViewportScope {
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -247,6 +259,7 @@ fun UserDetailScreen(
             onIllustClick = onIllustClick,
             onRefresh = triggerManualRefresh,
         )
+    }
     }
     }
 }
@@ -335,46 +348,96 @@ private fun UserDetailTopAppBar(
     strings: AppStrings,
 ) {
     val colorScheme = MiuixTheme.colorScheme
-    BlurredBar(
-        backdrop = backdrop,
-        scrollBehavior = scrollBehavior,
-    ) {
-        TopAppBar(
-            title = title,
+    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
+    // 「更多」按钮在窗口坐标下的边界：玻璃菜单以它的下沿为展开起点，由按钮布局时回填。
+    var moreAnchorBounds by remember { mutableStateOf(Rect.Zero) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        BlurredBar(
+            backdrop = backdrop,
             scrollBehavior = scrollBehavior,
-            color = if (backdrop != null) Color.Transparent else colorScheme.surface,
-            navigationIcon = {
-                TooltipBox(text = strings.back) {
-                    IconButton(onClick = onBack) {
+        ) {
+            TopAppBar(
+                title = title,
+                scrollBehavior = scrollBehavior,
+                color = if (backdrop != null) Color.Transparent else colorScheme.surface,
+                navigationIcon = {
+                    TooltipBox(text = strings.back) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = MiuixIcons.Back,
+                                contentDescription = strings.back,
+                                modifier = Modifier.mirrorInRtl(),
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRefresh) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = strings.back,
-                            modifier = Modifier.mirrorInRtl(),
+                            imageVector = MiuixIcons.Refresh,
+                            contentDescription = strings.refresh,
                         )
                     }
-                }
-            },
-            actions = {
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = MiuixIcons.Refresh,
-                        contentDescription = strings.refresh,
-                    )
-                }
-                if (moreEntry != null) {
-                    TooltipBox(text = strings.menuMoreActions) {
-                        OverlayIconDropdownMenu(
-                            entry = moreEntry,
+                    if (moreEntry != null) {
+                        // 按钮布局时回填窗口边界，玻璃菜单据此定位。
+                        TooltipBox(
+                            text = strings.menuMoreActions,
+                            modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
                         ) {
-                            Icon(
-                                imageVector = MiuixIcons.More,
-                                contentDescription = strings.menuMoreActions,
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    imageVector = MiuixIcons.More,
+                                    contentDescription = strings.menuMoreActions,
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        if (moreEntry != null) {
+            // 顶栏槽位只有顶栏高度，不能作为弹层宿主：菜单挂到 Scaffold 的弹层宿主（整页、窗口原点）。
+            val menuMounted = remember { mutableStateOf(false) }
+            LaunchedEffect(showMoreMenu) {
+                if (showMoreMenu) {
+                    menuMounted.value = true
+                } else {
+                    // 等玻璃弹层收起动画结束后再卸载宿主。
+                    delay(400)
+                    menuMounted.value = false
+                }
+            }
+            MiuixPopupUtils.PopupLayout(
+                visible = menuMounted,
+                enableWindowDim = false,
+                enableBackHandler = false,
+                enterTransition = EnterTransition.None,
+                exitTransition = ExitTransition.None,
+                renderInRootScaffold = false,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GlassDropdownPopup(
+                        show = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                        // 库按锚点上沿对齐面板：把锚点上沿下移到按钮底边，菜单即紧贴按钮下方并右对齐。
+                        anchorBounds = moreAnchorBounds.copy(top = moreAnchorBounds.bottom),
+                        backdrop = backdrop,
+                    ) {
+                        moreEntry.items.forEach { item ->
+                            GlassPopupItem(
+                                text = item.text,
+                                summary = item.summary,
+                                enabled = item.enabled,
+                                onClick = {
+                                    showMoreMenu = false
+                                    item.onClick?.invoke()
+                                },
                             )
                         }
                     }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -435,7 +498,7 @@ private fun UserDetailContent(
                     banRepository = banRepository,
                     settingsRepository = settingsRepository,
                     initialTab = initialTab,
-                    topPadding = paddingValues.calculateTopPadding(),
+                    topPaddingProvider = { paddingValues.calculateTopPadding() },
                     scrollBehavior = scrollBehavior,
                     isRefreshing = isManualRefreshing,
                     onRefresh = onRefresh,
@@ -472,7 +535,7 @@ private fun UserDetailTabContent(
     banRepository: BanRepository,
     settingsRepository: SettingsRepository,
     initialTab: Int = 0,
-    topPadding: Dp = 0.dp,
+    topPaddingProvider: () -> Dp = { 0.dp },
     scrollBehavior: ScrollBehavior,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
@@ -480,7 +543,11 @@ private fun UserDetailTabContent(
 ) {
     val strings = LocalStrings.current
     var selectedTabIndex by rememberSaveable(userId, initialTab) { mutableIntStateOf(initialTab) }
-    val tabs = listOf(strings.userWorkTab, strings.userBookmarkTab)
+    val tabs = remember(strings) { listOf(strings.userWorkTab, strings.userBookmarkTab) }
+    val collapseState = remember(userId, pageState) {
+        UserDetailHeaderCollapseState(initialOffsetPx = pageState.headerCollapseOffsetPx)
+    }
+    val headerCollapseConnection = remember(collapseState) { collapseState.asNestedScrollConnection() }
 
     // 保留状态里的滚动位置用作初值：重建组合后网格回到离开时的位置，与出栈收回动画的落点一致。
     val worksGridState = rememberLazyStaggeredGridState(
@@ -492,8 +559,8 @@ private fun UserDetailTabContent(
         initialFirstVisibleItemScrollOffset = pageState.bookmarksScroll.offset,
     )
 
-    // 组合销毁（栈换层）时回写滚动位置；重建时由上面的初值播种。
-    DisposableEffect(worksGridState, bookmarksGridState, pageState) {
+    // 组合销毁（栈换层）时回写滚动位置与头部折叠偏移；重建时由上面的初值播种。
+    DisposableEffect(worksGridState, bookmarksGridState, collapseState, pageState) {
         onDispose {
             pageState.worksScroll = GridScrollPosition(
                 index = worksGridState.firstVisibleItemIndex,
@@ -503,6 +570,7 @@ private fun UserDetailTabContent(
                 index = bookmarksGridState.firstVisibleItemIndex,
                 offset = bookmarksGridState.firstVisibleItemScrollOffset,
             )
+            pageState.headerCollapseOffsetPx = collapseState.offsetPx
         }
     }
 
@@ -524,131 +592,100 @@ private fun UserDetailTabContent(
         }
     }
 
-    LaunchedEffect(selectedTabIndex, isCurrentListAtTop) {
-        if (isCurrentListAtTop) {
+    LaunchedEffect(selectedTabIndex, isCurrentListAtTop, collapseState.isFullyExpanded) {
+        if (isCurrentListAtTop && collapseState.isFullyExpanded) {
             scrollBehavior.state.heightOffset = 0f
             scrollBehavior.state.contentOffset = 0f
         }
     }
 
-    val headerContent: @Composable () -> Unit = {
-        UserDetailTabHeader(
-            userDetail = userDetail,
-            isCurrentUser = isCurrentUser,
-            isFollowed = isFollowed,
-            isFollowLoading = isFollowLoading,
-            onFollowClick = onFollowClick,
-            onFollowListClick = onFollowListClick,
-            onFollowerListClick = onFollowerListClick,
-            onIllustClick = onIllustClick,
-            onToast = onToast,
-            tabs = tabs,
-            selectedTabIndex = selectedTabIndex,
-            onTabSelected = { selectedTabIndex = it },
-        )
-    }
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // 作品 Tab（保持组合生命周期，切换不销毁、不重新加载）
-        val isWorksActive = selectedTabIndex == 0
-        if (isWorksActive || worksLoadedOnce) {
-            Box(
+    // 共享资料区与「作品 / 收藏」主 TabRow 唯一挂载在两个 Tab 外部：
+    // 上滑先折叠资料区让主 TabRow 吸顶，切换 Tab 不重复渲染、不跳动位置。
+    UserDetailCollapsibleLayout(
+        topPaddingProvider = topPaddingProvider,
+        collapseState = collapseState,
+        headerExtraNestedScroll = scrollBehavior.nestedScrollConnection,
+        profileHeader = {
+            UserProfileHeader(
+                userDetail = userDetail,
+                isCurrentUser = isCurrentUser,
+                isFollowed = isFollowed,
+                isLoading = isFollowLoading,
+                onFollowClick = onFollowClick,
+                onFollowListClick = onFollowListClick,
+                onFollowerListClick = onFollowerListClick,
+                onIllustClick = onIllustClick,
+                onToast = onToast,
+            )
+        },
+        mainTabRow = {
+            MiuixGlassTabRowInContent(
+                tabs = tabs,
+                selectedTabIndex = selectedTabIndex,
+                onTabSelected = { selectedTabIndex = it },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = if (isWorksActive) 1f else 0f
-                        translationX = if (isWorksActive) 0f else 100000f
-                    }
-                    .then(if (!isWorksActive) Modifier.clearAndSetSemantics { } else Modifier),
-            ) {
-                UserWorksTab(
-                    userId = userId,
-                    pageState = pageState,
-                    header = headerContent,
-                    gridState = worksGridState,
-                    onIllustClick = onIllustClick,
-                    repository = repository,
-                    banRepository = banRepository,
-                    settingsRepository = settingsRepository,
-                    topPadding = topPadding,
-                    scrollBehavior = scrollBehavior,
-                    isRefreshing = isRefreshing && isWorksActive,
-                    onRefresh = onRefresh,
-                )
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 作品 Tab（保持组合生命周期，切换不销毁、不重新加载）
+            val isWorksActive = selectedTabIndex == 0
+            if (isWorksActive || worksLoadedOnce) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = if (isWorksActive) 1f else 0f
+                            translationX = if (isWorksActive) 0f else 100000f
+                        }
+                        .then(if (!isWorksActive) Modifier.clearAndSetSemantics { } else Modifier),
+                ) {
+                    UserWorksTab(
+                        userId = userId,
+                        pageState = pageState,
+                        gridState = worksGridState,
+                        onIllustClick = onIllustClick,
+                        repository = repository,
+                        banRepository = banRepository,
+                        settingsRepository = settingsRepository,
+                        headerNestedScroll = headerCollapseConnection,
+                        scrollBehavior = scrollBehavior,
+                        isRefreshing = isRefreshing && isWorksActive,
+                        onRefresh = onRefresh,
+                    )
+                }
+            }
+
+            // 收藏 Tab（保持组合生命周期，切换不销毁、不重新加载）
+            val isBookmarksActive = selectedTabIndex == 1
+            if (isBookmarksActive || bookmarksLoadedOnce) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = if (isBookmarksActive) 1f else 0f
+                            translationX = if (isBookmarksActive) 0f else 100000f
+                        }
+                        .then(if (!isBookmarksActive) Modifier.clearAndSetSemantics { } else Modifier),
+                ) {
+                    UserBookmarksTab(
+                        userId = userId,
+                        pageState = pageState,
+                        isCurrentUser = isCurrentUser,
+                        gridState = bookmarksGridState,
+                        onIllustClick = onIllustClick,
+                        repository = repository,
+                        banRepository = banRepository,
+                        settingsRepository = settingsRepository,
+                        headerNestedScroll = headerCollapseConnection,
+                        scrollBehavior = scrollBehavior,
+                        isRefreshing = isRefreshing && isBookmarksActive,
+                        onRefresh = onRefresh,
+                    )
+                }
             }
         }
-
-        // 收藏 Tab（保持组合生命周期，切换不销毁、不重新加载）
-        val isBookmarksActive = selectedTabIndex == 1
-        if (isBookmarksActive || bookmarksLoadedOnce) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = if (isBookmarksActive) 1f else 0f
-                        translationX = if (isBookmarksActive) 0f else 100000f
-                    }
-                    .then(if (!isBookmarksActive) Modifier.clearAndSetSemantics { } else Modifier),
-            ) {
-                UserBookmarksTab(
-                    userId = userId,
-                    pageState = pageState,
-                    isCurrentUser = isCurrentUser,
-                    header = headerContent,
-                    gridState = bookmarksGridState,
-                    onIllustClick = onIllustClick,
-                    repository = repository,
-                    banRepository = banRepository,
-                    settingsRepository = settingsRepository,
-                    topPadding = topPadding,
-                    scrollBehavior = scrollBehavior,
-                    isRefreshing = isRefreshing && isBookmarksActive,
-                    onRefresh = onRefresh,
-                )
-            }
-        }
-    }
-}
-
-/**
- * 用户详情页头部组合：资料区 [UserProfileHeader] 与「作品 / 收藏」Tab 行。
- */
-@Composable
-private fun UserDetailTabHeader(
-    userDetail: UserDetail,
-    isCurrentUser: Boolean,
-    isFollowed: Boolean,
-    isFollowLoading: Boolean,
-    onFollowClick: () -> Unit,
-    onFollowListClick: () -> Unit,
-    onFollowerListClick: () -> Unit,
-    onIllustClick: (Long) -> Unit,
-    onToast: (ToastData) -> Unit,
-    tabs: List<String>,
-    selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        UserProfileHeader(
-            userDetail = userDetail,
-            isCurrentUser = isCurrentUser,
-            isFollowed = isFollowed,
-            isLoading = isFollowLoading,
-            onFollowClick = onFollowClick,
-            onFollowListClick = onFollowListClick,
-            onFollowerListClick = onFollowerListClick,
-            onIllustClick = onIllustClick,
-            onToast = onToast,
-        )
-        TabRowWithContour(
-            tabs = tabs,
-            selectedTabIndex = selectedTabIndex,
-            onTabSelected = onTabSelected,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
     }
 }
