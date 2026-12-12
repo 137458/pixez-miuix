@@ -183,6 +183,8 @@ internal class MiuixSmoothedPredictiveBackAnimatable(
  *   active 页面命中时，挂载左缘拖拽手势（事件经 [MiuixPredictiveBackGestureHandler] 与系统流互斥）。
  * @param gestureEligible 系统预测性返回是否允许启动手势动画；页面内有浮层接管返回时传 false，
  *   避免最终返回落到根导航前先错误地把页面拖出。
+ * @param backCaptureActive 浮层是否正在接管返回。为 true 时即使当前栈只有一层也要注册返回回调，
+ *   保证返回先经过拦截器关闭浮层，而不是直接交给窗口默认的 finish。
  */
 @ExperimentalDecomposeApi
 fun <C : Any, T : Any> miuixPredictiveBackAnimation(
@@ -192,6 +194,7 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
     onBack: () -> Unit,
     dragBackEligible: ((T) -> Boolean)? = null,
     gestureEligible: () -> Boolean = { true },
+    backCaptureActive: () -> Boolean = { false },
 ): StackAnimation<C, T> =
     MiuixPredictiveBackAnimation(
         backHandler = backHandler,
@@ -200,6 +203,7 @@ fun <C : Any, T : Any> miuixPredictiveBackAnimation(
         onBack = onBack,
         dragBackEligible = dragBackEligible,
         gestureEligible = gestureEligible,
+        backCaptureActive = backCaptureActive,
     )
 
 @OptIn(ExperimentalDecomposeApi::class, com.arkivanov.decompose.InternalDecomposeApi::class)
@@ -210,6 +214,7 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
     private val onBack: () -> Unit,
     private val dragBackEligible: ((T) -> Boolean)? = null,
     private val gestureEligible: () -> Boolean = { true },
+    private val backCaptureActive: () -> Boolean = { false },
 ) : StackAnimation<C, T> {
 
     @Composable
@@ -217,6 +222,7 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
         val activeKeys = remember { HashSet<Any>() }
         // 浮层接管返回时禁止启动预测性返回双层动画；用 State 读取保证 lambda 身份变化不会让门闩读取过期值。
         val currentGestureEligible by rememberUpdatedState(gestureEligible)
+        val currentBackCaptureActive by rememberUpdatedState(backCaptureActive)
         val handler = rememberHandler(
             stack = stack,
             isGestureEnabled = { currentGestureEligible() && activeKeys.size == 1 },
@@ -284,8 +290,8 @@ private class MiuixPredictiveBackAnimation<C : Any, T : Any>(
             }
         }
 
-        if (stack.backStack.isNotEmpty()) {
-            DisposableEffect(handler) {
+        if (stack.backStack.isNotEmpty() || currentBackCaptureActive()) {
+            DisposableEffect(handler, currentBackCaptureActive()) {
                 backHandler.register(handler)
                 onDispose { backHandler.unregister(handler) }
             }

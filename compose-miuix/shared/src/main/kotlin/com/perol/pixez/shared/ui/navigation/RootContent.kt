@@ -406,6 +406,9 @@ fun RootContent(
                                         )
                                 },
                                 gestureEligible = { !backInterceptor.isActive },
+                                // 浮层接管期间即使当前栈只有一层（详情页作为独立窗口）也要注册返回回调，
+                                // 让返回先关闭浮层，而不是被窗口默认 finish 直接退出作品。
+                                backCaptureActive = { backInterceptor.isActive },
                             ),
                         ) { child ->
                             RootChildContent(

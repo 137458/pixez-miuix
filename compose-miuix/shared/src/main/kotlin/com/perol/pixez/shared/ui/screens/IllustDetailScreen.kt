@@ -52,6 +52,7 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.platform.IllustClipboard
 import com.perol.pixez.shared.platform.IllustShare
+import com.perol.pixez.shared.platform.PlatformBackHandler
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.state.CollapseGesture
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
@@ -304,6 +305,11 @@ private fun IllustDetailSingleContent(
             true
         }
         onDispose { token?.let { backInterceptor?.unregister(it) } }
+    }
+    // 页面级返回接管：浮层打开时由最近的 BackHandler 直接消费，覆盖系统预测性返回与三键返回，
+    // 不依赖根导航是否经过拦截器；根导航侧的注册继续作为出栈前的第二道判据。
+    PlatformBackHandler(enabled = fullScreenPageIndex != null) {
+        fullScreenPageIndex = null
     }
     val clipboard = remember { IllustClipboard() }
     val share = remember { IllustShare() }
