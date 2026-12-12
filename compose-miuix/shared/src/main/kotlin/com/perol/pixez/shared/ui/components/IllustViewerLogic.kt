@@ -28,9 +28,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
@@ -327,11 +324,23 @@ internal fun resolveViewerModeSwitchState(
 }
 
 /**
- * 构建全屏查看器「更多操作」下拉菜单条目：
+ * 全屏查看器「更多操作」菜单的单行：图标以 [ImageVector] 直接交给玻璃菜单行渲染。
+ */
+internal data class ViewerMoreMenuRow(
+    val text: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+/**
+ * 构建全屏查看器「更多操作」菜单分组：
  * 第一组：复制图片、复制作品链接；
  * 第二组：分享作品、SauceNAO 搜图。
+ *
+ * 分组返回而非 DropdownEntry，是因为液态玻璃菜单按行渲染图标，
+ * DropdownItem 的图标 lambda 不会被消费，图标会全部丢失。
  */
-internal fun buildViewerMoreMenuEntries(
+internal fun buildViewerMoreMenuGroups(
     strings: AppStrings,
     illust: Illust,
     pageCount: Int,
@@ -339,73 +348,61 @@ internal fun buildViewerMoreMenuEntries(
     context: PlatformContext,
     coroutineScope: CoroutineScope,
     onToast: (ToastData) -> Unit,
-): List<DropdownEntry> = listOf(
-    DropdownEntry(
-        items = listOf(
-            DropdownItem(
-                text = strings.menuCopyImage,
-                icon = { modifier ->
-                    Icon(imageVector = MiuixIcons.Copy, contentDescription = null, modifier = modifier)
-                },
-                onClick = {
-                    triggerViewerCopyImage(
-                        illust = illust,
-                        currentDisplayPage = currentDisplayPage,
-                        context = context,
-                        coroutineScope = coroutineScope,
-                        strings = strings,
-                        onToast = onToast,
-                    )
-                },
-            ),
-            DropdownItem(
-                text = strings.menuCopyLink,
-                icon = { modifier ->
-                    Icon(imageVector = MiuixIcons.Link, contentDescription = null, modifier = modifier)
-                },
-                onClick = {
-                    triggerViewerCopyLink(
-                        illust = illust,
-                        pageCount = pageCount,
-                        currentDisplayPage = currentDisplayPage,
-                        strings = strings,
-                        onToast = onToast,
-                    )
-                },
-            ),
+): List<List<ViewerMoreMenuRow>> = listOf(
+    listOf(
+        ViewerMoreMenuRow(
+            text = strings.menuCopyImage,
+            icon = MiuixIcons.Copy,
+            onClick = {
+                triggerViewerCopyImage(
+                    illust = illust,
+                    currentDisplayPage = currentDisplayPage,
+                    context = context,
+                    coroutineScope = coroutineScope,
+                    strings = strings,
+                    onToast = onToast,
+                )
+            },
+        ),
+        ViewerMoreMenuRow(
+            text = strings.menuCopyLink,
+            icon = MiuixIcons.Link,
+            onClick = {
+                triggerViewerCopyLink(
+                    illust = illust,
+                    pageCount = pageCount,
+                    currentDisplayPage = currentDisplayPage,
+                    strings = strings,
+                    onToast = onToast,
+                )
+            },
         ),
     ),
-    DropdownEntry(
-        items = listOf(
-            DropdownItem(
-                text = strings.share,
-                icon = { modifier ->
-                    Icon(imageVector = MiuixIcons.Share, contentDescription = null, modifier = modifier)
-                },
-                onClick = {
-                    triggerViewerShare(
-                        illust = illust,
-                        pageCount = pageCount,
-                        currentDisplayPage = currentDisplayPage,
-                        strings = strings,
-                        onToast = onToast,
-                    )
-                },
-            ),
-            DropdownItem(
-                text = strings.menuSauceNao,
-                icon = { modifier ->
-                    Icon(imageVector = MiuixIcons.Search, contentDescription = null, modifier = modifier)
-                },
-                onClick = {
-                    triggerViewerSauceNao(
-                        illust = illust,
-                        currentDisplayPage = currentDisplayPage,
-                        strings = strings,
-                        onToast = onToast,
-                    )
-                },
-            ),
+    listOf(
+        ViewerMoreMenuRow(
+            text = strings.share,
+            icon = MiuixIcons.Share,
+            onClick = {
+                triggerViewerShare(
+                    illust = illust,
+                    pageCount = pageCount,
+                    currentDisplayPage = currentDisplayPage,
+                    strings = strings,
+                    onToast = onToast,
+                )
+            },
+        ),
+        ViewerMoreMenuRow(
+            text = strings.menuSauceNao,
+            icon = MiuixIcons.Search,
+            onClick = {
+                triggerViewerSauceNao(
+                    illust = illust,
+                    currentDisplayPage = currentDisplayPage,
+                    strings = strings,
+                    onToast = onToast,
+                )
+            },
         ),
     ),
 )

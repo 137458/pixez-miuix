@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -32,6 +33,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
+import com.perol.pixez.shared.ui.components.LocalBackdrop
+import com.perol.pixez.shared.ui.components.LocalViewerDismissController
+import com.perol.pixez.shared.ui.components.ViewerDismissController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -296,12 +300,20 @@ private fun IllustDetailSingleContent(
     var isTempView by rememberSaveable(illustId) { mutableStateOf(false) }
     var showMoreMenu by rememberSaveable(illustId) { mutableStateOf(false) }
     var fullScreenPageIndex by rememberSaveable(illustId) { mutableStateOf<Int?>(null) }
+    // 所有离开全屏看图器的返回路径都经控制器交给看图器播放回落动画，浮层只在动画结束后由看图器回调移除；
+    // 看图器不在组合时（控制器无注册）才直接移除浮层，避免返回被吞掉。
+    val viewerDismissController = remember { ViewerDismissController() }
+    val requestViewerDismiss: () -> Unit = {
+        if (!viewerDismissController.requestDismiss()) {
+            fullScreenPageIndex = null
+        }
+    }
     // 全屏看图器打开期间接管根导航返回：先关闭浮层，避免详情页被直接出栈。
     val backInterceptor = LocalBackInterceptor.current
     DisposableEffect(backInterceptor, fullScreenPageIndex != null) {
         if (fullScreenPageIndex == null) return@DisposableEffect onDispose {}
         val token = backInterceptor?.register {
-            fullScreenPageIndex = null
+            requestViewerDismiss()
             true
         }
         onDispose { token?.let { backInterceptor?.unregister(it) } }
@@ -309,7 +321,7 @@ private fun IllustDetailSingleContent(
     // 页面级返回接管：浮层打开时由最近的 BackHandler 直接消费，覆盖系统预测性返回与三键返回，
     // 不依赖根导航是否经过拦截器；根导航侧的注册继续作为出栈前的第二道判据。
     PlatformBackHandler(enabled = fullScreenPageIndex != null) {
-        fullScreenPageIndex = null
+        requestViewerDismiss()
     }
     val clipboard = remember { IllustClipboard() }
     val share = remember { IllustShare() }
@@ -353,6 +365,12 @@ private fun IllustDetailSingleContent(
         1f
     }
 
+    // 场景 Backdrop 与看图器退场控制器经 CompositionLocal 下发：页面内新增的液态玻璃组件据此采样页面内容，
+    // 看图器据此接管所有返回路径的退场动画。
+    CompositionLocalProvider(
+        LocalBackdrop provides detailBackdrop,
+        LocalViewerDismissController provides viewerDismissController,
+    ) {
     ProvideTransitionViewportScope {
     BoxWithConstraints(
         modifier = Modifier
@@ -532,6 +550,7 @@ private fun IllustDetailSingleContent(
                 bookmarkError = null
             }
         }
+    }
     }
     }
 }

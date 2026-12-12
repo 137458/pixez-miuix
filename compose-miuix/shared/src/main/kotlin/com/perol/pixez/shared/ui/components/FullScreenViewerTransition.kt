@@ -99,6 +99,43 @@ internal fun Modifier.detailImageBounds(
 
 internal val LocalFullScreenViewerZoomedState = compositionLocalOf<MutableState<Boolean>?> { null }
 
+/**
+ * 全屏看图器退场动画的统一触发入口。
+ *
+ * 看图器在组合期间注册自己的动画退场回调，详情页的根返回拦截器与页面级返回处理都经它请求退场，
+ * 使系统返回、预测性返回等离开路径与看图器自身的返回、关闭按钮、拖拽一样播放回落动画；
+ * 浮层只在看图器的 onDismissComplete 中被移除。
+ * 看图器离开组合后自动注销，此时调用方退回直接移除浮层，避免返回被永久吞掉。
+ */
+@Stable
+internal class ViewerDismissController {
+    private var handler: (() -> Unit)? by mutableStateOf(null)
+
+    /** 当前是否有看图器注册了动画退场回调。 */
+    val hasViewer: Boolean get() = handler != null
+
+    /** 注册看图器的动画退场回调并返回注销令牌。 */
+    fun register(onRequestDismiss: () -> Unit): Any {
+        handler = onRequestDismiss
+        return onRequestDismiss
+    }
+
+    /** 仅当当前回调仍为 [token] 对应的实例时注销，避免误清后注册的看图器。 */
+    fun unregister(token: Any) {
+        if (handler === token) handler = null
+    }
+
+    /** 请求动画退场；返回 true 表示已交给看图器，调用方不得再直接移除浮层。 */
+    fun requestDismiss(): Boolean {
+        val current = handler ?: return false
+        current()
+        return true
+    }
+}
+
+/** 详情页下发的看图器退场控制器；未提供时看图器不注册任何回调。 */
+internal val LocalViewerDismissController = compositionLocalOf<ViewerDismissController?> { null }
+
 internal enum class ViewerDismissOutcome { COMMIT, CANCEL }
 
 /** 全屏看图器单帧几何与透明参数。 */

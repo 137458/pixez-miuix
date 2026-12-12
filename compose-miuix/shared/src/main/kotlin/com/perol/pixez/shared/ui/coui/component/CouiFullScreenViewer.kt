@@ -36,6 +36,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,6 +101,7 @@ import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
 import com.perol.pixez.shared.ui.components.LocalFullScreenViewerZoomedState
+import com.perol.pixez.shared.ui.components.LocalViewerDismissController
 import com.perol.pixez.shared.ui.components.ZoomableUgoiraViewer
 import com.perol.pixez.shared.ui.components.fullScreenViewerContentTransform
 import com.perol.pixez.shared.ui.components.fullScreenViewerDismissContainer
@@ -293,6 +296,14 @@ private fun CouiFullScreenViewer(
     }
     val effectiveDismiss: () -> Unit = {
         coroutineScope.launch { transitionState.requestDismiss() }
+    }
+
+    // 向详情页注册动画退场：根返回拦截器与页面级返回处理据此播放回落动画，离开组合时注销。
+    val viewerDismissController = LocalViewerDismissController.current
+    val currentDismiss by rememberUpdatedState(effectiveDismiss)
+    DisposableEffect(viewerDismissController) {
+        val token = viewerDismissController?.register { currentDismiss() }
+        onDispose { token?.let { viewerDismissController.unregister(it) } }
     }
 
     PlatformBackHandler(onBack = effectiveDismiss)

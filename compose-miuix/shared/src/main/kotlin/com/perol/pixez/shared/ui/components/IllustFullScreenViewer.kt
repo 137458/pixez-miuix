@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -50,6 +53,8 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
@@ -66,23 +71,31 @@ import com.perol.pixez.shared.ui.mirrorInRtl
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import com.perol.pixez.shared.data.repository.IllustRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
+
+/** 「更多操作」按钮锚点圆角：按钮最外层节点（含 48dp 无障碍热区）高度的一半。 */
+private val VIEWER_MORE_MENU_ANCHOR_CORNER_RADIUS = 24.dp
 
 /**
  * 全屏查看器顶栏浮层所需的只读状态与交互回调，供不同皮肤替换顶栏外观而不重复缩放/翻页逻辑。
@@ -176,11 +189,29 @@ fun IllustFullScreenViewer(
         coroutineScope.launch { transitionState.requestDismiss() }
     }
 
+    // 向详情页注册动画退场：根返回拦截器与页面级返回处理据此播放回落动画，离开组合时注销。
+    val viewerDismissController = LocalViewerDismissController.current
+    val currentDismiss by rememberUpdatedState(effectiveDismiss)
+    DisposableEffect(viewerDismissController) {
+        val token = viewerDismissController?.register { currentDismiss() }
+        onDispose { token?.let { viewerDismissController.unregister(it) } }
+    }
+
+    // 「更多操作」液态玻璃菜单的状态与锚点：菜单须与锚点按钮同处根 Box，故状态提升到此处。
+    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
+    val moreMenuAnchor = rememberGlassPopupAnchor()
+    var moreMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
+    val platformContext = LocalPlatformContext.current
+
     val internalBackdrop = if (isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = Color.Black)
     } else null
     val effectiveBackdrop = internalBackdrop ?: detailBackdrop
     val effectiveLayerBackdrop = internalBackdrop ?: (detailBackdrop as? LayerBackdrop)
+    // 「更多」玻璃菜单的采样源与详情页弹层保持一致，统一取页面 backdrop：
+    // 看图器自身场景（黑底 + 图片）在右上角菜单下方几乎全黑，玻璃材质没有可折射的内容，
+    // 会退化成一块灰黑板；页面 backdrop 以主题 surface 铺底，与详情页弹层的材质完全相同。
+    val moreMenuBackdrop = detailBackdrop ?: effectiveBackdrop
 
     val triggerDownload: (Int) -> Unit = { currentPage ->
         coroutineScope.launch {
@@ -331,17 +362,60 @@ fun IllustFullScreenViewer(
                 pagerState = pagerState,
                 verticalListState = verticalListState,
                 coroutineScope = coroutineScope,
-                illust = illust,
                 effectiveBackdrop = effectiveBackdrop,
                 effectiveLayerBackdrop = effectiveLayerBackdrop,
+                moreMenuAnchor = moreMenuAnchor,
+                onMoreMenuClick = { showMoreMenu = !showMoreMenu },
+                onMoreMenuBoundsChange = { moreMenuAnchorBounds = it },
                 onDismiss = effectiveDismiss,
                 onVerticalScrollModeChange = { isVerticalScrollMode = it },
                 onDownloadClick = { triggerDownload(currentDisplayPage) },
-                onToast = onToast,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer { alpha = transitionState.currentTransform().controlsAlpha },
             )
+        }
+
+        // 「更多操作」液态玻璃菜单：与锚点按钮同处根 Box，按窗口坐标贴着按钮右缘、在按钮下沿之下展开。
+        // 弹层自身不在采样图层内（采样源是详情页列表，不含看图器浮层），因此不会自采样。
+        // 不传 anchor：GlassDropdownPopup 的 anchor 会在展开期间隐藏锚点控件，图标按钮应保持可见。
+        GlassDropdownPopup(
+            show = showMoreMenu,
+            onDismissRequest = { showMoreMenu = false },
+            // 锚点取按钮下沿：库按锚点上沿对齐面板，取按钮上沿会盖住按钮。
+            anchorBounds = moreMenuAnchorBounds.copy(top = moreMenuAnchorBounds.bottom),
+            backdrop = moreMenuBackdrop,
+        ) {
+            val moreMenuGroups = buildViewerMoreMenuGroups(
+                strings = strings,
+                illust = illust,
+                pageCount = pageCount,
+                currentDisplayPage = currentDisplayPage,
+                context = platformContext,
+                coroutineScope = coroutineScope,
+                onToast = onToast,
+            )
+            moreMenuGroups.forEachIndexed { groupIndex, rows ->
+                rows.forEach { row ->
+                    GlassPopupItem(
+                        text = row.text,
+                        icon = row.icon,
+                        onClick = {
+                            row.onClick()
+                            showMoreMenu = false
+                        },
+                    )
+                }
+                if (groupIndex < moreMenuGroups.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(
+                            horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+                            vertical = GlassPopupDefaults.DividerPaddingVertical,
+                        ),
+                        thickness = GlassPopupDefaults.DividerThickness,
+                    )
+                }
+            }
         }
     }
     }
@@ -469,13 +543,14 @@ private fun ViewerTopOverlaySection(
     pagerState: PagerState,
     verticalListState: LazyListState,
     coroutineScope: CoroutineScope,
-    illust: Illust,
     effectiveBackdrop: Backdrop?,
     effectiveLayerBackdrop: LayerBackdrop?,
+    moreMenuAnchor: GlassPopupAnchor,
+    onMoreMenuClick: () -> Unit,
+    onMoreMenuBoundsChange: (Rect) -> Unit,
     onDismiss: () -> Unit,
     onVerticalScrollModeChange: (Boolean) -> Unit,
     onDownloadClick: () -> Unit,
-    onToast: (ToastData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val visible by visibleState
@@ -527,16 +602,16 @@ private fun ViewerTopOverlaySection(
                     ViewerQuickActionsSection(
                         strings = strings,
                         pageCount = pageCount,
-                        currentDisplayPage = currentDisplayPage,
                         isVerticalScrollMode = isVerticalScrollMode,
                         pagerState = pagerState,
                         verticalListState = verticalListState,
                         coroutineScope = coroutineScope,
-                        illust = illust,
                         effectiveBackdrop = effectiveBackdrop,
+                        moreMenuAnchor = moreMenuAnchor,
+                        onMoreMenuClick = onMoreMenuClick,
+                        onMoreMenuBoundsChange = onMoreMenuBoundsChange,
                         onVerticalScrollModeChange = onVerticalScrollModeChange,
                         onDownloadClick = onDownloadClick,
-                        onToast = onToast,
                     )
                 }
             }
@@ -589,19 +664,17 @@ private fun ViewerPageIndicatorSection(
 private fun ViewerQuickActionsSection(
     strings: AppStrings,
     pageCount: Int,
-    currentDisplayPage: Int,
     isVerticalScrollMode: Boolean,
     pagerState: PagerState,
     verticalListState: LazyListState,
     coroutineScope: CoroutineScope,
-    illust: Illust,
     effectiveBackdrop: Backdrop?,
+    moreMenuAnchor: GlassPopupAnchor,
+    onMoreMenuClick: () -> Unit,
+    onMoreMenuBoundsChange: (Rect) -> Unit,
     onVerticalScrollModeChange: (Boolean) -> Unit,
     onDownloadClick: () -> Unit,
-    onToast: (ToastData) -> Unit,
 ) {
-    val context = LocalPlatformContext.current
-    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -655,40 +728,44 @@ private fun ViewerQuickActionsSection(
             )
         }
 
-        // 3. 更多操作（点击弹出下拉菜单，优雅收敛低频操作）
-        Box {
-            LiquidCircleActionButton(
-                tooltip = strings.menuMoreActions,
-                onClick = { showMoreMenu = !showMoreMenu },
-                detailBackdrop = effectiveBackdrop,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.More,
-                    contentDescription = strings.menuMoreActions,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+        // 3. 更多操作（点击展开液态玻璃菜单，优雅收敛低频操作）
+        ViewerMoreMenuButton(
+            strings = strings,
+            effectiveBackdrop = effectiveBackdrop,
+            onClick = onMoreMenuClick,
+            modifier = Modifier
+                .glassPopupAnchor(
+                    anchor = moreMenuAnchor,
+                    cornerRadius = VIEWER_MORE_MENU_ANCHOR_CORNER_RADIUS,
+                    floating = true,
                 )
-            }
+                .onGloballyPositioned { onMoreMenuBoundsChange(it.boundsInWindow()) },
+        )
+    }
+}
 
-            OverlayDropdownPopup(
-                entries = buildViewerMoreMenuEntries(
-                    strings = strings,
-                    illust = illust,
-                    pageCount = pageCount,
-                    currentDisplayPage = currentDisplayPage,
-                    context = context,
-                    coroutineScope = coroutineScope,
-                    onToast = onToast,
-                ),
-                show = showMoreMenu,
-                onDismiss = { showMoreMenu = false },
-                onDismissFinished = {},
-                maxHeight = null,
-                dropdownColors = DropdownDefaults.dropdownColors(),
-                renderInRootScaffold = true,
-                collapseOnSelection = true,
-            )
-        }
+/**
+ * 「更多操作」圆形按钮；液态玻璃菜单展开时同时作为锚点副本出现在菜单的收起端点。
+ */
+@Composable
+private fun ViewerMoreMenuButton(
+    strings: AppStrings,
+    effectiveBackdrop: Backdrop?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LiquidCircleActionButton(
+        tooltip = strings.menuMoreActions,
+        onClick = onClick,
+        detailBackdrop = effectiveBackdrop,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = MiuixIcons.More,
+            contentDescription = strings.menuMoreActions,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
