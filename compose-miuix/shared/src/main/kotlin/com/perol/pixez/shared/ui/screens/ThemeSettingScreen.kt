@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +47,18 @@ import com.perol.pixez.shared.ui.components.ToastType
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.perol.pixez.shared.data.settings.ThemeColorSpecPreference
+import com.perol.pixez.shared.data.settings.ThemePalettePreference
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.skin.UiSkin
+import com.perol.pixez.shared.ui.theme.label
+import com.perol.pixez.shared.ui.theme.resolveColorSpecUiState
+import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.basic.ColorSpace
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -68,6 +78,8 @@ fun ThemeSettingScreen(
     var isAmoled by remember { mutableStateOf(settingsRepository.isAmoled) }
     var useDynamicColor by remember { mutableStateOf(settingsRepository.useDynamicColor) }
     var seedColor by remember { mutableStateOf(settingsRepository.seedColor ?: 0xFF2196F3.toInt()) }
+    var paletteStyle by remember { mutableStateOf(settingsRepository.themePalettePreference) }
+    var colorSpec by remember { mutableStateOf(settingsRepository.themeColorSpecPreference) }
     var uiSkinIndex by remember { mutableStateOf(settingsRepository.uiSkinIndex) }
 
     // 颜色选择对话框显示状态。
@@ -91,6 +103,16 @@ fun ThemeSettingScreen(
     fun setSeedColor(value: Int) {
         seedColor = value
         settingsRepository.seedColor = value
+    }
+
+    fun setPaletteStyle(value: ThemePalettePreference) {
+        paletteStyle = value
+        settingsRepository.themePalettePreference = value
+    }
+
+    fun setColorSpec(value: ThemeColorSpecPreference) {
+        colorSpec = value
+        settingsRepository.themeColorSpecPreference = value
     }
 
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
@@ -197,6 +219,39 @@ fun ThemeSettingScreen(
                             checked = useDynamicColor,
                             onCheckedChange = { setUseDynamicColor(it) },
                         )
+                        val paletteLabels = remember(strings) {
+                            ThemePalettePreference.entries.map { it.label(strings) }
+                        }
+                        GlassDropdownPreference(
+                            backdrop = backdrop,
+                            title = strings.themePaletteStyle,
+                            summary = strings.themePaletteStyleSummary,
+                            items = paletteLabels,
+                            selectedIndex = ThemePalettePreference.entries.indexOf(paletteStyle).coerceAtLeast(0),
+                            onSelectedIndexChange = { index ->
+                                val selected = ThemePalettePreference.entries.getOrNull(index)
+                                    ?: return@GlassDropdownPreference
+                                setPaletteStyle(selected)
+                            },
+                        )
+                        val specLabels = remember(strings) {
+                            ThemeColorSpecPreference.entries.map { it.label(strings) }
+                        }
+                        val specUiState = resolveColorSpecUiState(paletteStyle, colorSpec, strings)
+                        GlassDropdownPreference(
+                            backdrop = backdrop,
+                            title = strings.themeColorSpec,
+                            summary = specUiState.summary,
+                            items = specLabels,
+                            selectedIndex = specUiState.selectedIndex,
+                            enabled = specUiState.selectable,
+                            showValue = specUiState.showValue,
+                            onSelectedIndexChange = { index ->
+                                val selected = ThemeColorSpecPreference.entries.getOrNull(index)
+                                    ?: return@GlassDropdownPreference
+                                setColorSpec(selected)
+                            },
+                        )
                     }
                 }
 
@@ -271,6 +326,12 @@ private fun ColorPickerDialog(
 
     var selectedColor by remember(show, currentColor) { mutableStateOf(Color(currentColor)) }
     var customHex by remember(show) { mutableStateOf("") }
+    var usePaletteMode by rememberSaveable(show) { mutableStateOf(false) }
+    var selectedColorSpaceIndex by rememberSaveable(show) { mutableStateOf(0) }
+    val colorSpaces = remember {
+        listOf(ColorSpace.HSV, ColorSpace.OKHSV, ColorSpace.OKLCH, ColorSpace.OKLAB)
+    }
+    val colorSpaceLabels = remember { listOf("HSV", "OKHSV", "OKLCH", "OKLAB") }
 
     GlassDialog(
         show = show,
@@ -280,17 +341,53 @@ private fun ColorPickerDialog(
         summary = strings.dialogPickSeedColorSummary,
     ) {
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 原生 MIUIX ColorPicker 拾色器，支持连续取色与实时预览
-            ColorPicker(
-                color = selectedColor,
-                onColorChanged = { newColor ->
-                    selectedColor = newColor
-                    customHex = ""
-                },
+            TabRowWithContour(
+                tabs = listOf(strings.themeColorPickerModeSliders, strings.themeColorPickerModePalette),
+                selectedTabIndex = if (usePaletteMode) 1 else 0,
+                onTabSelected = { usePaletteMode = it == 1 },
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (usePaletteMode) {
+                // 原生 MIUIX ColorPalette 网格调色盘
+                ColorPalette(
+                    color = selectedColor,
+                    onColorChanged = { newColor ->
+                        selectedColor = newColor
+                        customHex = ""
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                // 色彩空间切换：HSV / OKHSV / OKLCH / OKLAB
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = strings.themeColorSpace,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    TabRowWithContour(
+                        tabs = colorSpaceLabels,
+                        selectedTabIndex = selectedColorSpaceIndex.coerceIn(0, colorSpaces.lastIndex),
+                        onTabSelected = { selectedColorSpaceIndex = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                // 原生 MIUIX ColorPicker 拾色器，支持连续取色与多色彩空间
+                ColorPicker(
+                    color = selectedColor,
+                    onColorChanged = { newColor ->
+                        selectedColor = newColor
+                        customHex = ""
+                    },
+                    colorSpace = colorSpaces[selectedColorSpaceIndex.coerceIn(0, colorSpaces.lastIndex)],
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             // 预设颜色网格。
             FlowRow(

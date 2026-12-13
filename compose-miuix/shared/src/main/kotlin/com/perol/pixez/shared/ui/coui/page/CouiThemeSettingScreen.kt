@@ -47,10 +47,14 @@ import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsGroup
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
+import com.perol.pixez.shared.data.settings.ThemeColorSpecPreference
+import com.perol.pixez.shared.data.settings.ThemePalettePreference
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.screens.parseHexColor
 import com.perol.pixez.shared.ui.skin.UiSkin
+import com.perol.pixez.shared.ui.theme.label
+import com.perol.pixez.shared.ui.theme.resolveColorSpecUiState
 
 /**
  * COUI 主题设置页：设置骨架 + 官方 Group 卡片（主题模式 / 皮肤 / 显示 / 种子色）。
@@ -68,6 +72,8 @@ internal fun CouiThemeSettingScreen(
     var isAmoled by remember { mutableStateOf(settingsRepository.isAmoled) }
     var useDynamicColor by remember { mutableStateOf(settingsRepository.useDynamicColor) }
     var seedColor by remember { mutableStateOf(settingsRepository.seedColor ?: 0xFF2196F3.toInt()) }
+    var paletteStyle by remember { mutableStateOf(settingsRepository.themePalettePreference) }
+    var colorSpec by remember { mutableStateOf(settingsRepository.themeColorSpecPreference) }
     var uiSkinIndex by remember { mutableStateOf(settingsRepository.uiSkinIndex) }
 
     var showColorPicker by rememberSaveable { mutableStateOf(false) }
@@ -80,6 +86,12 @@ internal fun CouiThemeSettingScreen(
             UiSkin.HYPEROS.storageIndex to strings.skinHyperOs,
             UiSkin.COLOROS.storageIndex to strings.skinColorOs,
         )
+    }
+    val paletteOptions = remember(strings) {
+        ThemePalettePreference.entries.map { it.label(strings) }
+    }
+    val specOptions = remember(strings) {
+        ThemeColorSpecPreference.entries.map { it.label(strings) }
     }
 
     CouiSettingsScaffold(
@@ -141,6 +153,34 @@ internal fun CouiThemeSettingScreen(
                     onCheckedChange = {
                         useDynamicColor = it
                         settingsRepository.useDynamicColor = it
+                    },
+                )
+                CouiRowDivider()
+                CouiMenuSelectRow(
+                    title = strings.themePaletteStyle,
+                    summary = strings.themePaletteStyleSummary,
+                    items = paletteOptions,
+                    selectedIndex = ThemePalettePreference.entries.indexOf(paletteStyle).coerceAtLeast(0),
+                    onSelect = { index ->
+                        val selected = ThemePalettePreference.entries.getOrNull(index)
+                            ?: return@CouiMenuSelectRow
+                        paletteStyle = selected
+                        settingsRepository.themePalettePreference = selected
+                    },
+                )
+                CouiRowDivider()
+                val specUiState = resolveColorSpecUiState(paletteStyle, colorSpec, strings)
+                CouiMenuSelectRow(
+                    title = strings.themeColorSpec,
+                    summary = specUiState.summary,
+                    items = specOptions,
+                    selectedIndex = if (specUiState.showValue) specUiState.selectedIndex else -1,
+                    enabled = specUiState.selectable,
+                    onSelect = { index ->
+                        val selected = ThemeColorSpecPreference.entries.getOrNull(index)
+                            ?: return@CouiMenuSelectRow
+                        colorSpec = selected
+                        settingsRepository.themeColorSpecPreference = selected
                     },
                 )
             }

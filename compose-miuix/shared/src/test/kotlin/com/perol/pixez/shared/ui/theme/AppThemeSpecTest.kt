@@ -1,9 +1,17 @@
 package com.perol.pixez.shared.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.perol.pixez.shared.data.settings.SettingsRepository
+import com.perol.pixez.shared.data.settings.ThemeColorSpecPreference
+import com.perol.pixez.shared.data.settings.ThemePalettePreference
+import com.perol.pixez.shared.testutil.InMemorySettings
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -21,11 +29,15 @@ class AppThemeSpecTest {
         isAmoled: Boolean = false,
         useDynamicColor: Boolean = false,
         seedColor: Int = 0xFF3482FF.toInt(),
+        paletteStyle: ThemePalettePreference = ThemePalettePreference.TONAL_SPOT,
+        colorSpec: ThemeColorSpecPreference = ThemeColorSpecPreference.SPEC_2021,
     ) = AppThemeSettings(
         themeMode = themeMode,
         isAmoled = isAmoled,
         useDynamicColor = useDynamicColor,
         seedColor = seedColor,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec,
     )
 
     @Test
@@ -105,5 +117,127 @@ class AppThemeSpecTest {
         val first = resolveAppThemeSpec(snapshot, systemInDarkTheme = false)
         val second = resolveAppThemeSpec(snapshot, systemInDarkTheme = false)
         assertTrue(first == second, "同一设置快照必须解析出相等结果（remember 键稳定）")
+    }
+
+    @Test
+    fun `AppThemeSettings from 读取仓储全部主题配置且保留默认兜底`() {
+        val repo = SettingsRepository(InMemorySettings())
+        val defaults = AppThemeSettings.from(repo)
+        assertEquals(0, defaults.themeMode)
+        assertFalse(defaults.isAmoled)
+        assertFalse(defaults.useDynamicColor)
+        assertEquals(0xFF2196F3.toInt(), defaults.seedColor)
+        assertEquals(ThemePalettePreference.TONAL_SPOT, defaults.paletteStyle)
+        assertEquals(ThemeColorSpecPreference.SPEC_2021, defaults.colorSpec)
+
+        repo.themeMode = 2
+        repo.isAmoled = true
+        repo.useDynamicColor = true
+        repo.seedColor = 0xFFE91E63.toInt()
+        repo.themePalettePreference = ThemePalettePreference.EXPRESSIVE
+        repo.themeColorSpecPreference = ThemeColorSpecPreference.SPEC_2025
+
+        val customized = AppThemeSettings.from(repo)
+        assertEquals(2, customized.themeMode)
+        assertTrue(customized.isAmoled)
+        assertTrue(customized.useDynamicColor)
+        assertEquals(0xFFE91E63.toInt(), customized.seedColor)
+        assertEquals(ThemePalettePreference.EXPRESSIVE, customized.paletteStyle)
+        assertEquals(ThemeColorSpecPreference.SPEC_2025, customized.colorSpec)
+    }
+
+    @Test
+    fun `paletteStyle 与 colorSpec 完整映射至 ThemeController 且非默认风格启用 Monet 种子模式`() {
+        val expectedStyles = listOf(
+            ThemePalettePreference.TONAL_SPOT to ThemePaletteStyle.TonalSpot,
+            ThemePalettePreference.NEUTRAL to ThemePaletteStyle.Neutral,
+            ThemePalettePreference.VIBRANT to ThemePaletteStyle.Vibrant,
+            ThemePalettePreference.EXPRESSIVE to ThemePaletteStyle.Expressive,
+            ThemePalettePreference.RAINBOW to ThemePaletteStyle.Rainbow,
+            ThemePalettePreference.FRUIT_SALAD to ThemePaletteStyle.FruitSalad,
+            ThemePalettePreference.MONOCHROME to ThemePaletteStyle.Monochrome,
+            ThemePalettePreference.FIDELITY to ThemePaletteStyle.Fidelity,
+            ThemePalettePreference.CONTENT to ThemePaletteStyle.Content,
+            ThemePalettePreference.CMF to ThemePaletteStyle.Cmf,
+        )
+        expectedStyles.forEach { (pref, expectedStyle) ->
+            val spec = resolveAppThemeSpec(settings(paletteStyle = pref), systemInDarkTheme = false)
+            assertEquals(expectedStyle, spec.paletteStyle)
+            val controller = spec.toThemeController()
+            assertEquals(expectedStyle, controller.paletteStyle)
+            val expectedMode = if (pref == ThemePalettePreference.TONAL_SPOT) {
+                ColorSchemeMode.System
+            } else {
+                ColorSchemeMode.MonetSystem
+            }
+            assertEquals(
+                expectedMode,
+                controller.colorSchemeMode,
+                "风格 $pref 应解析为 $expectedMode 以触发 ThemeController.colorsFromSeed",
+            )
+            assertEquals(Color(0xFF3482FF), controller.keyColor)
+        }
+    }
+
+    @Test
+    fun `Spec2025 启用 Monet 种子模式并透传至 ThemeController，动态色模式下保持 keyColor 为空`() {
+        val spec2025Controller = resolveAppThemeSpec(
+            settings(
+                themeMode = 1,
+                paletteStyle = ThemePalettePreference.TONAL_SPOT,
+                colorSpec = ThemeColorSpecPreference.SPEC_2025,
+            ),
+            systemInDarkTheme = false,
+        ).toThemeController()
+
+        assertEquals(ColorSchemeMode.MonetLight, spec2025Controller.colorSchemeMode)
+        assertEquals(Color(0xFF3482FF), spec2025Controller.keyColor)
+        assertEquals(ThemeColorSpec.Spec2025, spec2025Controller.colorSpec)
+        assertEquals(ThemePaletteStyle.TonalSpot, spec2025Controller.paletteStyle)
+
+        val dynamicController = resolveAppThemeSpec(
+            settings(
+                themeMode = 2,
+                useDynamicColor = true,
+                paletteStyle = ThemePalettePreference.VIBRANT,
+                colorSpec = ThemeColorSpecPreference.SPEC_2025,
+            ),
+            systemInDarkTheme = false,
+        ).toThemeController()
+        assertEquals(ColorSchemeMode.MonetDark, dynamicController.colorSchemeMode)
+        assertNull(dynamicController.keyColor)
+        assertEquals(ThemePaletteStyle.Vibrant, dynamicController.paletteStyle)
+        assertEquals(ThemeColorSpec.Spec2025, dynamicController.colorSpec)
+    }
+
+    @Test
+    fun `AMOLED 深色态优先保留纯黑表面而浅色态仍支持 Monet 调色板派生`() {
+        val amoledDarkSpec = resolveAppThemeSpec(
+            settings(
+                themeMode = 2,
+                isAmoled = true,
+                useDynamicColor = false,
+                seedColor = 0xFF2196F3.toInt(),
+                paletteStyle = ThemePalettePreference.MONOCHROME,
+            ),
+            systemInDarkTheme = true,
+        )
+        assertEquals(ColorSchemeMode.Dark, amoledDarkSpec.colorSchemeMode)
+        assertEquals(Color.Black, amoledDarkSpec.toThemeController().darkColors.background)
+        assertEquals(ThemePaletteStyle.Monochrome, amoledDarkSpec.toThemeController().paletteStyle)
+
+        val amoledSystemLightSpec = resolveAppThemeSpec(
+            settings(
+                themeMode = 0,
+                isAmoled = true,
+                useDynamicColor = false,
+                seedColor = 0xFF2196F3.toInt(),
+                paletteStyle = ThemePalettePreference.VIBRANT,
+            ),
+            systemInDarkTheme = false,
+        )
+        assertEquals(ColorSchemeMode.MonetSystem, amoledSystemLightSpec.colorSchemeMode)
+        assertEquals(Color(0xFF2196F3), amoledSystemLightSpec.keyColor)
+        assertEquals(ThemePaletteStyle.Vibrant, amoledSystemLightSpec.paletteStyle)
     }
 }

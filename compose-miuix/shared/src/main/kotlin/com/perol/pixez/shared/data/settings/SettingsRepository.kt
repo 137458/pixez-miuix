@@ -120,6 +120,48 @@ class SettingsRepository(
         get() = tracked().getBooleanWithLegacyFallback(SettingsKeys.IS_AMOLED, false)
         set(value) { settings[SettingsKeys.IS_AMOLED] = value; notifyChanged() }
 
+    /**
+     * 主题调色板风格存储值（默认 `"tonal_spot"`）。
+     * 读写均归一化：未知值与空值回落 `"tonal_spot"`。
+     */
+    var themePaletteStyle: String
+        get() = ThemePalettePreference
+            .fromStorageValue(tracked().getStringWithLegacyFallbackOrNull(SettingsKeys.THEME_PALETTE_STYLE))
+            .storageValue
+        set(value) {
+            val normalized = ThemePalettePreference.fromStorageValue(value).storageValue
+            settings[SettingsKeys.THEME_PALETTE_STYLE] = normalized
+            notifyChanged()
+        }
+
+    /** 读取强类型主题调色板风格偏好。 */
+    var themePalettePreference: ThemePalettePreference
+        get() = ThemePalettePreference.fromStorageValue(themePaletteStyle)
+        set(value) {
+            themePaletteStyle = value.storageValue
+        }
+
+    /**
+     * 主题色彩规范版本存储值（默认 `"spec_2021"`）。
+     * 读写均归一化：未知值与空值回落 `"spec_2021"`。
+     */
+    var themeColorSpec: String
+        get() = ThemeColorSpecPreference
+            .fromStorageValue(tracked().getStringWithLegacyFallbackOrNull(SettingsKeys.THEME_COLOR_SPEC))
+            .storageValue
+        set(value) {
+            val normalized = ThemeColorSpecPreference.fromStorageValue(value).storageValue
+            settings[SettingsKeys.THEME_COLOR_SPEC] = normalized
+            notifyChanged()
+        }
+
+    /** 读取强类型主题色彩规范偏好。 */
+    var themeColorSpecPreference: ThemeColorSpecPreference
+        get() = ThemeColorSpecPreference.fromStorageValue(themeColorSpec)
+        set(value) {
+            themeColorSpec = value.storageValue
+        }
+
     // region 保存与下载
     /**
      * 保存方式：0 = MediaStore 系统相册；1 = SAF 自选目录。

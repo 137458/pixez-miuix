@@ -260,6 +260,59 @@ class SettingsBridgeTest {
         assertFalse(repo.hyperOs3Effect)
         assertFalse(backing.getBoolean(SettingsKeys.HYPER_OS3_EFFECT, true))
     }
+
+    @Test
+    fun `themePaletteStyle and themeColorSpec default safely, normalize unknown values, and bump changeVersion`() {
+        val backing = InMemorySettings()
+        val repo = SettingsRepository(backing)
+
+        assertEquals("tonal_spot", repo.themePaletteStyle)
+        assertEquals(ThemePalettePreference.TONAL_SPOT, repo.themePalettePreference)
+        assertEquals("spec_2021", repo.themeColorSpec)
+        assertEquals(ThemeColorSpecPreference.SPEC_2021, repo.themeColorSpecPreference)
+
+        var expectedVersion = repo.changeVersion.value
+        ThemePalettePreference.entries.forEach { entry ->
+            repo.themePalettePreference = entry
+            assertEquals(++expectedVersion, repo.changeVersion.value)
+            assertEquals(entry.storageValue, repo.themePaletteStyle)
+            assertEquals(entry, repo.themePalettePreference)
+            assertEquals(entry.storageValue, backing.getStringOrNull(SettingsKeys.THEME_PALETTE_STYLE))
+        }
+
+        repo.themePaletteStyle = "  VIBRANT  "
+        assertEquals(++expectedVersion, repo.changeVersion.value)
+        assertEquals("vibrant", repo.themePaletteStyle)
+        assertEquals(ThemePalettePreference.VIBRANT, repo.themePalettePreference)
+
+        repo.themePaletteStyle = "unknown_style"
+        assertEquals(++expectedVersion, repo.changeVersion.value)
+        assertEquals("tonal_spot", repo.themePaletteStyle)
+
+        repo.themeColorSpecPreference = ThemeColorSpecPreference.SPEC_2025
+        assertEquals(++expectedVersion, repo.changeVersion.value)
+        assertEquals("spec_2025", repo.themeColorSpec)
+        assertEquals(ThemeColorSpecPreference.SPEC_2025, repo.themeColorSpecPreference)
+        assertEquals("spec_2025", backing.getStringOrNull(SettingsKeys.THEME_COLOR_SPEC))
+
+        repo.themeColorSpec = "invalid_spec"
+        assertEquals(++expectedVersion, repo.changeVersion.value)
+        assertEquals("spec_2021", repo.themeColorSpec)
+    }
+
+    @Test
+    fun `themePaletteStyle and themeColorSpec fall back to flutter prefixed legacy keys`() {
+        val backing = InMemorySettings()
+        val repo = SettingsRepository(backing)
+
+        backing.putString("flutter.${SettingsKeys.THEME_PALETTE_STYLE}", "fruit_salad")
+        backing.putString("flutter.${SettingsKeys.THEME_COLOR_SPEC}", "spec_2025")
+
+        assertEquals("fruit_salad", repo.themePaletteStyle)
+        assertEquals(ThemePalettePreference.FRUIT_SALAD, repo.themePalettePreference)
+        assertEquals("spec_2025", repo.themeColorSpec)
+        assertEquals(ThemeColorSpecPreference.SPEC_2025, repo.themeColorSpecPreference)
+    }
 }
 
 

@@ -64,7 +64,6 @@ import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.data.repository.ReleaseInfo
 import com.perol.pixez.shared.ui.ProvideRepositories
 import com.perol.pixez.shared.ui.state.MainFeedRestore
-import com.perol.pixez.shared.ui.screens.DEFAULT_SEED_COLOR
 import androidx.compose.runtime.CompositionLocalProvider
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.LocalToastSink
@@ -110,12 +109,7 @@ fun RootContent(
     // 主题状态：每次重组直接从 SettingsRepository 读取当前值，
     // 监听 changeVersion 响应式自增，确保 ThemeSettingScreen 修改后即时全局重绘。
     val changeVersion = settingsRepository.changeVersion.collectAsState().value
-    val themeSettings = AppThemeSettings(
-        themeMode = settingsRepository.themeMode,
-        isAmoled = settingsRepository.isAmoled,
-        useDynamicColor = settingsRepository.useDynamicColor,
-        seedColor = settingsRepository.seedColor ?: DEFAULT_SEED_COLOR,
-    )
+    val themeSettings = AppThemeSettings.from(settingsRepository)
     val systemInDarkTheme = isSystemInDarkTheme()
 
     // 主题策略为纯函数（nav10）：本函数只负责读快照、装配并下发控制器，映射规则见 ui/theme。

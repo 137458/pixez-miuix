@@ -47,6 +47,8 @@ internal object SettingsKeys {
     const val LONG_PRESS_SAVE_CONFIRM = "long_press_save_confirm"
     const val USE_DYNAMIC_COLOR = "use_dynamic_color"
     const val SEED_COLOR = "seed_color"
+    const val THEME_PALETTE_STYLE = "theme_palette_style"
+    const val THEME_COLOR_SPEC = "theme_color_spec"
     const val SWIPE_CHANGE_ARTWORK = "swipe_change_artwork"
     const val FEED_AI_BADGE = "feed_ai_badge"
     const val IGNORE_UPDATE_VERSION = "ignore_update_version"
