@@ -215,7 +215,7 @@ internal fun CouiSearchScreen(
                 },
                 placeholder = strings.searchPlaceholder,
                 cancelText = strings.cancel,
-                clearDescription = strings.btnDelete,
+                clearDescription = strings.actionClear,
                 onSearch = core.onSearch,
                 shadowProgress = collapsedFraction,
             )

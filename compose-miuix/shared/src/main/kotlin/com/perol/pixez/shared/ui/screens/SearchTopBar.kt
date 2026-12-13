@@ -145,7 +145,7 @@ internal fun SearchInputBar(
                                 ) {
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
-                                        contentDescription = null,
+                                        contentDescription = strings.actionClear,
                                     )
                                 }
                             }
