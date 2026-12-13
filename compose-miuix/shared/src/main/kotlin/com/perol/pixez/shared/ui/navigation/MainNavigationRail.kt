@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
+import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 
 /**
  * Xiaomi HyperOS / MIUIX 桌面端与平板端侧边导航栏 (NavigationRail)。
@@ -23,9 +24,13 @@ fun MainNavigationRail(
     val strings = LocalStrings.current
 
     val descriptors = MAIN_TAB_DESCRIPTORS
+    val railState = rememberNavigationRailState()
 
     NavigationRail(
+        state = railState,
         modifier = modifier.fillMaxHeight(),
+        expandContentDescription = strings.expand,
+        collapseContentDescription = strings.collapse,
     ) {
         descriptors.forEach { descriptor ->
             NavigationRailItem(

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.mutableFloatStateOf
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.AppConstants
@@ -280,6 +281,7 @@ private fun AdapterWidthSlider(
                     }
                 },
                 valueRange = SettingsRepository.CROSS_ADAPTER_WIDTH_MIN.toFloat()..SettingsRepository.CROSS_ADAPTER_WIDTH_MAX.toFloat(),
+                hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                 onValueChangeFinished = {
                     onWidthChangeFinished(sliderValue.toInt())
                 },

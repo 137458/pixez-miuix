@@ -42,6 +42,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 小说卡片组件：
@@ -101,8 +102,9 @@ fun NovelCard(
                     onClick()
                     true
                 }
-            }
-            .clickable(onClick = onClick),
+            },
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
         Row(
             modifier = Modifier

@@ -29,6 +29,7 @@ import com.perol.pixez.shared.ui.state.PagingFooterState
 import com.perol.pixez.shared.ui.state.shouldPreloadMore
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 插画瀑布流网格。
@@ -124,7 +125,9 @@ fun IllustStaggeredGrid(
         LazyVerticalStaggeredGrid(
             columns = effectiveColumns,
             state = state,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .scrollEndHaptic(),
             contentPadding = effectiveContentPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalItemSpacing = 8.dp,

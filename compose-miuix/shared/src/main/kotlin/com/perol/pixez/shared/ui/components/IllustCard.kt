@@ -1,8 +1,6 @@
 package com.perol.pixez.shared.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +42,7 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * 插画卡片：等比例展示封面缩略图，并在下方显示标题与作者。
@@ -137,7 +136,6 @@ fun IllustCard(
         }
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -171,14 +169,14 @@ fun IllustCard(
                         }
                     }
                 }
-            }
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showActionMenu = true
-                },
-            ),
+            },
+        pressFeedbackType = PressFeedbackType.Tilt,
+        holdDownState = showActionMenu,
+        onClick = onClick,
+        onLongPress = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            showActionMenu = true
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
