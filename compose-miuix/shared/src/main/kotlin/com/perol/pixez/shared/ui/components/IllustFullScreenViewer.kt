@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -313,6 +314,10 @@ fun IllustFullScreenViewer(
             previewUrl = previewUrl,
             internalBackdrop = internalBackdrop,
             onTap = { showControls = !showControls },
+            onLongPress = { windowOffset ->
+                moreMenuAnchorBounds = resolveViewerLongPressAnchorBounds(windowOffset)
+                showMoreMenu = true
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .fullScreenViewerContentTransform(transitionState),
@@ -437,6 +442,7 @@ private fun ViewerPagesSection(
     previewUrl: String?,
     internalBackdrop: LayerBackdrop?,
     onTap: () -> Unit,
+    onLongPress: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalPlatformContext.current
@@ -453,6 +459,7 @@ private fun ViewerPagesSection(
                 illust = illust,
                 illustRepository = illustRepository,
                 onTap = onTap,
+                onLongPress = onLongPress,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (pageCount > 1) {
@@ -488,6 +495,7 @@ private fun ViewerPagesSection(
                             // 纵向模式同样只在页首可见时保留缩放，滚走后由 ZoomableImage 复位。
                             isCurrentPage = verticalListState.firstVisibleItemIndex == pageIndex,
                             onTap = onTap,
+                            onLongPress = onLongPress,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (pageIndex < pageCount - 1) {
@@ -509,6 +517,7 @@ private fun ViewerPagesSection(
                         isVerticalMode = false,
                         isCurrentPage = pagerState.currentPage == pageIndex,
                         onTap = onTap,
+                        onLongPress = onLongPress,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -523,6 +532,7 @@ private fun ViewerPagesSection(
                 isVerticalMode = false,
                 isCurrentPage = true,
                 onTap = onTap,
+                onLongPress = onLongPress,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -782,6 +792,7 @@ private fun ViewerPageItem(
     isVerticalMode: Boolean,
     isCurrentPage: Boolean,
     onTap: () -> Unit,
+    onLongPress: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings = LocalSettingsRepository.current
@@ -817,6 +828,7 @@ private fun ViewerPageItem(
         isVerticalMode = isVerticalMode,
         isCurrentPage = isCurrentPage,
         onTap = onTap,
+        onLongPress = onLongPress,
         modifier = modifier,
     )
 }

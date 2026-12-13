@@ -25,12 +25,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.perol.pixez.shared.platform.HapticType
@@ -42,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.engawapg.lib.zoomable.Bounce
 import net.engawapg.lib.zoomable.MouseWheelZoom
 import net.engawapg.lib.zoomable.ScrollGesturePropagation
 import net.engawapg.lib.zoomable.rememberZoomState
@@ -53,6 +61,26 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 全屏看图器最大缩放倍率。 */
+internal const val VIEWER_MAX_SCALE = 8f
+
+/** 全屏看图器双击切换的放大倍率。 */
+internal const val VIEWER_DOUBLE_TAP_SCALE = 2.5f
+
+/** 全屏看图器越界弹性回弹配置：允许轻微缩小于 1x 或越过 maxScale 后松手回弹复位。 */
+internal val ViewerZoomBounce = Bounce(lower = 0.85f, upper = 1.15f)
+
+/** 判定看图器当前是否处于放大或越界回弹态，用于拦截单指下滑关闭手势。 */
+internal fun resolveViewerZoomActive(scale: Float): Boolean = scale > 1.03f || scale < 0.97f
+
+/** 把长按窗口坐标转为 Popup 锚点矩形。 */
+internal fun resolveViewerLongPressAnchorBounds(windowOffset: Offset): Rect =
+    if (windowOffset.isSpecified) {
+        Rect(windowOffset.x, windowOffset.y, windowOffset.x + 1f, windowOffset.y + 1f)
+    } else {
+        Rect.Zero
+    }
 
 /** 加载指示器延迟显示时长（毫秒），快速加载完成时不闪指示器。 */
 private const val LOADING_INDICATOR_DELAY_MILLIS = 200L
@@ -81,20 +109,24 @@ internal fun ZoomableImage(
     isVerticalMode: Boolean = false,
     isCurrentPage: Boolean = true,
     onTap: () -> Unit = {},
+    onLongPress: ((Offset) -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val context = LocalPlatformContext.current
     val settings = LocalSettingsRepository.current
+    val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val zoomState = rememberZoomState(
-        maxScale = 8f,
+        maxScale = VIEWER_MAX_SCALE,
         contentSize = contentSize,
+        bounce = ViewerZoomBounce,
     )
     var isLoading by remember(model) { mutableStateOf(true) }
     var isError by remember(model) { mutableStateOf(false) }
     var reloadTrigger by remember(model) { mutableIntStateOf(0) }
     var autoRetryCount by remember(model) { mutableIntStateOf(0) }
     var showLoadingIndicator by remember(model) { mutableStateOf(false) }
+    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     LaunchedEffect(isCurrentPage) {
         if (!isCurrentPage && zoomState.scale > 1f) {
@@ -105,7 +137,7 @@ internal fun ZoomableImage(
     val viewerZoomedState = LocalFullScreenViewerZoomedState.current
     LaunchedEffect(zoomState, isCurrentPage, viewerZoomedState) {
         if (isCurrentPage && viewerZoomedState != null) {
-            androidx.compose.runtime.snapshotFlow { zoomState.scale > 1.03f }
+            androidx.compose.runtime.snapshotFlow { resolveViewerZoomActive(zoomState.scale) }
                 .collect { viewerZoomedState.value = it }
         }
     }
@@ -127,6 +159,7 @@ internal fun ZoomableImage(
     Box(
         modifier = modifier
             .clipToBounds()
+            .onGloballyPositioned { containerCoords = it }
             .pointerHoverIcon(if (isZoomedIn) PointerIcon.Hand else PointerIcon.Default),
         contentAlignment = Alignment.Center,
     ) {
@@ -185,6 +218,7 @@ internal fun ZoomableImage(
                 .fillMaxSize()
                 .zoomable(
                     zoomState = zoomState,
+                    enableOneFingerZoom = true,
                     scrollGesturePropagation = ScrollGesturePropagation.ContentEdge,
                     mouseWheelZoom = if (isVerticalMode) {
                         MouseWheelZoom.EnabledWithCtrlKey
@@ -194,7 +228,19 @@ internal fun ZoomableImage(
                     onTap = { onTap() },
                     onDoubleTap = { position ->
                         performHapticFeedback(HapticType.Tick)
-                        zoomState.toggleScale(2.5f, position)
+                        zoomState.toggleScale(VIEWER_DOUBLE_TAP_SCALE, position)
+                    },
+                    onLongPress = if (onLongPress != null) {
+                        { localOffset ->
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val windowOffset = containerCoords
+                                ?.takeIf { it.isAttached }
+                                ?.localToWindow(localOffset)
+                                ?: localOffset
+                            onLongPress(windowOffset)
+                        }
+                    } else {
+                        null
                     },
                 ),
         )

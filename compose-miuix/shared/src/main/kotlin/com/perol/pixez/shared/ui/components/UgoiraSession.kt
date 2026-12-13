@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path
 import okio.buffer
+import kotlin.math.roundToInt
 
 /**
  * Ugoira 动图双缓冲滑动窗口帧解码器。
@@ -208,25 +209,55 @@ internal suspend fun loadUgoiraSession(
     illustId: Long,
     illustRepository: IllustRepository,
     onStage: (ugoiraStage: UgoiraLoadStage) -> Unit,
+    onProgress: ((UgoiraLoadProgress) -> Unit)? = null,
 ): UgoiraReadySession? {
     UgoiraSessionCache.get(illustId)?.let { return it }
 
     onStage(UgoiraLoadStage.LoadingMetadata)
+    onProgress?.invoke(UgoiraLoadProgress(UgoiraLoadStage.LoadingMetadata, stageProgress = null, overallProgress = null))
     val metadataResponse = illustRepository.getUgoiraMetadata(illustId)
     val zipUrl = metadataResponse.ugoiraMetadata.zipUrls.medium
+    val totalFrames = metadataResponse.ugoiraMetadata.frames.size
 
     onStage(UgoiraLoadStage.Downloading)
+    onProgress?.invoke(UgoiraLoadProgress(UgoiraLoadStage.Downloading, stageProgress = null, overallProgress = null))
     // 中-15：流式下载，zip 边拉取边落盘，不再整体读入堆内存；
     // 下载/写盘失败时 downloadUgoiraZipToFile 已清理半成品并抛出。
     val tempZipPath = getAppCacheDirectory() / "ugoira_temp_${illustId}.zip"
-    illustRepository.downloadUgoiraZipToFile(zipUrl, tempZipPath)
+    illustRepository.downloadUgoiraZipToFile(zipUrl, tempZipPath) { bytesRead, totalBytes ->
+        val stageProgress = resolveUgoiraDownloadProgress(bytesRead, totalBytes)
+        onProgress?.invoke(
+            UgoiraLoadProgress(
+                stage = UgoiraLoadStage.Downloading,
+                stageProgress = stageProgress,
+                overallProgress = resolveUgoiraOverallProgress(UgoiraLoadStage.Downloading, stageProgress),
+            ),
+        )
+    }
 
     onStage(UgoiraLoadStage.Extracting)
+    val initialExtractProgress = resolveUgoiraExtractProgress(0, totalFrames)
+    onProgress?.invoke(
+        UgoiraLoadProgress(
+            stage = UgoiraLoadStage.Extracting,
+            stageProgress = initialExtractProgress,
+            overallProgress = resolveUgoiraOverallProgress(UgoiraLoadStage.Extracting, initialExtractProgress),
+        ),
+    )
     val framesDir = getAppCacheDirectory() / "ugoira_frames_${illustId}"
     try {
         // 流式解压：解压器直接从临时 zip 逐 entry 写帧文件，不再整体驻留内存
         val extractedNameSet = withContext(Dispatchers.IO) {
-            UgoiraZipExtractor().extractFrames(tempZipPath, framesDir)
+            UgoiraZipExtractor().extractFrames(tempZipPath, framesDir) { extractedCount ->
+                val stageProgress = resolveUgoiraExtractProgress(extractedCount, totalFrames)
+                onProgress?.invoke(
+                    UgoiraLoadProgress(
+                        stage = UgoiraLoadStage.Extracting,
+                        stageProgress = stageProgress,
+                        overallProgress = resolveUgoiraOverallProgress(UgoiraLoadStage.Extracting, stageProgress),
+                    ),
+                )
+            }
         }.map { it.name }.toSet()
         val validFrames = metadataResponse.ugoiraMetadata.frames.filter { it.file in extractedNameSet }
 
@@ -272,6 +303,49 @@ internal enum class UgoiraLoadStage {
     LoadingMetadata,
     Downloading,
     Extracting,
+}
+
+/**
+ * Ugoira 加载阶段与归一化进度快照。
+ *
+ * @property stage 当前加载阶段。
+ * @property stageProgress 当前阶段归一化进度（0f..1f），未知总长或元数据阶段为 null。
+ * @property overallProgress 跨阶段单调总进度（0f..1f），未知总长时为 null。
+ */
+internal data class UgoiraLoadProgress(
+    val stage: UgoiraLoadStage,
+    val stageProgress: Float? = null,
+    val overallProgress: Float? = null,
+)
+
+internal fun resolveUgoiraDownloadProgress(bytesRead: Long, totalBytes: Long?): Float? {
+    if (totalBytes == null || totalBytes <= 0L || bytesRead < 0L) return null
+    return (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+}
+
+internal fun resolveUgoiraExtractProgress(extractedCount: Int, totalFrames: Int): Float? {
+    if (totalFrames <= 0 || extractedCount < 0) return null
+    return (extractedCount.toFloat() / totalFrames.toFloat()).coerceIn(0f, 1f)
+}
+
+private const val UGOIRA_DOWNLOAD_PROGRESS_WEIGHT = 0.75f
+
+internal fun resolveUgoiraOverallProgress(stage: UgoiraLoadStage, stageProgress: Float?): Float? {
+    if (stageProgress == null || !stageProgress.isFinite()) return null
+    val clamped = stageProgress.coerceIn(0f, 1f)
+    return when (stage) {
+        UgoiraLoadStage.LoadingMetadata -> null
+        UgoiraLoadStage.Downloading -> (clamped * UGOIRA_DOWNLOAD_PROGRESS_WEIGHT).coerceIn(0f, UGOIRA_DOWNLOAD_PROGRESS_WEIGHT)
+        UgoiraLoadStage.Extracting ->
+            (UGOIRA_DOWNLOAD_PROGRESS_WEIGHT + clamped * (1f - UGOIRA_DOWNLOAD_PROGRESS_WEIGHT))
+                .coerceIn(UGOIRA_DOWNLOAD_PROGRESS_WEIGHT, 1f)
+    }
+}
+
+internal fun formatUgoiraLoadingLabel(stageText: String, progress: Float?): String {
+    if (progress == null || !progress.isFinite()) return stageText
+    val percent = (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+    return "$stageText $percent%"
 }
 
 /**

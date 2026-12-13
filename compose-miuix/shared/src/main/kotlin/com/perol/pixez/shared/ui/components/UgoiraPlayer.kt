@@ -3,6 +3,7 @@ package com.perol.pixez.shared.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -11,8 +12,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,14 +33,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,12 +62,16 @@ import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import net.engawapg.lib.zoomable.MouseWheelZoom
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.toggleScale
 import net.engawapg.lib.zoomable.zoomable
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Ugoira 播放视图状态。
@@ -68,7 +81,7 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
  */
 private sealed interface UgoiraState {
     data object Idle : UgoiraState
-    data class Loading(val stageText: String) : UgoiraState
+    data class Loading(val stageText: String, val progress: Float? = null) : UgoiraState
     data class Ready(val session: UgoiraReadySession) : UgoiraState
     data class Error(val message: String) : UgoiraState
 }
@@ -114,12 +127,27 @@ private fun rememberUgoiraPlayback(
             return
         }
         scope.launch {
-            state = UgoiraState.Loading(strings.ugoiraLoadingMetadata)
+            state = UgoiraState.Loading(strings.ugoiraLoadingMetadata, progress = null)
+            val progressChannel = Channel<UgoiraLoadProgress>(Channel.CONFLATED)
+            val progressJob = launch {
+                for (update in progressChannel) {
+                    if (state is UgoiraState.Loading) {
+                        state = UgoiraState.Loading(
+                            stageText = update.stage.toText(strings),
+                            progress = update.overallProgress,
+                        )
+                    }
+                }
+            }
             try {
                 val session = loadUgoiraSession(
                     illustId = illustId,
                     illustRepository = illustRepository,
-                    onStage = { stage -> state = UgoiraState.Loading(stage.toText(strings)) },
+                    onStage = { stage ->
+                        val currentProgress = (state as? UgoiraState.Loading)?.progress
+                        state = UgoiraState.Loading(stage.toText(strings), progress = currentProgress)
+                    },
+                    onProgress = { update -> progressChannel.trySend(update) },
                 )
                 if (session == null) {
                     state = UgoiraState.Error(strings.ugoiraDecodeFailed)
@@ -133,6 +161,9 @@ private fun rememberUgoiraPlayback(
                 Napier.e("加载动图失败 illustId=$illustId", e, tag = "UgoiraPlayer")
                 state = UgoiraState.Error(PixivApiErrorFormatter.format(e, strings))
                 onError(e)
+            } finally {
+                progressChannel.close()
+                progressJob.cancel()
             }
         }
     }
@@ -254,11 +285,22 @@ fun UgoiraPlayer(
                 contentAlignment = Alignment.Center,
             ) {
                 if (LocalUiSkin.current == UiSkin.COLOROS) {
-                    UgoiraMinimalSpinner(modifier = Modifier.size(16.dp), color = Color.White)
-                } else {
-                    InfiniteProgressIndicator(
+                    UgoiraMinimalSpinner(
+                        progress = state.progress,
                         modifier = Modifier.size(16.dp),
                         color = Color.White,
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        progress = state.progress,
+                        modifier = Modifier.size(16.dp),
+                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                            foregroundColor = Color.White,
+                            disabledForegroundColor = Color.White.copy(alpha = 0.38f),
+                            backgroundColor = Color.White.copy(alpha = 0.25f),
+                        ),
+                        strokeWidth = 2.dp,
+                        size = 16.dp,
                     )
                 }
             }
@@ -292,8 +334,10 @@ internal fun ZoomableUgoiraViewer(
     illustRepository: IllustRepository,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongPress: ((Offset) -> Unit)? = null,
+    loadingOverlay: (@Composable (stageText: String, progress: Float?) -> Unit)? = null,
 ) {
-    val strings = LocalStrings.current
+    val hapticFeedback = LocalHapticFeedback.current
     val playback = rememberUgoiraPlayback(
         illustId = illust.id,
         illustRepository = illustRepository,
@@ -314,19 +358,36 @@ internal fun ZoomableUgoiraViewer(
         }
     }
     val fullZoomState = rememberZoomState(
-        maxScale = 8f,
+        maxScale = VIEWER_MAX_SCALE,
         contentSize = ugoiraContentSize,
+        bounce = ViewerZoomBounce,
     )
     val viewerZoomedState = LocalFullScreenViewerZoomedState.current
     LaunchedEffect(fullZoomState, viewerZoomedState) {
         if (viewerZoomedState != null) {
-            androidx.compose.runtime.snapshotFlow { fullZoomState.scale > 1.03f }
+            snapshotFlow { resolveViewerZoomActive(fullZoomState.scale) }
                 .collect { viewerZoomedState.value = it }
         }
     }
 
+    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val longPressHandler: ((Offset) -> Unit)? = if (onLongPress != null) {
+        { localOffset ->
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            val windowOffset = containerCoords
+                ?.takeIf { it.isAttached }
+                ?.localToWindow(localOffset)
+                ?: localOffset
+            onLongPress(windowOffset)
+        }
+    } else {
+        null
+    }
+
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { containerCoords = it },
         contentAlignment = Alignment.Center,
     ) {
         val readyState = state as? UgoiraState.Ready
@@ -351,12 +412,14 @@ internal fun ZoomableUgoiraViewer(
                     .fillMaxSize()
                     .zoomable(
                         zoomState = fullZoomState,
+                        enableOneFingerZoom = true,
                         mouseWheelZoom = MouseWheelZoom.Enabled,
                         onTap = { onTap() },
                         onDoubleTap = { position ->
                             performHapticFeedback(HapticType.Tick)
-                            fullZoomState.toggleScale(2.5f, position)
+                            fullZoomState.toggleScale(VIEWER_DOUBLE_TAP_SCALE, position)
                         },
+                        onLongPress = longPressHandler,
                     ),
             )
         } else {
@@ -370,20 +433,72 @@ internal fun ZoomableUgoiraViewer(
                         .fillMaxSize()
                         .zoomable(
                             zoomState = fullZoomState,
+                            enableOneFingerZoom = true,
                             mouseWheelZoom = MouseWheelZoom.Enabled,
                             onTap = { onTap() },
                             onDoubleTap = { position ->
                                 performHapticFeedback(HapticType.Tick)
-                                fullZoomState.toggleScale(2.5f, position)
+                                fullZoomState.toggleScale(VIEWER_DOUBLE_TAP_SCALE, position)
                             },
+                            onLongPress = longPressHandler,
                         ),
                 )
             }
             if (state is UgoiraState.Loading) {
-                BasicText(
-                    text = state.stageText,
-                    style = TextStyle(color = Color.White, fontSize = 13.sp),
-                )
+                if (loadingOverlay != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 32.dp),
+                    ) {
+                        loadingOverlay(state.stageText, state.progress)
+                    }
+                } else {
+                    val label = formatUgoiraLoadingLabel(state.stageText, state.progress)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 32.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (LocalUiSkin.current == UiSkin.COLOROS) {
+                                UgoiraMinimalSpinner(
+                                    progress = state.progress,
+                                    modifier = Modifier.size(16.dp),
+                                    color = Color.White,
+                                )
+                                BasicText(
+                                    text = label,
+                                    style = TextStyle(color = Color.White, fontSize = 13.sp),
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    progress = state.progress,
+                                    modifier = Modifier.size(16.dp),
+                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                        foregroundColor = Color.White,
+                                        disabledForegroundColor = Color.White.copy(alpha = 0.38f),
+                                        backgroundColor = Color.White.copy(alpha = 0.25f),
+                                    ),
+                                    strokeWidth = 2.dp,
+                                    size = 16.dp,
+                                )
+                                Text(
+                                    text = label,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
             } else if (state is UgoiraState.Error) {
                 BasicText(
                     text = state.message,
@@ -394,9 +509,10 @@ internal fun ZoomableUgoiraViewer(
     }
 }
 
-/** 皮肤无关的轻量圆弧加载指示器，供 COUI 路径使用以避免依赖 MIUIX 进度控件。 */
+/** 皮肤无关的轻量圆弧加载指示器，支持确定态与不定态，供 COUI 路径使用以避免依赖 MIUIX 进度控件。 */
 @Composable
 private fun UgoiraMinimalSpinner(
+    progress: Float? = null,
     modifier: Modifier = Modifier,
     color: Color = Color.White,
 ) {
@@ -410,6 +526,11 @@ private fun UgoiraMinimalSpinner(
         ),
         label = "ugoiraSpinnerAngle",
     )
+    val animatedSweep by animateFloatAsState(
+        targetValue = (progress?.coerceIn(0f, 1f) ?: 0f) * 360f,
+        animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+        label = "ugoiraDeterminateSweep",
+    )
     Canvas(modifier = modifier) {
         val strokeWidth = 2.dp.toPx()
         drawArc(
@@ -419,12 +540,22 @@ private fun UgoiraMinimalSpinner(
             useCenter = false,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
         )
-        drawArc(
-            color = color,
-            startAngle = angle,
-            sweepAngle = 240f,
-            useCenter = false,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
+        if (progress != null && progress.isFinite()) {
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = animatedSweep,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+        } else {
+            drawArc(
+                color = color,
+                startAngle = angle,
+                sweepAngle = 240f,
+                useCenter = false,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+        }
     }
 }

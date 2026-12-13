@@ -14,7 +14,11 @@ import java.util.zip.ZipInputStream
  * - 单条目超过 [MAX_ENTRY_BYTES]（64MB）跳过不落盘；
  * - 累计非目录条目数超过 [MAX_ENTRY_COUNT]（512）或累计解压字节超过 [MAX_TOTAL_BYTES]（256MB）立即终止并清理已写入帧。
  */
-internal fun extractUgoiraFramesJvm(zipPath: Path, framesDir: Path): List<Path> {
+internal fun extractUgoiraFramesJvm(
+    zipPath: Path,
+    framesDir: Path,
+    onEntryExtracted: ((extractedCount: Int) -> Unit)? = null,
+): List<Path> {
     val zipFile = File(zipPath.toString())
     if (!zipFile.exists()) return emptyList()
 
@@ -79,6 +83,7 @@ internal fun extractUgoiraFramesJvm(zipPath: Path, framesDir: Path): List<Path> 
                     outFile.delete()
                 } else {
                     extracted.add(outFile.absolutePath.toPath())
+                    onEntryExtracted?.invoke(extracted.size)
                 }
                 zis.closeEntry()
             }

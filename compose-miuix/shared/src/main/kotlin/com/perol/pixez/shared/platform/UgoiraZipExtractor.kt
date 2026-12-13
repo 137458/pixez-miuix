@@ -12,6 +12,10 @@ class UgoiraZipExtractor {
      *
      * @return 已写入的帧文件路径列表（文件名已剥离目录层级，如 "000000.jpg"）。
      */
-    fun extractFrames(zipPath: Path, framesDir: Path): List<Path> =
-        extractUgoiraFramesJvm(zipPath, framesDir)
+    fun extractFrames(
+        zipPath: Path,
+        framesDir: Path,
+        onEntryExtracted: ((extractedCount: Int) -> Unit)? = null,
+    ): List<Path> =
+        extractUgoiraFramesJvm(zipPath, framesDir, onEntryExtracted)
 }

@@ -1,5 +1,7 @@
 package com.perol.pixez.shared.ui.coui.component
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,15 +20,18 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +39,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -54,7 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -62,6 +70,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -72,8 +81,14 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import com.itos.coui.effect.couiButtonFeedback
@@ -81,6 +96,7 @@ import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
 import com.itos.coui.menu.couiMenuAnchor
 import com.itos.coui.menu.rememberCouiMenuAnchor
+import com.itos.coui.progressbar.ConicGlowProgressBar
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -102,10 +118,15 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
 import com.perol.pixez.shared.ui.components.LocalFullScreenViewerZoomedState
 import com.perol.pixez.shared.ui.components.LocalViewerDismissController
+import com.perol.pixez.shared.ui.components.VIEWER_DOUBLE_TAP_SCALE
+import com.perol.pixez.shared.ui.components.VIEWER_MAX_SCALE
+import com.perol.pixez.shared.ui.components.ViewerZoomBounce
 import com.perol.pixez.shared.ui.components.ZoomableUgoiraViewer
+import com.perol.pixez.shared.ui.components.formatUgoiraLoadingLabel
 import com.perol.pixez.shared.ui.components.fullScreenViewerContentTransform
 import com.perol.pixez.shared.ui.components.fullScreenViewerDismissContainer
 import com.perol.pixez.shared.ui.components.rememberFullScreenViewerTransitionState
+import com.perol.pixez.shared.ui.components.resolveViewerZoomActive
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import com.perol.pixez.shared.ui.components.executeViewerDownload
@@ -118,9 +139,11 @@ import com.perol.pixez.shared.ui.components.triggerViewerCopyLink
 import com.perol.pixez.shared.ui.components.triggerViewerSauceNao
 import com.perol.pixez.shared.ui.components.triggerViewerShare
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
+import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
 import io.github.aakira.napier.Napier
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -137,6 +160,10 @@ private const val COUI_VIEWER_LOADING_DELAY_MS = 200L
 
 /** 自动重试探测缓存前等待时长（毫秒）。 */
 private const val COUI_VIEWER_RETRY_DELAY_MS = 350L
+
+/** 判断 COUI 全屏动图加载浮层是否允许启用基于 RuntimeShader 的 ConicGlowProgressBar（API 33+ 且为确定进度）。 */
+internal fun couiConicProgressBarEnabled(sdkInt: Int, progress: Float?): Boolean =
+    sdkInt >= Build.VERSION_CODES.TIRAMISU && progress != null && progress.isFinite()
 
 /**
  * COUI 全屏看图器覆盖层入口：完全基于 COUI 原生组件与 [CouiIcons] 重写，
@@ -234,6 +261,7 @@ private fun CouiFullScreenViewer(
     imageBoundsTracker: DetailImageBoundsTracker? = null,
 ) {
     val strings = LocalStrings.current
+    val context = LocalPlatformContext.current
     val pageCount = if (illust.metaPages.isNotEmpty()) illust.metaPages.size else 1
     val pagerState = rememberPagerState(
         initialPage = initialPage.coerceIn(0, pageCount - 1),
@@ -256,6 +284,10 @@ private fun CouiFullScreenViewer(
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     var showControls by remember { mutableStateOf(true) }
+    var viewerContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val longPressMenuAnchor = rememberCouiMenuAnchor()
+    var showLongPressMenu by remember { mutableStateOf(false) }
+    var longPressAnchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val triggerDownload: (Int) -> Unit = { page ->
         coroutineScope.launch {
@@ -320,6 +352,7 @@ private fun CouiFullScreenViewer(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { viewerContainerCoords = it }
             .drawBehind {
                 val alpha = transitionState.currentTransform().backgroundAlpha
                 if (alpha > 0.001f) {
@@ -372,6 +405,16 @@ private fun CouiFullScreenViewer(
             initialPage = initialPage,
             previewUrl = previewUrl,
             onTap = { showControls = !showControls },
+            onLongPress = { windowOffset ->
+                val coords = viewerContainerCoords
+                if (windowOffset.isSpecified && coords != null && coords.isAttached) {
+                    val local = coords.windowToLocal(windowOffset)
+                    longPressAnchorOffset = IntOffset(local.x.roundToInt(), local.y.roundToInt())
+                } else {
+                    longPressAnchorOffset = IntOffset.Zero
+                }
+                longPressMenuAnchor.open { showLongPressMenu = true }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .fullScreenViewerContentTransform(transitionState),
@@ -408,6 +451,34 @@ private fun CouiFullScreenViewer(
                 .align(Alignment.TopCenter)
                 .graphicsLayer { alpha = transitionState.currentTransform().controlsAlpha },
         )
+
+        Box(
+            modifier = Modifier
+                .offset { longPressAnchorOffset }
+                .size(1.dp)
+                .couiMenuAnchor(longPressMenuAnchor),
+        ) {
+            Menu(
+                expanded = showLongPressMenu,
+                onDismissRequest = { showLongPressMenu = false },
+                anchor = longPressMenuAnchor,
+                headerText = strings.menuMoreActions,
+                items = buildCouiViewerMoreMenuItems(strings),
+                onItemClick = { clicked ->
+                    showLongPressMenu = false
+                    executeCouiViewerMoreMenuAction(
+                        action = clicked.value,
+                        illust = illust,
+                        pageCount = pageCount,
+                        currentDisplayPage = currentDisplayPage,
+                        context = context,
+                        coroutineScope = coroutineScope,
+                        strings = strings,
+                        onToast = onToast,
+                    )
+                },
+            )
+        }
     }
     }
 }
@@ -451,6 +522,7 @@ private fun CouiViewerPagesSection(
     initialPage: Int,
     previewUrl: String?,
     onTap: () -> Unit,
+    onLongPress: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalPlatformContext.current
@@ -461,6 +533,13 @@ private fun CouiViewerPagesSection(
                 illust = illust,
                 illustRepository = illustRepository,
                 onTap = onTap,
+                onLongPress = onLongPress,
+                loadingOverlay = { stageText, progress ->
+                    CouiUgoiraLoadingOverlay(
+                        stageText = stageText,
+                        progress = progress,
+                    )
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (pageCount > 1) {
@@ -494,6 +573,7 @@ private fun CouiViewerPagesSection(
                             isVerticalMode = true,
                             isCurrentPage = verticalListState.firstVisibleItemIndex == pageIndex,
                             onTap = onTap,
+                            onLongPress = onLongPress,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (pageIndex < pageCount - 1) {
@@ -515,6 +595,7 @@ private fun CouiViewerPagesSection(
                         isVerticalMode = false,
                         isCurrentPage = pagerState.currentPage == pageIndex,
                         onTap = onTap,
+                        onLongPress = onLongPress,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -529,6 +610,7 @@ private fun CouiViewerPagesSection(
                 isVerticalMode = false,
                 isCurrentPage = true,
                 onTap = onTap,
+                onLongPress = onLongPress,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -545,6 +627,7 @@ private fun CouiViewerPageItem(
     isVerticalMode: Boolean,
     isCurrentPage: Boolean,
     onTap: () -> Unit,
+    onLongPress: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings = LocalSettingsRepository.current
@@ -579,6 +662,7 @@ private fun CouiViewerPageItem(
         isVerticalMode = isVerticalMode,
         isCurrentPage = isCurrentPage,
         onTap = onTap,
+        onLongPress = onLongPress,
         modifier = modifier,
     )
 }
@@ -597,15 +681,19 @@ private fun CouiZoomableImage(
     isVerticalMode: Boolean = false,
     isCurrentPage: Boolean = true,
     onTap: () -> Unit = {},
+    onLongPress: ((Offset) -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val context = LocalPlatformContext.current
     val settings = LocalSettingsRepository.current
+    val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val zoomState = rememberZoomState(
-        maxScale = 8f,
+        maxScale = VIEWER_MAX_SCALE,
         contentSize = contentSize,
+        bounce = ViewerZoomBounce,
     )
+    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isLoading by remember(model) { mutableStateOf(true) }
     var isError by remember(model) { mutableStateOf(false) }
     var reloadTrigger by remember(model) { mutableIntStateOf(0) }
@@ -621,7 +709,7 @@ private fun CouiZoomableImage(
     val viewerZoomedState = LocalFullScreenViewerZoomedState.current
     LaunchedEffect(zoomState.scale, isCurrentPage, viewerZoomedState) {
         if (isCurrentPage) {
-            viewerZoomedState?.value = zoomState.scale > 1.03f
+            viewerZoomedState?.value = resolveViewerZoomActive(zoomState.scale)
         }
     }
 
@@ -692,8 +780,10 @@ private fun CouiZoomableImage(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { containerCoords = it }
                 .zoomable(
                     zoomState = zoomState,
+                    enableOneFingerZoom = true,
                     scrollGesturePropagation = ScrollGesturePropagation.ContentEdge,
                     mouseWheelZoom = if (isVerticalMode) {
                         MouseWheelZoom.EnabledWithCtrlKey
@@ -703,7 +793,19 @@ private fun CouiZoomableImage(
                     onTap = { onTap() },
                     onDoubleTap = { position ->
                         performHapticFeedback(HapticType.Tick)
-                        zoomState.toggleScale(2.5f, position)
+                        zoomState.toggleScale(VIEWER_DOUBLE_TAP_SCALE, position)
+                    },
+                    onLongPress = if (onLongPress != null) {
+                        { localOffset ->
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val windowOffset = containerCoords
+                                ?.takeIf { it.isAttached }
+                                ?.localToWindow(localOffset)
+                                ?: localOffset
+                            onLongPress(windowOffset)
+                        }
+                    } else {
+                        null
                     },
                 ),
         )
@@ -913,29 +1015,7 @@ private fun CouiViewerTopOverlay(
                         contentDescription = strings.menuMoreActions,
                         onClick = { menuAnchor.open { showMoreMenu = true } },
                     )
-                    val menuItems = listOf(
-                        CouiMenuItem(
-                            value = "copy_image",
-                            text = strings.menuCopyImage,
-                            icon = CouiIcons.Copy,
-                        ),
-                        CouiMenuItem(
-                            value = "copy_link",
-                            text = strings.menuCopyLink,
-                            icon = CouiIcons.Link,
-                        ),
-                        CouiMenuItem(
-                            value = "share",
-                            text = strings.share,
-                            icon = CouiIcons.Share,
-                            dividerBefore = true,
-                        ),
-                        CouiMenuItem(
-                            value = "saucenao",
-                            text = strings.menuSauceNao,
-                            icon = CouiIcons.Search,
-                        ),
-                    )
+                    val menuItems = buildCouiViewerMoreMenuItems(strings)
                     Menu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
@@ -944,36 +1024,16 @@ private fun CouiViewerTopOverlay(
                         items = menuItems,
                         onItemClick = { clicked ->
                             showMoreMenu = false
-                            when (clicked.value) {
-                                "copy_image" -> triggerViewerCopyImage(
-                                    illust = illust,
-                                    currentDisplayPage = currentDisplayPage,
-                                    context = context,
-                                    coroutineScope = coroutineScope,
-                                    strings = strings,
-                                    onToast = onToast,
-                                )
-                                "copy_link" -> triggerViewerCopyLink(
-                                    illust = illust,
-                                    pageCount = pageCount,
-                                    currentDisplayPage = currentDisplayPage,
-                                    strings = strings,
-                                    onToast = onToast,
-                                )
-                                "share" -> triggerViewerShare(
-                                    illust = illust,
-                                    pageCount = pageCount,
-                                    currentDisplayPage = currentDisplayPage,
-                                    strings = strings,
-                                    onToast = onToast,
-                                )
-                                "saucenao" -> triggerViewerSauceNao(
-                                    illust = illust,
-                                    currentDisplayPage = currentDisplayPage,
-                                    strings = strings,
-                                    onToast = onToast,
-                                )
-                            }
+                            executeCouiViewerMoreMenuAction(
+                                action = clicked.value,
+                                illust = illust,
+                                pageCount = pageCount,
+                                currentDisplayPage = currentDisplayPage,
+                                context = context,
+                                coroutineScope = coroutineScope,
+                                strings = strings,
+                                onToast = onToast,
+                            )
                         },
                     )
                 }
@@ -1011,6 +1071,144 @@ private fun CouiViewerCircleButton(
             contentDescription = contentDescription,
             colorFilter = ColorFilter.tint(Color.White),
             modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private fun buildCouiViewerMoreMenuItems(strings: AppStrings): List<CouiMenuItem<String>> = listOf(
+    CouiMenuItem(
+        value = "copy_image",
+        text = strings.menuCopyImage,
+        icon = CouiIcons.Copy,
+    ),
+    CouiMenuItem(
+        value = "copy_link",
+        text = strings.menuCopyLink,
+        icon = CouiIcons.Link,
+    ),
+    CouiMenuItem(
+        value = "share",
+        text = strings.share,
+        icon = CouiIcons.Share,
+        dividerBefore = true,
+    ),
+    CouiMenuItem(
+        value = "saucenao",
+        text = strings.menuSauceNao,
+        icon = CouiIcons.Search,
+    ),
+)
+
+private fun executeCouiViewerMoreMenuAction(
+    action: String,
+    illust: Illust,
+    pageCount: Int,
+    currentDisplayPage: Int,
+    context: android.content.Context,
+    coroutineScope: CoroutineScope,
+    strings: AppStrings,
+    onToast: (ToastData) -> Unit,
+) {
+    when (action) {
+        "copy_image" -> triggerViewerCopyImage(
+            illust = illust,
+            currentDisplayPage = currentDisplayPage,
+            context = context,
+            coroutineScope = coroutineScope,
+            strings = strings,
+            onToast = onToast,
+        )
+        "copy_link" -> triggerViewerCopyLink(
+            illust = illust,
+            pageCount = pageCount,
+            currentDisplayPage = currentDisplayPage,
+            strings = strings,
+            onToast = onToast,
+        )
+        "share" -> triggerViewerShare(
+            illust = illust,
+            pageCount = pageCount,
+            currentDisplayPage = currentDisplayPage,
+            strings = strings,
+            onToast = onToast,
+        )
+        "saucenao" -> triggerViewerSauceNao(
+            illust = illust,
+            currentDisplayPage = currentDisplayPage,
+            strings = strings,
+            onToast = onToast,
+        )
+    }
+}
+
+@Composable
+private fun CouiUgoiraLoadingOverlay(
+    stageText: String,
+    progress: Float?,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        couiConicProgressBarEnabled(Build.VERSION.SDK_INT, progress)
+    ) {
+        CouiUgoiraConicLoadingCard(
+            stageText = stageText,
+            progress = progress!!.coerceIn(0f, 1f),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .clip(CouiCapsuleShape)
+                .background(Color.Black.copy(alpha = 0.65f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), CouiCapsuleShape)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CouiViewerSpinner(modifier = Modifier.size(16.dp), color = Color.White)
+                Text(
+                    text = formatUgoiraLoadingLabel(stageText, progress),
+                    kind = CouiTextKind.ItemSummary,
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun CouiUgoiraConicLoadingCard(
+    stageText: String,
+    progress: Float,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.68f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stageText,
+            kind = CouiTextKind.ItemSummary,
+            color = Color.White,
+        )
+        ConicGlowProgressBar(
+            progress = progress,
+            playing = true,
+            onSeek = {},
+            enabled = false,
+            color = Color.White,
+            trackColor = Color.White.copy(alpha = 0.25f),
+            textStyle = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp),
+            elapsedText = { "${(it * 100f).roundToInt()}%" },
+            durationText = "100%",
+            modifier = Modifier.width(210.dp),
         )
     }
 }

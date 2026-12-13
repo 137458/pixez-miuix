@@ -457,7 +457,11 @@ class IllustRepository(
      *
      * @return [targetPath] 本身。
      */
-    suspend fun downloadUgoiraZipToFile(zipUrl: String, targetPath: Path): Path =
+    suspend fun downloadUgoiraZipToFile(
+        zipUrl: String,
+        targetPath: Path,
+        onProgress: ((bytesRead: Long, totalBytes: Long?) -> Unit)? = null,
+    ): Path =
         networkCall("下载动图 Zip 失败 url=$zipUrl") {
             val verifiedUrl = resolveUgoiraZipUrl(zipUrl)
             try {
@@ -469,6 +473,7 @@ class IllustRepository(
                         targetFile = targetPath,
                         maxBytes = maxUgoiraZipBytes,
                         failureLabel = "下载动图 Zip 失败",
+                        onProgress = onProgress,
                     )
                 }
             } catch (t: Throwable) {

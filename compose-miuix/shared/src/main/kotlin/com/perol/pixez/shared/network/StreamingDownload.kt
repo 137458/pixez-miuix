@@ -47,6 +47,7 @@ internal object StreamingDownload {
         targetFile: Path,
         maxBytes: Long,
         failureLabel: String,
+        onProgress: ((bytesRead: Long, totalBytes: Long?) -> Unit)? = null,
     ): Path {
         val fileSystem = FileSystem.SYSTEM
         try {
@@ -58,6 +59,7 @@ internal object StreamingDownload {
                 "下载内容声明大小超过上限: $declaredLength"
             }
 
+            onProgress?.invoke(0L, declaredLength)
             val channel: ByteReadChannel = response.bodyAsChannel()
             withContext(Dispatchers.IO) {
                 fileSystem.write(targetFile) {
@@ -73,6 +75,7 @@ internal object StreamingDownload {
                             "下载内容超过大小上限: $totalBytes"
                         }
                         write(buffer, 0, read)
+                        onProgress?.invoke(totalBytes, declaredLength)
                     }
                     require(declaredLength == null || totalBytes == declaredLength) {
                         "下载内容不完整: 实收 $totalBytes, 声明 $declaredLength"
