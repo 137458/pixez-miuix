@@ -2,6 +2,7 @@ package com.perol.pixez.shared.network
 
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -14,6 +15,69 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLProtocol
 import io.ktor.serialization.kotlinx.json.json
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+
+private const val MAX_ERROR_BODY_LOG_CHARS = 200
+
+/** 安装 Pixiv API 错误响应校验，供真实客户端与 JVM 网络测试共用。 */
+internal fun HttpClientConfig<*>.installPixivApiResponseValidation() {
+    HttpResponseValidator {
+        validateResponse { response: HttpResponse ->
+            // 401 已由 TokenRefreshPlugin 处理（刷新或抛异常），此处不再重复处理。
+            if (response.status.value >= 400 && response.status != HttpStatusCode.Unauthorized) {
+                val bodyText = response.bodyAsTextOrNull().orEmpty()
+                // 错误响应体可能含敏感业务数据，日志与异常消息统一截断并标注总长。
+                val sanitized = if (bodyText.length > MAX_ERROR_BODY_LOG_CHARS) {
+                    "${bodyText.take(MAX_ERROR_BODY_LOG_CHARS)}…（共 ${bodyText.length} 字符）"
+                } else {
+                    bodyText
+                }
+                Napier.e("Pixiv API 请求失败 status=${response.status}, url=${response.call.request.url}, body=$sanitized")
+                // 异常 message 仅承载技术细节供日志，不进入用户可见文案（高-6b：UI 走 PixivApiErrorFormatter）。
+                throw PixivApiException(
+                    statusCode = response.status.value,
+                    message = if (sanitized.isNotBlank()) "Request failed: ${response.status} ($sanitized)" else "Request failed: ${response.status}",
+                )
+            }
+        }
+    }
+}
+
+/** 读取错误响应体时，普通 I/O 错误可降级为空内容，协程取消则继续向上传播。 */
+internal suspend fun HttpResponse.bodyAsTextOrNull(): String? =
+    suspendRunCatchingNonCancel { bodyAsText() }.getOrNull()
+
+/** 安装 OAuth 错误响应转换，供真实客户端与 JVM 网络测试共用。 */
+internal fun HttpClientConfig<*>.installPixivOAuthErrorResponseValidation() {
+    HttpResponseValidator {
+        validateResponse { response: HttpResponse ->
+            if (response.status.value >= 400) {
+                val body = response.bodyAsTextOrNull()
+                val errorDetail = if (body.isNullOrBlank()) {
+                    null
+                } else {
+                    try {
+                        val parsed = HttpClientDefaults.commonJson
+                            .decodeFromString<com.perol.pixez.shared.data.model.LoginErrorResponse>(body)
+                        parsed.errors.system.message
+                    } catch (_: Exception) {
+                        body.take(200)
+                    }
+                }
+
+                val message = if (!errorDetail.isNullOrBlank()) {
+                    "OAuth authentication failed: $errorDetail (${response.status})"
+                } else {
+                    "OAuth request failed: ${response.status}"
+                }
+
+                throw PixivApiException(
+                    statusCode = response.status.value,
+                    message = message,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Pixiv API 与 OAuth 的 Ktor HttpClient 工厂。
@@ -165,9 +229,6 @@ class PixivHttpClient(
     }
 
     companion object {
-        /** 错误响应体进入日志/异常消息的最大字符数，超出部分截断并标注总长。 */
-        private const val MAX_ERROR_BODY_LOG_CHARS = 200
-
         /**
          * 创建不带 TokenRefreshPlugin 的基础 OAuth 客户端，供 [OAuthClient] 内部使用。
          */
@@ -203,39 +264,7 @@ class PixivHttpClient(
                 }
             }
             defaultRetry()
-            HttpResponseValidator {
-                validateResponse { response: HttpResponse ->
-                    if (response.status.value >= 400) {
-                        val errorDetail = try {
-                            val body = response.bodyAsText()
-                            if (body.isNotBlank()) {
-                                try {
-                                    val parsed = HttpClientDefaults.commonJson
-                                        .decodeFromString<com.perol.pixez.shared.data.model.LoginErrorResponse>(body)
-                                    parsed.errors.system.message
-                                } catch (_: Exception) {
-                                    body.take(200)
-                                }
-                            } else {
-                                null
-                            }
-                        } catch (_: Exception) {
-                            null
-                        }
-
-                        val message = if (!errorDetail.isNullOrBlank()) {
-                            "OAuth authentication failed: $errorDetail (${response.status})"
-                        } else {
-                            "OAuth request failed: ${response.status}"
-                        }
-
-                        throw PixivApiException(
-                            statusCode = response.status.value,
-                            message = message,
-                        )
-                    }
-                }
-            }
+            installPixivOAuthErrorResponseValidation()
         }
 
         fun createClient(
@@ -292,26 +321,7 @@ class PixivHttpClient(
             }
 
             // 响应校验：非 2xx 统一抛出异常。
-            HttpResponseValidator {
-                validateResponse { response: HttpResponse ->
-                    // 401 已由 TokenRefreshPlugin 处理（刷新或抛异常），此处不再重复处理。
-                    if (response.status.value >= 400 && response.status != HttpStatusCode.Unauthorized) {
-                        val bodyText = runCatching { response.bodyAsText() }.getOrDefault("")
-                        // 错误响应体可能含敏感业务数据，日志与异常消息统一截断并标注总长。
-                        val sanitized = if (bodyText.length > MAX_ERROR_BODY_LOG_CHARS) {
-                            "${bodyText.take(MAX_ERROR_BODY_LOG_CHARS)}…（共 ${bodyText.length} 字符）"
-                        } else {
-                            bodyText
-                        }
-                        Napier.e("Pixiv API 请求失败 status=${response.status}, url=${response.call.request.url}, body=$sanitized")
-                        // 异常 message 仅承载技术细节供日志，不进入用户可见文案（高-6b：UI 走 PixivApiErrorFormatter）。
-                        throw PixivApiException(
-                            statusCode = response.status.value,
-                            message = if (sanitized.isNotBlank()) "Request failed: ${response.status} ($sanitized)" else "Request failed: ${response.status}",
-                        )
-                    }
-                }
-            }
+            installPixivApiResponseValidation()
         }
     }
 }
