@@ -52,7 +52,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 作品详情页的图片展示区块：多页图片项、单页/Ugoira 图片项与全屏查看器。
@@ -245,7 +246,7 @@ internal fun IllustDetailImagePage(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Download,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
                     contentDescription = "${strings.download} P${pageIndex + 1}",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),

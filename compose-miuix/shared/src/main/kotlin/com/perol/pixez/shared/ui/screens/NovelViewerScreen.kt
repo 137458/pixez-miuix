@@ -34,7 +34,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,7 +53,6 @@ import com.perol.pixez.shared.ui.LocalNovelHistoryRepository
 import com.perol.pixez.shared.ui.LocalNovelRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.components.GlassMenuDivider
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.LocalToastSink
@@ -64,6 +62,7 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
+import com.perol.pixez.shared.ui.components.GlassMenuIcons
 import com.perol.pixez.shared.ui.mirrorInRtl
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -86,23 +85,22 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface NovelViewState {
@@ -286,78 +284,76 @@ fun NovelViewerScreen(
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
-            BlurredBar(
+            GlassTopAppBar(
+                modifier = chromeAlphaModifier.transitionTopBarOccluder(),
                 backdrop = backdrop,
+                progressiveBlur = backdrop != null,
+                title = novelDetail?.title?.takeIf { it.isNotBlank() }
+                    ?: webTitle?.takeIf { it.isNotBlank() }
+                    ?: strings.novelReaderTitle,
                 scrollBehavior = scrollBehavior,
-                modifier = chromeAlphaModifier,
-            ) {
-                TopAppBar(
-                    title = novelDetail?.title?.takeIf { it.isNotBlank() }
-                        ?: webTitle?.takeIf { it.isNotBlank() }
-                        ?: strings.novelReaderTitle,
-                    scrollBehavior = scrollBehavior,
-                    color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = strings.back,
-                                modifier = Modifier.mirrorInRtl(),
-                            )
-                        }
-                    },
-                    actions = {
-                        // 评论：跳转小说评论页。
-                        IconButton(
-                            onClick = { onCommentsClick(novelId) },
-                            modifier = Modifier.commentsTransitionBounds(
-                                targetId = novelId,
-                                isNovel = true,
-                                cornerRadius = 20.dp,
-                                respectSafeViewport = false,
-                            ),
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                            contentDescription = strings.back,
+                            modifier = Modifier.mirrorInRtl(),
+                        )
+                    }
+                },
+                actions = {
+                    // 评论：跳转小说评论页。
+                    GlassIconButton(
+                        onClick = { onCommentsClick(novelId) },
+                        modifier = Modifier.commentsTransitionBounds(
+                            targetId = novelId,
+                            isNovel = true,
+                            cornerRadius = 20.dp,
+                            respectSafeViewport = false,
+                        ),
+                    ) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Messages),
+                            contentDescription = strings.commentsTitle,
+                        )
+                    }
+                    // 收藏：详情加载成功后显示；点击普通收藏，长按强制私密收藏。
+                    if (novelDetail != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .combinedClickable(
+                                    onClick = { toggleNovelBookmark(forcePrivate = false) },
+                                    onLongClick = { toggleNovelBookmark(forcePrivate = true) },
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Messages,
-                                contentDescription = strings.commentsTitle,
+                                painter = rememberSymbolPainter(
+                                    if (isBookmarked) MiuixIcons.Symbol.FavoritesFill else MiuixIcons.Symbol.Favorites,
+                                ),
+                                contentDescription = strings.bookmark,
+                                tint = if (isBookmarked) {
+                                    LocalAppExtraColors.current.bookmarkActive
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
                             )
                         }
-                        // 收藏：详情加载成功后显示；点击普通收藏，长按强制私密收藏。
-                        if (novelDetail != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .combinedClickable(
-                                        onClick = { toggleNovelBookmark(forcePrivate = false) },
-                                        onLongClick = { toggleNovelBookmark(forcePrivate = true) },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = if (isBookmarked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
-                                    contentDescription = strings.bookmark,
-                                    tint = if (isBookmarked) {
-                                        LocalAppExtraColors.current.bookmarkActive
-                                    } else {
-                                        MiuixTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                        }
-                        // 更多：字号、复制正文、分享与浏览器打开收进下拉菜单，
-                        // 顶栏只保留评论 / 收藏 / 更多 3 个动作，避免窄屏挤压标题。
-                        IconButton(
-                            onClick = { showMoreMenu = !showMoreMenu },
-                            modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.More,
-                                contentDescription = strings.menuMoreActions,
-                            )
-                        }
-                    },
-                )
-            }
+                    }
+                    // 更多：字号、复制正文、分享与浏览器打开收进下拉菜单，
+                    // 顶栏只保留评论 / 收藏 / 更多 3 个动作，避免窄屏挤压标题。
+                    GlassIconButton(
+                        onClick = { showMoreMenu = !showMoreMenu },
+                        modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
+                    ) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                            contentDescription = strings.menuMoreActions,
+                        )
+                    }
+                },
+            )
         },
     ) { innerPadding ->
         Box(
@@ -836,7 +832,7 @@ private fun buildNovelReaderMoreMenuEntries(
             rows = listOf(
                 NovelReaderMoreMenuRow(
                     text = strings.copy,
-                    icon = MiuixIcons.Copy,
+                    icon = GlassMenuIcons.copy,
                     onClick = {
                         if (!currentText.isNullOrBlank()) {
                             com.perol.pixez.shared.platform.IllustClipboard().copy(currentText)
@@ -846,7 +842,7 @@ private fun buildNovelReaderMoreMenuEntries(
                 ),
                 NovelReaderMoreMenuRow(
                     text = strings.share,
-                    icon = MiuixIcons.Share,
+                    icon = GlassMenuIcons.share,
                     onClick = {
                         com.perol.pixez.shared.platform.IllustShare().share(
                             AppConstants.Urls.pixivNovelUrl(novelId),
@@ -856,7 +852,7 @@ private fun buildNovelReaderMoreMenuEntries(
                 ),
                 NovelReaderMoreMenuRow(
                     text = strings.openInBrowser,
-                    icon = MiuixIcons.Link,
+                    icon = GlassMenuIcons.link,
                     onClick = {
                         openSafeUrl(
                             AppConstants.Urls.pixivNovelUrl(novelId),

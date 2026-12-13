@@ -26,7 +26,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
@@ -215,30 +214,23 @@ fun SearchScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                BlurredBar(
-                    backdrop = backdrop,
+                SearchTopAppBar(
+                    title = currentTopBarTitle,
                     scrollBehavior = scrollBehavior,
+                    backdrop = backdrop,
+                    isSearching = core.isSearching,
+                    isSearchCollapsed = isSearchCollapsed,
+                    onBack = {
+                        core.onExitSearch()
+                        isSearchCollapsed = false
+                        onResetSearchScroll()
+                    },
+                    onExpand = {
+                        isSearchCollapsed = false
+                        onResetSearchScroll()
+                    },
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        SearchTopAppBar(
-                            title = currentTopBarTitle,
-                            scrollBehavior = scrollBehavior,
-                            backdrop = backdrop,
-                            isSearching = core.isSearching,
-                            isSearchCollapsed = isSearchCollapsed,
-                            onBack = {
-                                core.onExitSearch()
-                                isSearchCollapsed = false
-                                onResetSearchScroll()
-                            },
-                            onExpand = {
-                                isSearchCollapsed = false
-                                onResetSearchScroll()
-                            },
-                        )
-
-                        val queryTarget = core.queryTarget
-
                         SearchInputBar(
                             isSearchCollapsed = isSearchCollapsed,
                             query = core.query,

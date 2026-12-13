@@ -3,7 +3,6 @@ package com.perol.pixez.shared.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
@@ -41,17 +39,19 @@ import com.perol.pixez.shared.ui.state.RankingMode
 import com.perol.pixez.shared.ui.state.rememberRankingFeedState
 import java.time.LocalDate
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -94,45 +94,42 @@ fun RankingScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            BlurredBar(
+            GlassTopAppBar(
+                title = strings.tabRanking,
+                modifier = Modifier.transitionTopBarOccluder(),
                 backdrop = backdrop,
+                progressiveBlur = backdrop != null,
                 scrollBehavior = scrollBehavior,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TopAppBar(
-                        title = strings.tabRanking,
-                        scrollBehavior = scrollBehavior,
-                        color = if (backdrop != null) androidx.compose.ui.graphics.Color.Transparent else colorScheme.surface,
-                        actions = {
-                            if (dateInput.isNotBlank()) {
-                                TextButton(
-                                    text = dateInput,
-                                    onClick = { showDateDialog = true },
+                actions = {
+                    if (dateInput.isNotBlank()) {
+                        TextButton(
+                            text = dateInput,
+                            onClick = { showDateDialog = true },
+                        )
+                    } else {
+                        top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.rankingDateLabel) {
+                            GlassIconButton(
+                                onClick = { showDateDialog = true },
+                            ) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
+                                    contentDescription = strings.rankingDateLabel,
                                 )
-                            } else {
-                                top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.rankingDateLabel) {
-                                    IconButton(
-                                        onClick = { showDateDialog = true },
-                                    ) {
-                                        Icon(
-                                            imageVector = MiuixIcons.Recent,
-                                            contentDescription = strings.rankingDateLabel,
-                                        )
-                                    }
-                                }
                             }
-                            top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.refresh) {
-                                IconButton(
-                                    onClick = triggerManualRefresh,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Refresh,
-                                        contentDescription = strings.refresh,
-                                    )
-                                }
-                            }
-                        },
-                    )
+                        }
+                    }
+                    top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.refresh) {
+                        GlassIconButton(
+                            onClick = triggerManualRefresh,
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+                                contentDescription = strings.refresh,
+                            )
+                        }
+                    }
+                },
+                bottomContent = {
                     LiquidFilterBar(
                         items = RankingMode.entries,
                         selectedItem = selectedMode,
@@ -142,8 +139,8 @@ fun RankingScreen(
                         isScrollable = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
+                },
+            )
         },
     ) { paddingValues ->
         Box(

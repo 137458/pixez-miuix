@@ -86,9 +86,10 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -589,7 +590,7 @@ private fun ViewerTopOverlaySection(
                         detailBackdrop = effectiveBackdrop,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                             contentDescription = strings.back,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp).mirrorInRtl(),
@@ -716,7 +717,7 @@ private fun ViewerQuickActionsSection(
                 detailBackdrop = effectiveBackdrop,
             ) {
                 Icon(
-                    imageVector = switchIcon,
+                    painter = rememberSymbolPainter(switchIcon),
                     contentDescription = switchTooltip,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
@@ -731,7 +732,7 @@ private fun ViewerQuickActionsSection(
             detailBackdrop = effectiveBackdrop,
         ) {
             Icon(
-                imageVector = MiuixIcons.Download,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
                 contentDescription = strings.download,
                 tint = Color.White,
                 modifier = Modifier.size(20.dp),
@@ -771,7 +772,7 @@ private fun ViewerMoreMenuButton(
         modifier = modifier,
     ) {
         Icon(
-            imageVector = MiuixIcons.More,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
             contentDescription = strings.menuMoreActions,
             tint = Color.White,
             modifier = Modifier.size(20.dp),

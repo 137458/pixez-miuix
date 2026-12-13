@@ -26,7 +26,6 @@ HSPLcom/perol/pixez/shared/ui/components/IllustCardKt;->IllustCard(Lcom/perol/pi
 HSPLcom/perol/pixez/shared/ui/components/PixivAsyncImageKt;->PixivAsyncImage(Ljava/lang/Object;Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/layout/ContentScale;Ljava/lang/Object;Landroidx/compose/runtime/Composer;II)V
 
 # MIUIX Components & Liquid Glass Navigation
-HSPLcom/perol/pixez/shared/ui/components/FloatingBottomBarKt;->IosLiquidGlassNavigationBar(Ljava/util/List;ILkotlin/jvm/functions/Function1;Lcom/kyant/backdrop/Backdrop;ZILandroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 HSPLtop/yukonga/miuix/kmp/basic/CardKt;->Card(Landroidx/compose/ui/Modifier;Landroidx/compose/ui/graphics/Color;Landroidx/compose/ui/graphics/Shape;Landroidx/compose/foundation/BorderStroke;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 HSPLtop/yukonga/miuix/kmp/theme/MiuixThemeKt;->MiuixTheme(Ltop/yukonga/miuix/kmp/theme/ThemeController;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
 
@@ -57,7 +56,6 @@ Lcom/perol/pixez/shared/ui/screens/HelloScreenKt;
 Lcom/perol/pixez/shared/ui/components/IllustCardKt;
 Lcom/perol/pixez/shared/ui/components/NovelCardKt;
 Lcom/perol/pixez/shared/ui/components/IllustStaggeredGridKt;
-Lcom/perol/pixez/shared/ui/components/FloatingBottomBarKt;
 Lcom/perol/pixez/shared/ui/components/IllustFullScreenViewerKt;
 Lcom/perol/pixez/shared/ui/components/UgoiraPlayerKt;
 Lcom/perol/pixez/shared/network/PlatformHttpClient_androidKt;

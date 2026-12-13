@@ -20,14 +20,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.SpotlightArticle
 import com.perol.pixez.shared.ui.LocalSettingsRepository
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
@@ -49,14 +47,16 @@ import com.perol.pixez.shared.ui.state.PagingFooterPhase
 import com.perol.pixez.shared.ui.state.rememberSpotlightFeedState
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -107,24 +107,21 @@ fun SpotlightScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            BlurredBar(
+            GlassTopAppBar(
+                title = strings.spotlightTitle,
+                modifier = Modifier.transitionTopBarOccluder(),
                 backdrop = backdrop,
+                progressiveBlur = backdrop != null,
                 scrollBehavior = scrollBehavior,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TopAppBar(
-                        title = strings.spotlightTitle,
-                        scrollBehavior = scrollBehavior,
-                        color = if (backdrop != null) Color.Transparent else colorScheme.surface,
-                        actions = {
-                            IconButton(onClick = feed.refresh) {
-                                Icon(
-                                    imageVector = MiuixIcons.Refresh,
-                                    contentDescription = strings.refresh,
-                                )
-                            }
-                        },
-                    )
+                actions = {
+                    GlassIconButton(onClick = feed.refresh) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+                            contentDescription = strings.refresh,
+                        )
+                    }
+                },
+                bottomContent = {
                     // 分类选择横条
                     LiquidFilterBar(
                         items = SpotlightCategory.entries,
@@ -139,8 +136,8 @@ fun SpotlightScreen(
                         isScrollable = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
+                },
+            )
         },
     ) { paddingValues ->
         Box(

@@ -58,14 +58,16 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 登录页：支持通过系统浏览器 OAuth 授权或直接输入 Pixiv Refresh Token 完成登录。
@@ -113,9 +115,9 @@ fun LoginScreen(
         onBack = onBack,
         actions = {
             if (onNetworkSettingClick != null) {
-                IconButton(onClick = onNetworkSettingClick) {
+                GlassIconButton(onClick = onNetworkSettingClick) {
                     Icon(
-                        imageVector = MiuixIcons.Settings,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Settings),
                         contentDescription = strings.loginGoNetworkSetting,
                     )
                 }
@@ -289,7 +291,7 @@ fun LoginScreen(
                                 if (tokenInput.isNotEmpty()) {
                                     IconButton(onClick = { tokenInput = "" }) {
                                         Icon(
-                                            imageVector = MiuixIcons.Close,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                             contentDescription = strings.actionClear,
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -373,7 +375,7 @@ fun LoginScreen(
                             onClick = onNetworkSettingClick,
                             endActions = {
                                 Icon(
-                                    imageVector = MiuixIcons.Settings,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Settings),
                                     contentDescription = strings.loginGoNetworkSetting,
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),

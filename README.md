@@ -43,9 +43,9 @@
 
 ## 核心特性
 
-- **双皮肤界面与 Liquid Glass 悬浮底栏**：
+- **双皮肤界面与玻璃导航栏**：
   - 支持 Xiaomi HyperOS（MIUIX）与 ColorOS（COUI）两套视觉皮肤，可在主题设置中实时切换。
-  - 悬浮底栏支持液态玻璃折射与背景模糊两种渲染；设备不支持 `RuntimeShader` 时回退模糊。
+  - HyperOS 皮肤使用 MIUIX 玻璃顶栏、悬浮底栏和 Symbol 图标。顶栏随滚动渐变，悬浮底栏支持拖动切换页签。Android 12 上悬浮底栏使用实色背景。
   - 着色器动效在 Android 13（API 33）及以上使用系统 `RuntimeShader`。COUI 在 Android 14（API 34）及以上支持实时背景采样玻璃材质，低版本退回背景模糊或贴底栏。
   - 平板与宽屏启用多列瀑布流；悬浮底栏限宽居中 540 dp，内容区最大宽度 760 dp。
 - **系统级卡片转场**：
@@ -139,7 +139,7 @@ pixez-flutter-MIUIX/
 | Kotlin | 2.4.10 |
 | Android Gradle Plugin | 8.13.0 |
 | Jetpack Compose BOM | 2026.08.01 (`compose-bom-alpha`) |
-| MIUIX | 0.9.5-rc02 |
+| MIUIX | 0.9.5-rc06 |
 | COUI | 17.0.1-alpha1 |
 | Ktor | 3.1.2 |
 | Coil | 3.6.3 |

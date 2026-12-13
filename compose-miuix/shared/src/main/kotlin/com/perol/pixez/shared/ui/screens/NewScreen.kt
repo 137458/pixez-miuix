@@ -39,7 +39,6 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import androidx.compose.ui.text.style.TextOverflow
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.LiquidFilterBar
@@ -58,15 +57,18 @@ import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -105,88 +107,87 @@ fun NewScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            BlurredBar(
+            GlassTopAppBar(
+                title = if (feed.selectedMainTab == 1) strings.watchlistTitle else strings.tabNew,
+                modifier = Modifier.transitionTopBarOccluder(),
                 backdrop = backdrop,
+                progressiveBlur = backdrop != null,
                 scrollBehavior = scrollBehavior,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TopAppBar(
-                        title = if (feed.selectedMainTab == 1) strings.watchlistTitle else strings.tabNew,
-                        scrollBehavior = scrollBehavior,
-                        color = if (backdrop != null) Color.Transparent else colorScheme.surface,
-                        actions = {
-                            IconButton(
-                                onClick = feed.refresh,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Refresh,
-                                    contentDescription = strings.refresh,
-                                )
-                            }
-                            if (feed.isLoggedIn == false) {
-                                Button(
-                                    onClick = onLoginClick,
-                                    colors = ButtonDefaults.buttonColorsPrimary(),
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .containerTransitionBounds(
-                                            config = Config.Login,
-                                            cornerRadius = 20.dp,
-                                            respectSafeViewport = false,
-                                        ),
-                                ) {
-                                    Text(strings.btnGoLogin)
-                                }
-                            }
-                            if (feed.isLoggedIn == true) {
-                                val account = feed.currentAccount
-                                val targetUserId = account?.userId?.toLongOrNull()
-                                if (account != null && targetUserId != null) {
-                                    IconButton(
-                                        onClick = { onUserClick(targetUserId) },
-                                        modifier = Modifier.containerTransitionBounds(
-                                            config = Config.UserDetail(targetUserId),
-                                            cornerRadius = 20.dp,
-                                            respectSafeViewport = false,
-                                        ),
-                                    ) {
-                                        PixivAsyncImage(
-                                            model = account.userImage,
-                                            contentDescription = strings.myProfile,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape),
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                    )
-                    // 「动态 / 追更」主页签（参照 HistoryScreen 的 TabRow 用法）。
-                    val mainTabs = remember(strings) {
-                        listOf(strings.tabNew, strings.watchlistTitle)
-                    }
-                    MiuixGlassTabRow(
-                        tabs = mainTabs,
-                        selectedTabIndex = feed.selectedMainTab,
-                        onTabSelected = feed.onMainTabSelected,
-                        modifier = Modifier.fillMaxWidth(),
-                        backdrop = backdrop,
-                    )
-                    if (feed.isLoggedIn == true && feed.selectedMainTab == 0) {
-                        LiquidFilterBar(
-                            items = NewFeedRestrict.entries,
-                            selectedItem = currentRestrict,
-                            onItemSelected = feed.onRestrictSelected,
-                            labelProvider = { it.label(strings) },
-                            backdrop = backdrop,
-                            isScrollable = false,
-                            modifier = Modifier.fillMaxWidth(),
+                actions = {
+                    GlassIconButton(
+                        onClick = feed.refresh,
+                    ) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+                            contentDescription = strings.refresh,
                         )
                     }
-                }
-            }
+                    if (feed.isLoggedIn == false) {
+                        Button(
+                            onClick = onLoginClick,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .containerTransitionBounds(
+                                    config = Config.Login,
+                                    cornerRadius = 20.dp,
+                                    respectSafeViewport = false,
+                                ),
+                        ) {
+                            Text(strings.btnGoLogin)
+                        }
+                    }
+                    if (feed.isLoggedIn == true) {
+                        val account = feed.currentAccount
+                        val targetUserId = account?.userId?.toLongOrNull()
+                        if (account != null && targetUserId != null) {
+                            GlassIconButton(
+                                onClick = { onUserClick(targetUserId) },
+                                modifier = Modifier.containerTransitionBounds(
+                                    config = Config.UserDetail(targetUserId),
+                                    cornerRadius = 20.dp,
+                                    respectSafeViewport = false,
+                                ),
+                            ) {
+                                PixivAsyncImage(
+                                    model = account.userImage,
+                                    contentDescription = strings.myProfile,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape),
+                                )
+                            }
+                        }
+                    }
+                },
+                bottomContent = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 「动态 / 追更」主页签（参照 HistoryScreen 的 TabRow 用法）。
+                        val mainTabs = remember(strings) {
+                            listOf(strings.tabNew, strings.watchlistTitle)
+                        }
+                        MiuixGlassTabRow(
+                            tabs = mainTabs,
+                            selectedTabIndex = feed.selectedMainTab,
+                            onTabSelected = feed.onMainTabSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                            backdrop = backdrop,
+                        )
+                        if (feed.isLoggedIn == true && feed.selectedMainTab == 0) {
+                            LiquidFilterBar(
+                                items = NewFeedRestrict.entries,
+                                selectedItem = currentRestrict,
+                                onItemSelected = feed.onRestrictSelected,
+                                labelProvider = { it.label(strings) },
+                                backdrop = backdrop,
+                                isScrollable = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                },
+            )
         },
     ) { paddingValues ->
         Box(
@@ -503,7 +504,7 @@ private fun WatchlistSeriesRow(
         }
         IconButton(onClick = onRemoveClick) {
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = strings.watchlistRemoveConfirm,
                 modifier = Modifier.size(20.dp),
             )

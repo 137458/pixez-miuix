@@ -36,8 +36,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Report
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.material.EdgeLightSource
 import top.yukonga.miuix.kmp.material.EdgePeak
 import top.yukonga.miuix.kmp.material.EdgeStroke
@@ -296,7 +297,7 @@ private fun ToastSurface(
                     when (effectiveType) {
                         ToastType.Success -> {
                             Icon(
-                                imageVector = MiuixIcons.Ok,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(17.dp),
@@ -305,7 +306,7 @@ private fun ToastSurface(
                         }
                         ToastType.Error -> {
                             Icon(
-                                imageVector = MiuixIcons.Report,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Report),
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.error,
                                 modifier = Modifier.size(17.dp),

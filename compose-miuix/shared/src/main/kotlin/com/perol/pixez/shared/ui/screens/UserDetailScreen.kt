@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
@@ -79,17 +78,18 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TooltipBox
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
@@ -353,21 +353,22 @@ private fun UserDetailTopAppBar(
     onRefresh: () -> Unit,
     strings: AppStrings,
 ) {
-    val colorScheme = MiuixTheme.colorScheme
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     // 「更多」按钮在窗口坐标下的边界：玻璃菜单以它的下沿为展开起点，由按钮布局时回填。
     var moreAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     Box(modifier = Modifier.fillMaxWidth()) {
-        TopAppBar(
+        GlassTopAppBar(
             title = title,
             scrollBehavior = scrollBehavior,
-            color = if (backdrop != null) Color.Transparent else colorScheme.surface,
+            backdrop = backdrop,
+            // 用户资料与标签共用下方的动态模糊层，顶栏只绘制标题和操作按钮。
+            backgroundAlpha = { if (backdrop != null) 0f else 1f },
             modifier = Modifier.transitionTopBarOccluder(),
             navigationIcon = {
                 TooltipBox(text = strings.back) {
-                    IconButton(onClick = onBack) {
+                    GlassIconButton(onClick = onBack) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                             contentDescription = strings.back,
                             modifier = Modifier.mirrorInRtl(),
                         )
@@ -375,9 +376,9 @@ private fun UserDetailTopAppBar(
                 }
             },
             actions = {
-                IconButton(onClick = onRefresh) {
+                GlassIconButton(onClick = onRefresh) {
                     Icon(
-                        imageVector = MiuixIcons.Refresh,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                         contentDescription = strings.refresh,
                     )
                 }
@@ -387,9 +388,9 @@ private fun UserDetailTopAppBar(
                         text = strings.menuMoreActions,
                         modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
                     ) {
-                        IconButton(onClick = { showMoreMenu = true }) {
+                        GlassIconButton(onClick = { showMoreMenu = true }) {
                             Icon(
-                                imageVector = MiuixIcons.More,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                                 contentDescription = strings.menuMoreActions,
                             )
                         }

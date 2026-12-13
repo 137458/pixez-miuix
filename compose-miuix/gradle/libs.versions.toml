@@ -3,8 +3,7 @@
 kotlin = "2.4.10"
 android-gradle-plugin = "8.13.0"
 
-# MIUIX（rc03 起 UI 模块改用 miuix-icons-symbol，与现有 miuix-icons 图标体系冲突，暂留在 rc02）
-miuix = "0.9.5-rc02"
+miuix = "0.9.5-rc06"
 
 # COUI（ColorOS 皮肤）
 coui = "17.0.1-alpha1"
@@ -55,7 +54,7 @@ sharedview-kit = { module = "gsai.sdk:sharedview-kit", version.ref = "sharedview
 # MIUIX
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
 miuix-material = { module = "top.yukonga.miuix.kmp:miuix-material", version.ref = "miuix" }
 miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }

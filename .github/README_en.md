@@ -31,7 +31,7 @@ The app reaches Pixiv over DNS-over-HTTPS with optional image mirrors. Compatibi
 ### Dual-Skin Design (HyperOS / MIUIX & ColorOS / COUI)
 
 - Supports both Xiaomi HyperOS (MIUIX) and ColorOS (COUI) UI skins, switchable in theme settings.
-- The floating bottom bar renders Liquid Glass refraction with background blur, and falls back to blur when `RuntimeShader` is unavailable.
+- The HyperOS skin uses MIUIX glass app bars and Symbol icons. The top bar fades in as you scroll. Drag across the floating bottom bar to switch tabs. On Android 12, the floating bar uses a solid background.
 - Shader effects use the system `RuntimeShader` on Android 13 (API 33) and later; COUI uses backdrop glass sampling on Android 14 (API 34) and later, falling back to blur or a docked bar on earlier versions.
 - The bottom bar carries five tabs: Recommend, Search, Ranking, Feed, and Spotlight. ColorOS moves Search to a separate button on the right.
 - Tablets and wide screens switch to a multi-column staggered grid. The floating bottom bar caps at 540 dp and stays centered; the content column caps at 760 dp.
@@ -107,7 +107,7 @@ Install `PixEz-MIUIX-v*.apk` on the device. Android 12 (API 31) or later is requ
 | Gradle | 8.14.4, through the Wrapper |
 | Android Gradle Plugin | 8.13.0 |
 | Android SDK | `compileSdk = 36`, `targetSdk = 35`, `minSdk = 31` |
-| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 17.0.1-alpha1) |
+| Library versions | `compose-miuix/gradle/libs.versions.toml` (Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc06, COUI 17.0.1-alpha1) |
 
 ### Build Commands
 

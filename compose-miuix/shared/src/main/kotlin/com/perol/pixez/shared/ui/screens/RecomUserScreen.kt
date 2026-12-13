@@ -46,11 +46,12 @@ import com.perol.pixez.shared.ui.state.PagedListState
 import com.perol.pixez.shared.ui.state.PagingFooterPhase
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import androidx.compose.foundation.lazy.rememberLazyListState
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.background
 
 /**
@@ -126,9 +127,9 @@ fun RecomUserScreen(
         scrollBehavior = scrollBehavior,
         onBack = onBack,
         actions = {
-            IconButton(onClick = triggerManualRefresh) {
+            GlassIconButton(onClick = triggerManualRefresh) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                     contentDescription = strings.refresh,
                 )
             }

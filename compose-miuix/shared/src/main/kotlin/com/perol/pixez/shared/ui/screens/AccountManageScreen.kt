@@ -49,11 +49,13 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -109,9 +111,9 @@ fun AccountManageScreen(
         scrollBehavior = scrollBehavior,
         onBack = onBack,
         actions = {
-            IconButton(onClick = onAddAccount) {
+            GlassIconButton(onClick = onAddAccount) {
                 Icon(
-                    imageVector = MiuixIcons.Add,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                     contentDescription = strings.accountAdd,
                 )
             }
@@ -220,7 +222,7 @@ fun AccountManageScreen(
                                             modifier = Modifier.size(32.dp),
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.Delete,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                                 contentDescription = strings.accountDelete,
                                                 tint = MiuixTheme.colorScheme.error.copy(alpha = 0.8f),
                                                 modifier = Modifier.size(18.dp),

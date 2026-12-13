@@ -8,7 +8,7 @@ import com.perol.pixez.shared.ui.components.UserPreviewItem
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.PagedListPage
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
 
 /**
  * 用户关注列表页：账号守卫、分页、四态占位与下拉刷新由 [UserPagedListScreen] 统一提供，
@@ -27,7 +27,7 @@ fun UserFollowListScreen(
     UserPagedListScreen(
         title = strings.userFollowTitle,
         emptyText = strings.userFollowEmpty,
-        emptyIcon = MiuixIcons.Contacts,
+        emptyIcon = MiuixIcons.Symbol.Contacts,
         pageKey = userId,
         onBack = onBack,
         fetch = { nextUrl ->

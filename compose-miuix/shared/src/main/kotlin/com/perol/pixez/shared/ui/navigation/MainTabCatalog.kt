@@ -11,11 +11,12 @@ import com.perol.pixez.shared.ui.screens.SearchScreen
 import com.perol.pixez.shared.ui.screens.SpotlightScreen
 import com.perol.pixez.shared.ui.state.MainFeedRestore
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.All
-import top.yukonga.miuix.kmp.icon.extended.Promotions
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.TopDownloads
+import top.yukonga.miuix.kmp.icon.symbol.All
+import top.yukonga.miuix.kmp.icon.symbol.Promotions
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.TopDownloads
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * 单个一级标签的目录条目（nav13）：文案、图标与 Pager 页内容同表声明。
@@ -39,7 +40,7 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
     MainTabDescriptor(
         tab = RootComponent.MainTab.Hello,
         label = { it.tabRecommend },
-        icon = MiuixIcons.All,
+        icon = MiuixIcons.Symbol.All.toImageVector(),
         content = { component, feedRestore ->
             HelloScreen(
                 onIllustClick = component::onIllustClicked,
@@ -58,7 +59,7 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
     MainTabDescriptor(
         tab = RootComponent.MainTab.Search,
         label = { it.tabSearch },
-        icon = MiuixIcons.Search,
+        icon = MiuixIcons.Symbol.Search.toImageVector(),
         content = { component, _ ->
             SearchScreen(
                 onIllustClick = component::onIllustClicked,
@@ -70,7 +71,7 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
     MainTabDescriptor(
         tab = RootComponent.MainTab.Ranking,
         label = { it.tabRanking },
-        icon = MiuixIcons.TopDownloads,
+        icon = MiuixIcons.Symbol.TopDownloads.toImageVector(),
         content = { component, feedRestore ->
             RankingScreen(
                 onIllustClick = component::onIllustClicked,
@@ -81,7 +82,7 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
     MainTabDescriptor(
         tab = RootComponent.MainTab.New,
         label = { it.tabNew },
-        icon = MiuixIcons.Recent,
+        icon = MiuixIcons.Symbol.Recent.toImageVector(),
         content = { component, _ ->
             NewScreen(
                 onIllustClick = component::onIllustClicked,
@@ -97,7 +98,7 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
     MainTabDescriptor(
         tab = RootComponent.MainTab.Spotlight,
         label = { it.tabSpotlight },
-        icon = MiuixIcons.Promotions,
+        icon = MiuixIcons.Symbol.Promotions.toImageVector(),
         content = { component, _ ->
             SpotlightScreen(
                 onArticleClick = component::onSpotlightArticleClicked,

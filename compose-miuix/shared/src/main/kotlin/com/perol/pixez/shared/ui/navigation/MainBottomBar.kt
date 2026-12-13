@@ -1,6 +1,8 @@
 package com.perol.pixez.shared.ui.navigation
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,32 +11,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import com.perol.pixez.shared.ui.components.IosLiquidGlassNavigationBar
+import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.backdropBlur
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 val LocalBottomBarVisibility = compositionLocalOf { mutableStateOf(true) }
 
 /**
- * 主页 Pager 手势翻页期间的连续标签位置（currentPage + currentPageOffsetFraction）；
- * 非手势滚动时为 null。底栏滑块在 draw 阶段读取：非 null 时直驱滑块实现零延迟跟手，
- * 点击切换仍走 DampedDragAnimation 的 spring 动画，两者互不打断。
- */
-val LocalTabGesturePosition = compositionLocalOf { mutableStateOf<Float?>(null) }
-
-/**
- * 底部 5 标签导航栏。
- * - 悬浮模式 (isFloating = true)：与 InstallerX-Revived / compose-miuix-ui 对齐的 Liquid Glass 液态玻璃悬浮导航栏。
- * - 标准模式 (isFloating = false)：使用原生 MIUIX NavigationBar + 背景毛玻璃模糊。
- *
- * 标签文案与图标统一读 [MAIN_TAB_DESCRIPTORS]（nav13），与侧栏 [MainNavigationRail]
- * 及 Pager（MainContent）同源，本文件不再维护第二份标签表。
+ * 悬浮玻璃底栏与固定底栏共用 [MAIN_TAB_DESCRIPTORS]，与侧栏和 Pager 保持一致。
  */
 @Composable
 fun MainBottomBar(
@@ -43,34 +37,41 @@ fun MainBottomBar(
     modifier: Modifier = Modifier,
     isFloating: Boolean = true,
     backdrop: Backdrop? = null,
+    visible: Boolean = true,
 ) {
-    val colorScheme = MiuixTheme.colorScheme
     val strings = LocalStrings.current
-
+    val hapticFeedback = LocalHapticFeedback.current
     val descriptors = MAIN_TAB_DESCRIPTORS
+    val barModifier = if (visible) modifier.transitionBottomBarOccluder() else modifier
 
     if (isFloating) {
         val navItems = remember(strings) {
             descriptors.map { descriptor ->
-                NavigationItem(label = descriptor.label(strings), icon = descriptor.icon)
+                GlassNavigationItem(label = descriptor.label(strings), icon = descriptor.icon)
             }
         }
-        val selectedIndex = descriptors.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0)
-
-        IosLiquidGlassNavigationBar(
+        GlassNavigationBar(
             items = navItems,
-            selectedIndex = selectedIndex,
-            onItemClick = { index ->
-                val target = descriptors.getOrNull(index) ?: return@IosLiquidGlassNavigationBar
+            selectedIndex = resolveMainTabIndex(descriptors, activeTab),
+            onSelect = { index ->
+                val target = descriptors.getOrNull(index) ?: return@GlassNavigationBar
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                 onTabSelected(target.tab)
             },
             backdrop = backdrop,
-            modifier = modifier,
+            visible = visible,
+            modifier = barModifier
+                .padding(horizontal = 24.dp)
+                .widthIn(
+                    min = AppConstants.Layout.FLOATING_BAR_MIN_WIDTH_DP.dp,
+                    max = AppConstants.Layout.FLOATING_BAR_MAX_WIDTH_DP.dp,
+                ),
         )
-    } else {
+    } else if (visible) {
+        val colorScheme = MiuixTheme.colorScheme
         // 标准固定底栏：应用 Backdrop Blur 96% 高密度毛玻璃与顶部分割线
         val bottomBarModifier = if (backdrop != null) {
-            modifier
+            barModifier
                 .fillMaxWidth()
                 .backdropBlur(
                     backdrop = backdrop,
@@ -87,10 +88,9 @@ fun MainBottomBar(
                     )
                 }
         } else {
-            modifier.fillMaxWidth()
+            barModifier.fillMaxWidth()
         }
 
-        val hapticFeedback = androidx.compose.ui.platform.LocalHapticFeedback.current
         NavigationBar(
             modifier = bottomBarModifier,
             color = if (backdrop != null) Color.Transparent else colorScheme.surface,
@@ -99,7 +99,7 @@ fun MainBottomBar(
                 NavigationBarItem(
                     selected = activeTab == descriptor.tab,
                     onClick = {
-                        hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         onTabSelected(descriptor.tab)
                     },
                     icon = descriptor.icon,

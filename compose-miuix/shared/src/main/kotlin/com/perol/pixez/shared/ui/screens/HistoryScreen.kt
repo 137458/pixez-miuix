@@ -76,9 +76,10 @@ import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 浏览历史页：分"插画 / 小说"两页签展示本地浏览历史，支持搜索、单条删除与清空全部。
@@ -214,7 +215,7 @@ fun HistoryScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     leadingIcon = {
                         Icon(
-                            imageVector = MiuixIcons.Search,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -223,7 +224,7 @@ fun HistoryScreen(
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
                                 Icon(
-                                    imageVector = MiuixIcons.Close,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                     contentDescription = strings.actionClear,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -596,7 +597,7 @@ private fun NovelHistoryRow(
         }
         IconButton(onClick = onLongClick) {
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = strings.btnDelete,
                 modifier = Modifier.size(20.dp),
             )

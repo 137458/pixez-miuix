@@ -12,8 +12,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.perol.pixez.shared.ui.components.LocalMainLoginPromptedState
 import com.perol.pixez.shared.ui.components.LocalMainTabPageActive
@@ -96,7 +94,6 @@ internal fun MainContent(
         resolveVisibleMainTabDescriptors(isCouiSkin)
     }
     val selectedTab by component.selectedTab.collectAsState()
-    val tabGesturePosition = LocalTabGesturePosition.current
     val mainLoginPromptedState = rememberSaveable { mutableStateOf(false) }
 
     key(isCouiSkin) {
@@ -109,35 +106,16 @@ internal fun MainContent(
             pageCount = { visibleDescriptors.size },
         )
 
-        // 点击/外部触发的滚动期间不回传手势位置，底栏滑块保持 spring 动画手感。
-        var programmaticScroll by remember { mutableStateOf(false) }
-
         // 响应外部或底部导航栏点击驱动 Pager 平滑滚动
         LaunchedEffect(selectedTab, visibleDescriptors) {
             val targetIndex = visibleDescriptors.indexOfFirst { it.tab == selectedTab }
             if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
-                programmaticScroll = true
-                try {
-                    if (kotlin.math.abs(pagerState.currentPage - targetIndex) > 1) {
-                        pagerState.scrollToPage(targetIndex)
-                    } else {
-                        pagerState.animateScrollToPage(targetIndex)
-                    }
-                } finally {
-                    programmaticScroll = false
+                if (kotlin.math.abs(pagerState.currentPage - targetIndex) > 1) {
+                    pagerState.scrollToPage(targetIndex)
+                } else {
+                    pagerState.animateScrollToPage(targetIndex)
                 }
             }
-        }
-
-        // 手势翻页全程回传连续位置：底栏滑块逐帧跟手（松手落位后回写 null，滑块切回 spring 值）。
-        LaunchedEffect(pagerState) {
-            snapshotFlow {
-                if (pagerState.isScrollInProgress && !programmaticScroll) {
-                    pagerState.currentPage + pagerState.currentPageOffsetFraction
-                } else {
-                    null
-                }
-            }.collect { position -> tabGesturePosition.value = position }
         }
 
         // 响应用户手势滑动 Pager 同步组件状态

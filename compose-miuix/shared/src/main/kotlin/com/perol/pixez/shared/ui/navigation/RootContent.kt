@@ -227,7 +227,6 @@ fun RootContent(
                 LocalBackInterceptor provides backInterceptor,
                 LocalCardExpandCollapsedCardColor provides cardExpandCollapsedCardColor,
                 LocalAppExtraColors provides appExtraColors,
-                LocalTabGesturePosition provides remember { mutableStateOf<Float?>(null) },
                 LocalSystemCardTransitionCapable provides systemCardTransitionCapable,
                 LocalSystemCardBackgroundColor provides MiuixTheme.colorScheme.surface,
                 LocalSystemTransitionSessionToken provides systemTransitionSessionToken,
@@ -805,17 +804,14 @@ private fun MainChildSection(
                                 .transitionBottomBarOccluder(),
                             visible = bottomBarVisible.value,
                         )
-                    } else if (bottomBarVisible.value) {
+                    } else {
                         MainBottomBar(
                             activeTab = activeTab,
                             onTabSelected = component::onMainTabSelected,
-                            // 与 COUI 皮肤同一口径：设置页在 API<34 置灰开关，组件也必须真的贴底，
-                            // 否则会出现「开关置灰但底栏仍浮动」与 100dp 预留不符。
                             isFloating = effectiveFloatingBottomBar,
                             backdrop = floatingBackdrop,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .transitionBottomBarOccluder(),
+                            visible = bottomBarVisible.value,
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
                 }

@@ -1,23 +1,10 @@
-/**
- * [IllustDetailTopBar] 的顶栏主体行与右侧操作按钮组（自 IllustDetailTopBar.kt 拆分而来，纯代码搬运）。
- *
- * [IllustDetailTopBarHeader] 负责返回按钮、动态标题与右侧操作组的整体布局；
- * [IllustDetailTopBarActions] 负责收藏、下载、更多操作三个液态玻璃圆形按钮的渲染。
- * 折叠进度、图标着色、微气泡透明度等参数均由入口函数通过参数传入。
- */
-
 package com.perol.pixez.shared.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,33 +14,33 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.mirrorInRtl
+import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 
 /**
  * 顶栏主体内容行：返回按钮 + 动态标题 + 右侧操作组。
  *
- * @param collapseProgress 折叠进度（0f 展开，1f 完全折叠）
+ * @param collapseProgressProvider 作品折叠进度（0f 展开，1f 完全折叠）
  * @param illust 作品数据，为 null 时隐藏标题与部分操作
  */
 @Composable
 internal fun IllustDetailTopBarHeader(
-    collapseProgress: Float,
+    collapseProgressProvider: () -> Float,
     illust: Illust?,
     detailBackdrop: Backdrop?,
     isBookmarked: Boolean,
@@ -64,75 +51,57 @@ internal fun IllustDetailTopBarHeader(
     onDownloadClick: () -> Unit,
     onBack: () -> Unit,
     onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onMoreBounds: (Rect) -> Unit = {},
 ) {
     val strings = LocalStrings.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val bubbleAlpha = (1f - collapseProgress * 2f).coerceIn(0f, 1f)
-        val dynamicIconTint = lerp(
-            Color.White,
-            MiuixTheme.colorScheme.onSurface,
-            collapseProgress,
-        )
+    val collapseProgress = collapseProgressProvider()
+    val bubbleAlpha = (1f - collapseProgress * 2f).coerceIn(0f, 1f)
+    val dynamicIconTint = lerp(Color.White, MiuixTheme.colorScheme.onSurface, collapseProgress)
 
-        // 返回按钮
-        LiquidCircleActionButton(
-            tooltip = strings.back,
-            onClick = onBack,
-            bubbleAlpha = bubbleAlpha,
-            detailBackdrop = detailBackdrop,
-        ) {
-            Icon(
-                imageVector = MiuixIcons.Back,
-                contentDescription = strings.back,
-                tint = dynamicIconTint,
-                modifier = Modifier.size(22.dp).mirrorInRtl(),
+    GlassTopAppBar(
+        title = illust?.title.orEmpty(),
+        modifier = modifier,
+        expandable = false,
+        backdrop = detailBackdrop,
+        progressiveBlur = detailBackdrop != null,
+        // 作品图片的折叠进度直接控制背景淡入，避免叠加顶栏自身的滚动动画。
+        isContentScrolled = true,
+        backgroundAlpha = collapseProgressProvider,
+        titleAlpha = { ((collapseProgressProvider() - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+        navigationIcon = {
+            LiquidCircleActionButton(
+                tooltip = strings.back,
+                onClick = onBack,
+                bubbleAlpha = bubbleAlpha,
+                detailBackdrop = detailBackdrop,
+            ) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                    contentDescription = strings.back,
+                    tint = dynamicIconTint,
+                    modifier = Modifier.size(22.dp).mirrorInRtl(),
+                )
+            }
+        },
+        actions = {
+            IllustDetailTopBarActions(
+                illust = illust,
+                collapseProgress = collapseProgress,
+                dynamicIconTint = dynamicIconTint,
+                bubbleAlpha = bubbleAlpha,
+                detailBackdrop = detailBackdrop,
+                isBookmarked = isBookmarked,
+                isBookmarkLoading = isBookmarkLoading,
+                bookmarkHeartScale = bookmarkHeartScale,
+                onBookmarkClick = onBookmarkClick,
+                isDownloading = isDownloading,
+                onDownloadClick = onDownloadClick,
+                onMoreClick = onMoreClick,
+                onMoreBounds = onMoreBounds,
             )
-        }
-
-        // 中间标题区（随上滑折叠平滑淡入）
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 10.dp)
-                .graphicsLayer {
-                    alpha = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                text = illust?.title.orEmpty(),
-                style = MiuixTheme.textStyles.title3,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-        }
-
-        // 右侧操作按钮组（收藏、下载、更多）
-        IllustDetailTopBarActions(
-            illust = illust,
-            collapseProgress = collapseProgress,
-            dynamicIconTint = dynamicIconTint,
-            bubbleAlpha = bubbleAlpha,
-            detailBackdrop = detailBackdrop,
-            isBookmarked = isBookmarked,
-            isBookmarkLoading = isBookmarkLoading,
-            bookmarkHeartScale = bookmarkHeartScale,
-            onBookmarkClick = onBookmarkClick,
-            isDownloading = isDownloading,
-            onDownloadClick = onDownloadClick,
-            onMoreClick = onMoreClick,
-            onMoreBounds = onMoreBounds,
-        )
-    }
+        },
+    )
 }
 
 /**
@@ -168,7 +137,7 @@ internal fun IllustDetailTopBarActions(
             enabled = !isBookmarkLoading && illust != null,
         ) {
             Icon(
-                imageVector = if (isBookmarked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                painter = rememberSymbolPainter(if (isBookmarked) MiuixIcons.Symbol.FavoritesFill else MiuixIcons.Symbol.Favorites),
                 contentDescription = if (isBookmarked) strings.bookmarked else strings.bookmark,
                 tint = if (isBookmarked) LocalAppExtraColors.current.bookmarkActive else dynamicIconTint,
                 modifier = Modifier
@@ -195,7 +164,7 @@ internal fun IllustDetailTopBarActions(
                 )
             } else {
                 Icon(
-                    imageVector = MiuixIcons.Download,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
                     contentDescription = strings.download,
                     tint = dynamicIconTint,
                     modifier = Modifier.size(22.dp),
@@ -214,7 +183,7 @@ internal fun IllustDetailTopBarActions(
                 modifier = Modifier.onGloballyPositioned { onMoreBounds(it.boundsInWindow()) },
             ) {
                 Icon(
-                    imageVector = MiuixIcons.More,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                     contentDescription = strings.menuMoreActions,
                     tint = dynamicIconTint,
                     modifier = Modifier.size(22.dp),

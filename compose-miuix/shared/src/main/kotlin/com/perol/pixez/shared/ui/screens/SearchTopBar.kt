@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -40,13 +39,16 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SearchBar
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Photos
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Clear
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -61,19 +63,23 @@ internal fun SearchTopAppBar(
     isSearchCollapsed: Boolean,
     onBack: () -> Unit,
     onExpand: () -> Unit,
+    bottomContent: @Composable () -> Unit,
 ) {
     val strings = LocalStrings.current
-    TopAppBar(
+    GlassTopAppBar(
         title = title,
         scrollBehavior = scrollBehavior,
-        color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
+        modifier = Modifier.transitionTopBarOccluder(),
+        backdrop = backdrop,
+        progressiveBlur = backdrop != null,
+        bottomContent = bottomContent,
         navigationIcon = {
             if (isSearching) {
-                IconButton(
+                GlassIconButton(
                     onClick = onBack,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         contentDescription = strings.back,
                         modifier = Modifier.mirrorInRtl(),
                     )
@@ -82,11 +88,11 @@ internal fun SearchTopAppBar(
         },
         actions = {
             if (isSearchCollapsed) {
-                IconButton(
+                GlassIconButton(
                     onClick = onExpand,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Search,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                         contentDescription = strings.tabSearch,
                     )
                 }
@@ -138,7 +144,7 @@ internal fun SearchInputBar(
                                     onClick = { onQueryChange("") },
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Clear,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
                                         contentDescription = null,
                                     )
                                 }
@@ -147,7 +153,7 @@ internal fun SearchInputBar(
                                 onClick = onSauceNao,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Photos,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Photos),
                                     contentDescription = strings.menuSauceNao,
                                     tint = MiuixTheme.colorScheme.primary,
                                 )

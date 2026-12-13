@@ -56,8 +56,9 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Hide
-import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.symbol.Hide
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 
 
@@ -358,7 +359,7 @@ private fun PasswordVisibilityToggle(
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     IconButton(onClick = onToggle) {
         Icon(
-            imageVector = if (visible) MiuixIcons.Hide else MiuixIcons.Show,
+            painter = rememberSymbolPainter(if (visible) MiuixIcons.Symbol.Hide else MiuixIcons.Symbol.Show),
             contentDescription = if (visible) strings.accountEditHidePassword else strings.accountEditShowPassword,
         )
     }

@@ -54,8 +54,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.background
 
 /**
@@ -127,7 +128,7 @@ fun DownloadHistoryScreen(
                         if (tasks.isEmpty()) {
                             EmptyPlaceholder(
                                 message = strings.downloadHistoryEmpty,
-                                icon = MiuixIcons.Download,
+                                icon = MiuixIcons.Symbol.Download,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -260,7 +261,7 @@ private fun DownloadHistoryItem(
             onClick = onDelete,
         ) {
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = strings.btnDelete,
                 tint = MiuixTheme.colorScheme.error,
             )

@@ -27,12 +27,13 @@ import com.perol.pixez.shared.ui.utils.insertTextAtSelection
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -95,7 +96,7 @@ fun CopyTextSettingScreen(
         onBack = onBack,
         actions = {
             // 重置为默认模板。
-            IconButton(
+            GlassIconButton(
                 onClick = {
                     textFieldValue = TextFieldValue(
                         text = DEFAULT_COPY_TEXT_FORMAT,
@@ -104,19 +105,19 @@ fun CopyTextSettingScreen(
                 }
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                     contentDescription = strings.copyTextFormatReset,
                 )
             }
             // 保存并返回。
-            IconButton(
+            GlassIconButton(
                 onClick = {
                     settingsRepository.copyInfoText = textFieldValue.text
                     onBack()
                 }
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Ok, // 保存：MIUIX 无 Save，用 Ok 语义最接近
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok), // 保存：MIUIX 无 Save，用 Ok 语义最接近
                     contentDescription = strings.complete,
                 )
             }

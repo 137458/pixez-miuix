@@ -3,18 +3,13 @@ package com.perol.pixez.shared.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +69,6 @@ fun IllustDetailTopBar(
     onToast: (ToastData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val collapseProgress = collapseProgressProvider()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalPlatformContext.current
     val clipboard = remember { IllustClipboard() }
@@ -87,44 +81,23 @@ fun IllustDetailTopBar(
     // 外层整页宿主：玻璃弹层按窗口坐标定位、且需要整页点外关闭，宿主必须与页面同尺寸。
     Box(modifier = Modifier.fillMaxSize()) {
         // 顶栏本体沿用调用方传入的 modifier：顶栏遮挡边界仍按顶栏上报，不被整页宿主撑高。
-        Box(
-            modifier = modifier
-                .fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            // 1. 底层全宽毛玻璃背景（随滚动进度平滑淡入淡出）
-            BlurredBar(
-                backdrop = detailBackdrop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = collapseProgress },
-            ) {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .height(56.dp),
-                )
-            }
+        IllustDetailTopBarHeader(
+            modifier = modifier,
+            collapseProgressProvider = collapseProgressProvider,
+            illust = illust,
+            detailBackdrop = detailBackdrop,
+            isBookmarked = isBookmarked,
+            isBookmarkLoading = isBookmarkLoading,
+            bookmarkHeartScale = bookmarkHeartScale,
+            onBookmarkClick = onBookmarkClick,
+            isDownloading = isDownloading,
+            onDownloadClick = onDownloadClick,
+            onBack = onBack,
+            onMoreClick = { showMoreMenu = !showMoreMenu },
+            onMoreBounds = { moreAnchorBounds = it },
+        )
 
-            // 2. 顶栏主体内容行
-            IllustDetailTopBarHeader(
-                collapseProgress = collapseProgress,
-                illust = illust,
-                detailBackdrop = detailBackdrop,
-                isBookmarked = isBookmarked,
-                isBookmarkLoading = isBookmarkLoading,
-                bookmarkHeartScale = bookmarkHeartScale,
-                onBookmarkClick = onBookmarkClick,
-                isDownloading = isDownloading,
-                onDownloadClick = onDownloadClick,
-                onBack = onBack,
-                onMoreClick = { showMoreMenu = !showMoreMenu },
-                onMoreBounds = { moreAnchorBounds = it },
-            )
-        }
-
-        // 3. 更多操作玻璃菜单：以「更多」按钮下沿为锚点展开，材质由 detailBackdrop 实时采样。
+        // 更多操作玻璃菜单以「更多」按钮下沿为锚点展开，材质由 detailBackdrop 实时采样。
         if (illust != null) {
             val settings = LocalSettingsRepository.current
             val entries = buildIllustDetailMoreMenuEntries(

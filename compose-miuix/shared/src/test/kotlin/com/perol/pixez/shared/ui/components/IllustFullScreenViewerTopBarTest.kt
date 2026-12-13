@@ -9,8 +9,8 @@ import com.perol.pixez.shared.data.model.MetaPageImageUrls
 import com.perol.pixez.shared.data.model.MetaSinglePage
 import com.perol.pixez.shared.ui.i18n.ZhCnStrings
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.ListView
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -111,7 +111,7 @@ class IllustFullScreenViewerTopBarTest {
             strings = strings,
         )
         assertEquals(strings.viewerModeHorizontal, horizontalTooltip)
-        assertEquals(MiuixIcons.HorizontalSplit, horizontalIcon)
+        assertEquals(MiuixIcons.Symbol.HorizontalSplit, horizontalIcon)
 
         // 当前是水平切页模式 -> 目标切换到垂直卷轴模式
         val (verticalTooltip, verticalIcon) = resolveViewerModeSwitchState(
@@ -119,6 +119,6 @@ class IllustFullScreenViewerTopBarTest {
             strings = strings,
         )
         assertEquals(strings.viewerModeVertical, verticalTooltip)
-        assertEquals(MiuixIcons.ListView, verticalIcon)
+        assertEquals(MiuixIcons.Symbol.ListView, verticalIcon)
     }
 }

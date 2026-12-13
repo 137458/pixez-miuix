@@ -27,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +56,6 @@ import com.perol.pixez.shared.ui.components.updatePrimaryCta
 import com.perol.pixez.shared.ui.components.UpdatePrimaryAction
 import com.perol.pixez.shared.ui.components.UpdateDownloadProgressSection
 import com.perol.pixez.shared.ui.components.runUpdatePrimaryAction
-import com.perol.pixez.shared.ui.components.BlurredBar
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.blurBackdropSource
@@ -74,16 +72,19 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import com.perol.pixez.shared.ui.mirrorInRtl
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -177,33 +178,28 @@ fun UpdateSettingScreen(
     val scrollProgress by scrollProgressState
 
     val backdrop = rememberBlurBackdrop()
-    val colorScheme = MiuixTheme.colorScheme
 
     Scaffold(
         topBar = {
-            val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
-            val titleColor = colorScheme.onSurface.copy(
-                alpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f),
-            )
-            BlurredBar(
+            GlassTopAppBar(
+                title = strings.settingUpdate,
+                modifier = Modifier.transitionTopBarOccluder(),
+                expandable = false,
+                isContentScrolled = lazyListState.canScrollBackward,
                 backdrop = backdrop,
+                progressiveBlur = backdrop != null,
                 scrollBehavior = topAppBarScrollBehavior,
-            ) {
-                SmallTopAppBar(
-                    title = strings.settingUpdate,
-                    scrollBehavior = topAppBarScrollBehavior,
-                    color = barColor,
-                    titleColor = titleColor,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = strings.back,
-                            )
-                        }
-                    },
-                )
-            }
+                titleAlpha = { ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                            contentDescription = strings.back,
+                            modifier = Modifier.mirrorInRtl(),
+                        )
+                    }
+                },
+            )
         },
     ) { innerPadding ->
         Box(

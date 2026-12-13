@@ -44,10 +44,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -155,7 +156,7 @@ private fun IllustDetailMetricsRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Show,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Show),
                 contentDescription = strings.views,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -172,7 +173,7 @@ private fun IllustDetailMetricsRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Favorites,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Favorites),
                 contentDescription = strings.bookmarks,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -189,7 +190,7 @@ private fun IllustDetailMetricsRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Recent,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
                 contentDescription = strings.publishDate,
                 modifier = Modifier.size(16.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -242,7 +243,7 @@ private fun IllustDetailArtistRow(
             )
         }
         Icon(
-            imageVector = MiuixIcons.Search,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
             contentDescription = strings.author,
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(18.dp),

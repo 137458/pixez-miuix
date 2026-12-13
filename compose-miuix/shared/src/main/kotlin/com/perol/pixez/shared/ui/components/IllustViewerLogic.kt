@@ -29,12 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.icon.symbol.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.symbol.ListView
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
 /**
  * 全屏查看器的纯逻辑与菜单装配：不持有 Compose 状态，可单独阅读与复用。
@@ -315,11 +312,11 @@ internal fun buildViewerShareInfo(
 internal fun resolveViewerModeSwitchState(
     isVerticalScrollMode: Boolean,
     strings: AppStrings,
-): Pair<String, ImageVector> {
+): Pair<String, VariableSymbol> {
     return if (isVerticalScrollMode) {
-        strings.viewerModeHorizontal to MiuixIcons.HorizontalSplit
+        strings.viewerModeHorizontal to MiuixIcons.Symbol.HorizontalSplit
     } else {
-        strings.viewerModeVertical to MiuixIcons.ListView
+        strings.viewerModeVertical to MiuixIcons.Symbol.ListView
     }
 }
 
@@ -352,7 +349,7 @@ internal fun buildViewerMoreMenuGroups(
     listOf(
         ViewerMoreMenuRow(
             text = strings.menuCopyImage,
-            icon = MiuixIcons.Copy,
+            icon = GlassMenuIcons.copy,
             onClick = {
                 triggerViewerCopyImage(
                     illust = illust,
@@ -366,7 +363,7 @@ internal fun buildViewerMoreMenuGroups(
         ),
         ViewerMoreMenuRow(
             text = strings.menuCopyLink,
-            icon = MiuixIcons.Link,
+            icon = GlassMenuIcons.link,
             onClick = {
                 triggerViewerCopyLink(
                     illust = illust,
@@ -381,7 +378,7 @@ internal fun buildViewerMoreMenuGroups(
     listOf(
         ViewerMoreMenuRow(
             text = strings.share,
-            icon = MiuixIcons.Share,
+            icon = GlassMenuIcons.share,
             onClick = {
                 triggerViewerShare(
                     illust = illust,
@@ -394,7 +391,7 @@ internal fun buildViewerMoreMenuGroups(
         ),
         ViewerMoreMenuRow(
             text = strings.menuSauceNao,
-            icon = MiuixIcons.Search,
+            icon = GlassMenuIcons.search,
             onClick = {
                 triggerViewerSauceNao(
                     illust = illust,

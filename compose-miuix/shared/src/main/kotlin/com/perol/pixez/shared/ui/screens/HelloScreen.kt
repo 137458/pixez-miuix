@@ -35,15 +35,16 @@ import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.AddCircle
-import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.AddCircle
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 
@@ -83,16 +84,16 @@ fun HelloScreen(
         backdrop = backdrop,
         scrollBehavior = scrollBehavior,
         actions = {
-            IconButton(
+            GlassIconButton(
                 onClick = triggerManualRefresh,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                     contentDescription = strings.refresh,
                 )
             }
             if (isLoggedIn == false) {
-                IconButton(
+                GlassIconButton(
                     onClick = onLoginClick,
                     modifier = Modifier.containerTransitionBounds(
                         config = Config.Login,
@@ -101,13 +102,13 @@ fun HelloScreen(
                     ),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Contacts,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Contacts),
                         contentDescription = strings.goLogin,
                     )
                 }
             }
             if (isLoggedIn == true) {
-                IconButton(
+                GlassIconButton(
                     onClick = onRecomUserClick,
                     modifier = Modifier.containerTransitionBounds(
                         config = Config.RecomUserList,
@@ -116,14 +117,14 @@ fun HelloScreen(
                     ),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.AddCircle,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.AddCircle),
                         contentDescription = strings.recomUserTitle,
                     )
                 }
                 val currentUser = user
                 val targetUserId = currentUser?.userId?.toLongOrNull()
                 if (currentUser != null && targetUserId != null) {
-                    IconButton(
+                    GlassIconButton(
                         onClick = { onUserClick(targetUserId) },
                         modifier = Modifier.containerTransitionBounds(
                             config = Config.UserDetail(targetUserId),
@@ -142,7 +143,7 @@ fun HelloScreen(
                     }
                 }
             }
-            IconButton(
+            GlassIconButton(
                 onClick = onNovelBrowseClick,
                 modifier = Modifier.containerTransitionBounds(
                     config = Config.Novel,
@@ -151,11 +152,11 @@ fun HelloScreen(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Notes,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Notes),
                     contentDescription = strings.novelBrowseTitle,
                 )
             }
-            IconButton(
+            GlassIconButton(
                 onClick = onSettingsClick,
                 modifier = Modifier.containerTransitionBounds(
                     config = Config.Settings,
@@ -164,7 +165,7 @@ fun HelloScreen(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Settings,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Settings),
                     contentDescription = strings.tabSettings,
                 )
             }

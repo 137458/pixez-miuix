@@ -29,10 +29,11 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.ExpandLess
-import top.yukonga.miuix.kmp.icon.extended.ExpandMore
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -95,7 +96,7 @@ fun BookTagScreen(
                 enabled = !isAdding && !isReordering,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Add,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                     contentDescription = strings.btnAdd,
                 )
             }
@@ -152,7 +153,7 @@ fun BookTagScreen(
                                             enabled = index > 0 && !isReordering,
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.ExpandLess,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandLess),
                                                 contentDescription = strings.bookTagsMoveUp,
                                             )
                                         }
@@ -171,7 +172,7 @@ fun BookTagScreen(
                                             enabled = index < bookTags.lastIndex && !isReordering,
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.ExpandMore,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandMore1),
                                                 contentDescription = strings.bookTagsMoveDown,
                                             )
                                         }
@@ -183,7 +184,7 @@ fun BookTagScreen(
                                             enabled = !isReordering,
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.Delete,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                                 contentDescription = strings.btnDelete,
                                             )
                                         }

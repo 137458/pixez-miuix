@@ -21,7 +21,7 @@ Rilis saat ini: `0.9.111.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih ba
 
 ## Tentang Repositori Ini
 
-PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 421 berkas Kotlin, termasuk 89 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc02, COUI 17.0.1-alpha1, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
+PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 421 berkas Kotlin, termasuk 89 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc06, COUI 17.0.1-alpha1, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
 
 Komponen utama:
 
@@ -29,7 +29,7 @@ Komponen utama:
 - Ktor Client: login OAuth2 PKCE, pembaruan token otomatis dengan pencobaan ulang permintaan asli, dan dukungan multi-akun.
 - SQLDelight untuk basis data lokal; Coil 3 untuk pemuatan gambar.
 - Jaringan: resolusi DoH dengan cadangan DNS sistem dan pemutus sirkuit lima menit. Sumber gambar dapat memakai host bawaan, host mirror, atau host kustom.
-- Bilah bawah mengapung dengan lima tab: Rekomendasi, Pencarian, Peringkat, Feed, dan Spotlight (tema ColorOS memisahkan Pencarian ke tombol kanan). Bilah ini mendukung rendering Liquid Glass dan otomatis kembali ke blur bila `RuntimeShader` tidak tersedia.
+- Bilah bawah mengapung dengan lima tab: Rekomendasi, Pencarian, Peringkat, Feed, dan Spotlight (tema ColorOS memisahkan Pencarian ke tombol kanan). Tema HyperOS memakai bilah atas dan bawah bergaya kaca dari MIUIX serta ikon Symbol. Geser bilah bawah untuk berpindah tab. Di Android 12, bilah bawah memakai latar buram tanpa efek kaca.
 - Profil seniman mendukung header yang dapat dilipat dengan bilah tab menempel di kedua tema; opsi berfrekuensi rendah diringkas di Pengaturan Lainnya.
 - Novel: pencarian dalam aplikasi, penjelajahan detail, dan pembaca dengan rendering teks kaya (ilustrasi tersemat, penanda bab, dan tautan halaman); bookmark, riwayat bacaan, dan komentar.
 - Feed mengikuti menyertakan daftar pantauan serial manga; serial dapat dipantau atau batal dipantau langsung dari halaman serial.

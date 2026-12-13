@@ -8,15 +8,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -49,7 +50,7 @@ internal fun LoadingPlaceholder(
 internal fun EmptyPlaceholder(
     message: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector = MiuixIcons.Search,
+    icon: VariableSymbol = MiuixIcons.Symbol.Search,
 ) {
     Box(
         modifier = modifier.fillMaxSize().padding(24.dp),
@@ -60,7 +61,7 @@ internal fun EmptyPlaceholder(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = icon,
+                painter = rememberSymbolPainter(icon),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -90,7 +91,7 @@ internal fun ErrorPlaceholder(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Report,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Report),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.error,
             )

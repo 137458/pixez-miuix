@@ -42,8 +42,9 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Report
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 
@@ -118,7 +119,7 @@ internal fun SauceNaoBottomSheet(
                             modifier = Modifier.padding(16.dp),
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Report,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Report),
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.error,
                                 modifier = Modifier.size(40.dp),
@@ -294,7 +295,7 @@ private fun SauceNaoResultCard(
             }
 
             Icon(
-                imageVector = MiuixIcons.ChevronForward,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp),

@@ -30,12 +30,23 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Blocklist
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Share
-import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.symbol.toImageVector
+
+/** GlassPopupItem 需要静态向量，详情页和阅读器共用同一组图标。 */
+internal object GlassMenuIcons {
+    val copy = MiuixIcons.Symbol.Copy.toImageVector()
+    val show = MiuixIcons.Symbol.Show.toImageVector()
+    val link = MiuixIcons.Symbol.Link.toImageVector()
+    val share = MiuixIcons.Symbol.Share.toImageVector()
+    val search = MiuixIcons.Symbol.Search.toImageVector()
+    val blocklist = MiuixIcons.Symbol.Blocklist.toImageVector()
+}
 
 /**
  * 玻璃菜单的单行条目：文案 + 图标 + 点击动作。
@@ -89,7 +100,7 @@ internal fun buildIllustDetailMoreMenuEntries(
             rows = listOf(
                 IllustDetailMoreMenuRow(
                     text = strings.menuCopyInfo,
-                    icon = MiuixIcons.Copy,
+                    icon = GlassMenuIcons.copy,
                     onClick = {
                         val text = buildIllustCopyInfo(illust, copyInfoTemplate)
                         runClipboardShare(
@@ -101,7 +112,7 @@ internal fun buildIllustDetailMoreMenuEntries(
                 ),
                 IllustDetailMoreMenuRow(
                     text = strings.menuCopyImage,
-                    icon = MiuixIcons.Show,
+                    icon = GlassMenuIcons.show,
                     onClick = {
                         coroutineScope.launch {
                             suspendRunClipboardShare(
@@ -124,7 +135,7 @@ internal fun buildIllustDetailMoreMenuEntries(
                 ),
                 IllustDetailMoreMenuRow(
                     text = strings.menuCopyLink,
-                    icon = MiuixIcons.Link,
+                    icon = GlassMenuIcons.link,
                     onClick = {
                         val link = buildIllustShareLink(illust)
                         runClipboardShare(
@@ -142,7 +153,7 @@ internal fun buildIllustDetailMoreMenuEntries(
             rows = listOf(
                 IllustDetailMoreMenuRow(
                     text = strings.share,
-                    icon = MiuixIcons.Share,
+                    icon = GlassMenuIcons.share,
                     onClick = {
                         val link = buildIllustShareLink(illust)
                         runClipboardShare(
@@ -154,14 +165,14 @@ internal fun buildIllustDetailMoreMenuEntries(
                 ),
                 IllustDetailMoreMenuRow(
                     text = strings.openInBrowser,
-                    icon = MiuixIcons.Link,
+                    icon = GlassMenuIcons.link,
                     onClick = {
                         openSafeUrl(buildIllustShareLink(illust), strings, onError = { onToast(ToastData(it, ToastType.Error)) })
                     },
                 ),
                 IllustDetailMoreMenuRow(
                     text = strings.menuSauceNao,
-                    icon = MiuixIcons.Search,
+                    icon = GlassMenuIcons.search,
                     onClick = {
                         val imgUrl = illust.imageUrls.medium.ifEmpty { illust.imageUrls.large }
                         val sauceUrl = buildSauceNaoUrl(imgUrl)
@@ -177,7 +188,7 @@ internal fun buildIllustDetailMoreMenuEntries(
                 rows = listOf(
                     IllustDetailMoreMenuRow(
                         text = strings.menuBanWork,
-                        icon = MiuixIcons.Blocklist,
+                        icon = GlassMenuIcons.blocklist,
                         onClick = {
                             coroutineScope.launch {
                                 suspendRunCatchingNonCancel {
@@ -194,7 +205,7 @@ internal fun buildIllustDetailMoreMenuEntries(
                     ),
                     IllustDetailMoreMenuRow(
                         text = strings.menuBanUser,
-                        icon = MiuixIcons.Blocklist,
+                        icon = GlassMenuIcons.blocklist,
                         onClick = {
                             coroutineScope.launch {
                                 suspendRunCatchingNonCancel {

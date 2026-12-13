@@ -73,14 +73,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.icon.extended.Show
-import top.yukonga.miuix.kmp.icon.extended.Stopwatch
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Report
+import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 下载任务页：展示全部 / 运行中 / 完成 / 失败四类下载任务，
@@ -167,7 +168,7 @@ fun DownloadTaskScreen(
                     enabled = !isBatchProcessing,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.More,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                         contentDescription = strings.menuMoreActions,
                     )
                 }
@@ -213,7 +214,7 @@ fun DownloadTaskScreen(
                                 EmptyPlaceholder(
                                     message = selectedFilter.emptyMessage(),
                                     modifier = Modifier.weight(1f),
-                                    icon = MiuixIcons.Download,
+                                    icon = MiuixIcons.Symbol.Download,
                                 )
                             } else {
                                 LazyColumn(
@@ -512,7 +513,7 @@ private fun DownloadTaskItem(
                     },
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Show,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Show),
                         contentDescription = strings.downloadTaskShowInFolder,
                         tint = MiuixTheme.colorScheme.primary,
                     )
@@ -523,7 +524,7 @@ private fun DownloadTaskItem(
                 enabled = task.status == DownloadStatus.Failed && !isProcessing,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Refresh,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                     contentDescription = strings.retry,
                     tint = MiuixTheme.colorScheme.primary,
                 )
@@ -533,7 +534,7 @@ private fun DownloadTaskItem(
                 enabled = !isProcessing,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Delete,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                     contentDescription = strings.btnDelete,
                     tint = MiuixTheme.colorScheme.error,
                 )
@@ -563,28 +564,28 @@ private fun StatusIcon(
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     when (status) {
         DownloadStatus.Success -> Icon(
-            imageVector = MiuixIcons.Ok, // 完成：用 Ok 语义最接近
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok), // 完成：用 Ok 语义最接近
             contentDescription = strings.downloadStatusSuccess,
             modifier = modifier,
             tint = MiuixTheme.colorScheme.primary,
         )
 
         DownloadStatus.Failed -> Icon(
-            imageVector = MiuixIcons.Report, // 错误：用 Report 语义最接近
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Report), // 错误：用 Report 语义最接近
             contentDescription = strings.downloadStatusFailed,
             modifier = modifier,
             tint = MiuixTheme.colorScheme.error,
         )
 
         DownloadStatus.Downloading -> Icon(
-            imageVector = MiuixIcons.Download,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
             contentDescription = strings.downloadStatusDownloading,
             modifier = modifier,
             tint = MiuixTheme.colorScheme.primary,
         )
 
         DownloadStatus.Pending -> Icon(
-            imageVector = MiuixIcons.Stopwatch, // 等待中：用 Stopwatch 语义最接近
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Stopwatch), // 等待中：用 Stopwatch 语义最接近
             contentDescription = strings.downloadStatusPending,
             modifier = modifier,
             tint = MiuixTheme.colorScheme.onSurface,

@@ -64,15 +64,16 @@ import io.github.aakira.napier.Napier
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * Pixivision Spotlight 原生特辑阅读详情页。
@@ -168,20 +169,20 @@ fun SpotlightDetailScreen(
         onBack = onBack,
         actions = {
             top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.refresh) {
-                IconButton(onClick = triggerManualRefresh) {
+                GlassIconButton(onClick = triggerManualRefresh) {
                     Icon(
-                        imageVector = MiuixIcons.Refresh,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                         contentDescription = strings.refresh,
                     )
                 }
             }
             top.yukonga.miuix.kmp.basic.TooltipBox(text = strings.menuMoreActions) {
-                IconButton(
+                GlassIconButton(
                     onClick = { showMoreMenu = !showMoreMenu },
                     modifier = Modifier.onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.More,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                         contentDescription = strings.menuMoreActions,
                     )
                 }
@@ -343,7 +344,7 @@ fun SpotlightDetailScreen(
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Icon(
-                                        imageVector = MiuixIcons.More,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                                         contentDescription = strings.openInBrowser,
                                         tint = MiuixTheme.colorScheme.primary,
                                     )
