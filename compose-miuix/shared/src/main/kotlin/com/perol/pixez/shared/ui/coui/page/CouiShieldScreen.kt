@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
+import com.itos.coui.dialog.InputDialog
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -33,7 +35,6 @@ import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
-import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.core.CouiRadioOptionRow
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
@@ -407,7 +408,7 @@ private fun <T> CouiShieldChips(
     }
 }
 
-/** 添加屏蔽标签弹窗：输入框统一走 CouiTextInput，与全仓其它输入框保持同一观感。 */
+/** 添加屏蔽标签弹窗：采用 COUI 原生 [InputDialog] 承载输入与清除操作。 */
 @Composable
 private fun CouiAddBanTagDialog(
     isAdding: Boolean,
@@ -415,14 +416,17 @@ private fun CouiAddBanTagDialog(
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
-    var name by remember { mutableStateOf("") }
+    val tagState = rememberTextFieldState()
 
-    Dialog(
+    InputDialog(
+        state = tagState,
         onDismissRequest = { if (!isAdding) onDismiss() },
         visible = true,
         material = couiDialogMaterialOrNull(),
         title = strings.shieldAddTagTitle,
         message = strings.shieldAddTagSummary,
+        placeholder = strings.tags,
+        clearContentDescription = strings.actionClear,
         placement = couiDialogPlacement(),
         confirmAction = CouiDialogAction(
             text = if (isAdding) strings.btnAdding else strings.btnAdd,
@@ -430,7 +434,7 @@ private fun CouiAddBanTagDialog(
             style = CouiDialogActionStyle.Primary,
             colors = couiPrimaryActionColors(),
             onClick = {
-                val trimmed = name.trim()
+                val trimmed = tagState.text.toString().trim()
                 if (trimmed.isNotBlank()) onConfirm(trimmed)
             },
         ),
@@ -438,26 +442,5 @@ private fun CouiAddBanTagDialog(
             text = strings.cancel,
             onClick = { if (!isAdding) onDismiss() },
         ),
-    ) {
-        CouiShieldInputField(
-            value = name,
-            placeholder = strings.tags,
-            onValueChange = { name = it },
-        )
-    }
-}
-
-/** 弹窗输入框：COUI 容器底色 + 胶囊圆角。 */
-@Composable
-private fun CouiShieldInputField(
-    value: String,
-    placeholder: String,
-    onValueChange: (String) -> Unit,
-) {
-    CouiTextInput(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = placeholder,
-        modifier = Modifier.fillMaxWidth(),
     )
 }

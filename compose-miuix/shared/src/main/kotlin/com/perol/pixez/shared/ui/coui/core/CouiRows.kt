@@ -173,7 +173,7 @@ internal fun CouiDropdownIndicator(
     }
 }
 
-/** 开关行：整行可点，滑块只绘制。 */
+/** 开关行：整行可点，滑块只绘制（可选透传库 Switch 的加载态）。 */
 @Composable
 internal fun CouiToggleRow(
     title: String,
@@ -182,6 +182,8 @@ internal fun CouiToggleRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    loading: Boolean = false,
+    loadingDescription: String? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
     val source = remember { MutableInteractionSource() }
@@ -194,11 +196,11 @@ internal fun CouiToggleRow(
                 value = checked,
                 interactionSource = source,
                 indication = null,
-                enabled = enabled,
+                enabled = enabled && !loading,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = source, enabled = enabled, list = true),
+            .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = source, enabled = enabled && !loading, list = true),
         enabled = enabled,
         title = { CouiItemTitle(text = title, enabled = enabled, colors = colors) },
         summary = summaryContent,
@@ -208,6 +210,8 @@ internal fun CouiToggleRow(
                 onCheckedChange = null,
                 enabled = enabled,
                 interactionSource = source,
+                loading = loading,
+                loadingDescription = loadingDescription,
             )
         },
     )

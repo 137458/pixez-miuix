@@ -1,8 +1,6 @@
 package com.perol.pixez.shared.ui.coui.core
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +9,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.itos.coui.effect.couiButtonFeedback
-import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -43,7 +40,7 @@ internal fun CouiErrorMessage(error: Throwable?): String {
     return error?.let { PixivApiErrorFormatter.format(it, strings) } ?: strings.retry
 }
 
-/** 胶囊文字按钮：官方库没有通用按钮组件，这里用主题色 + 库内按压反馈平替。 */
+/** 胶囊文字按钮：委托 COUI 原生 [Button]，保留主题种子主色与次要容器色。 */
 @Composable
 internal fun CouiTextButton(
     text: String,
@@ -51,33 +48,31 @@ internal fun CouiTextButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     filled: Boolean = true,
-    horizontalPadding: Dp = 20.dp,
+    @Suppress("UNUSED_PARAMETER") horizontalPadding: Dp = 20.dp,
 ) {
-    val source = remember { MutableInteractionSource() }
-    val scheme = CouiTheme.colorScheme
-    Row(
-        modifier = modifier
-            .clip(CouiCapsuleShape)
-            .background(if (filled) scheme.accent else scheme.container)
-            .couiButtonFeedback(dark = CouiTheme.isDark, interactionSource = source, enabled = enabled, list = false)
-            .clickable(
-                interactionSource = source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = horizontalPadding, vertical = 8.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            kind = CouiTextKind.ItemValue,
-            color = if (filled) scheme.onAccent else scheme.accent,
-            textAlign = TextAlign.Center,
+    val dark = CouiTheme.isDark
+    val scheme = CouiTheme.colorSchemeFor(dark)
+    val style = if (filled) CouiButtonStyle.Primary else CouiButtonStyle.Secondary
+    val colors = if (filled) {
+        CouiButtonDefaults.primaryColors(scheme.accent).copy(
+            content = scheme.onAccent,
+            disabledContent = scheme.onAccent.copy(alpha = 0.6f),
+        )
+    } else {
+        CouiButtonDefaults.secondaryColors(dark = dark).copy(
+            surface = scheme.container,
+            content = scheme.accent,
         )
     }
+    Button(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        dark = dark,
+        style = style,
+        colors = colors,
+    )
 }
 
 /**

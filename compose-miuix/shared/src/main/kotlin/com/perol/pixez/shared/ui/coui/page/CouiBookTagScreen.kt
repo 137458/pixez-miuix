@@ -3,6 +3,7 @@ package com.perol.pixez.shared.ui.coui.page
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
+import com.itos.coui.dialog.InputDialog
 import com.itos.coui.layout.Item
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
@@ -22,7 +24,6 @@ import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
-import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.core.CouiItemSummary
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
@@ -199,28 +200,31 @@ private fun CouiBookTagRow(
     )
 }
 
-/** 添加标签弹窗：输入框统一走 CouiTextInput，与全仓其它输入框保持同一观感。 */
+/** 添加标签弹窗：采用 COUI 原生 [InputDialog] 承载输入与清除交互。 */
 @Composable
 private fun CouiBookTagAddDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
-    var name by remember { mutableStateOf("") }
+    val nameState = rememberTextFieldState()
 
-    Dialog(
+    InputDialog(
+        state = nameState,
         onDismissRequest = onDismiss,
         visible = true,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogAddTag,
         message = strings.dialogAddTagSummary,
+        placeholder = strings.tags,
+        clearContentDescription = strings.actionClear,
         placement = couiDialogPlacement(),
         confirmAction = CouiDialogAction(
             text = strings.btnAdd,
             style = CouiDialogActionStyle.Primary,
             colors = couiPrimaryActionColors(),
             onClick = {
-                val trimmed = name.trim()
+                val trimmed = nameState.text.toString().trim()
                 if (trimmed.isNotBlank()) onConfirm(trimmed)
             },
         ),
@@ -228,12 +232,5 @@ private fun CouiBookTagAddDialog(
             text = strings.cancel,
             onClick = onDismiss,
         ),
-    ) {
-        CouiTextInput(
-            value = name,
-            onValueChange = { name = it },
-            placeholder = strings.tags,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    )
 }

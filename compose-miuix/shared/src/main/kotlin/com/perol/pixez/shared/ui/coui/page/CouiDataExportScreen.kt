@@ -1,23 +1,19 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
-import com.itos.coui.dialog.Dialog
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.Text
+import com.itos.coui.dialog.InputDialog
+import com.itos.coui.dialog.LoadingDialog
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.ui.LocalHistoryRepository
 import com.perol.pixez.shared.ui.LocalMuteRepository
@@ -26,7 +22,6 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
-import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
@@ -174,9 +169,19 @@ internal fun CouiDataExportScreen(
             },
         )
     }
+
+    if (isProcessing) {
+        LoadingDialog(
+            visible = true,
+            message = strings.loading,
+            onDismissRequest = {},
+            material = couiDialogMaterialOrNull(),
+            dismissOnClickOutside = false,
+        )
+    }
 }
 
-/** 路径输入弹窗：输入框统一走 CouiTextInput，圆角与内边距与其它输入框一致。 */
+/** 路径输入弹窗：采用 COUI 原生 [InputDialog] 承载路径输入与清除操作。 */
 @Composable
 private fun CouiPathInputDialog(
     operation: CouiPendingOperation,
@@ -186,55 +191,38 @@ private fun CouiPathInputDialog(
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
-    val scheme = CouiTheme.colorScheme
     val actionStr = if (operation.action == CouiExportAction.Export) {
         strings.dataExportActionExport
     } else {
         strings.dataExportActionImport
     }
     val typeStr = operation.type.couiTitle(strings)
-    var path by remember(dialogKey) { mutableStateOf(operation.type.couiDefaultFileName()) }
+    val pathState = key(dialogKey) {
+        rememberTextFieldState(initialText = operation.type.couiDefaultFileName())
+    }
 
-    Dialog(
+    InputDialog(
+        state = pathState,
         onDismissRequest = onDismiss,
         visible = true,
         material = couiDialogMaterialOrNull(),
         title = "$typeStr - $actionStr",
         message = strings.dataExportPathDialogSummary.format(actionStr),
+        placeholder = strings.dataExportFilePath,
+        clearContentDescription = strings.actionClear,
         placement = couiDialogPlacement(),
         confirmAction = CouiDialogAction(
             text = if (isProcessing) strings.loading else strings.confirm,
-            enabled = path.isNotBlank() && !isProcessing,
+            enabled = pathState.text.isNotBlank() && !isProcessing,
             style = CouiDialogActionStyle.Primary,
             colors = couiPrimaryActionColors(),
-            onClick = { onConfirm(path) },
+            onClick = { onConfirm(pathState.text.toString()) },
         ),
         dismissAction = CouiDialogAction(
             text = strings.cancel,
             onClick = onDismiss,
         ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-        ) {
-            Text(
-                text = strings.dataExportFilePath,
-                kind = CouiTextKind.ItemSummary,
-                color = scheme.onSurfaceVariant,
-            )
-            CouiTextInput(
-                value = path,
-                onValueChange = { path = it },
-                shape = RoundedCornerShape(12.dp),
-                containerColor = scheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-            )
-        }
-    }
+    )
 }
 
 private enum class CouiExportAction {

@@ -20,10 +20,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
+import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiContentColor
 import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
 
@@ -152,28 +156,24 @@ internal fun CouiTextAction(
     }
 }
 
-/** COUI 内联文本按钮：官方胶囊形状与 40dp 高触区，无底色，按下走库的按压蒙层，用于重试与占位动作。 */
+/** COUI 内联文本按钮：委托 COUI 原生透明胶囊 [Button]，用于重试与占位动作。 */
 @Composable
-internal fun CouiTextActionButton(text: String, onClick: () -> Unit) {
+internal fun CouiTextActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = CouiTheme.isDark
     val pageColors = CouiPageDefaults.themeColors()
-    val pressInteraction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(CouiCapsuleShape)
-            .couiPressFeedback(pressInteraction, list = false)
-            .clickable(
-                interactionSource = pressInteraction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = text,
-            kind = CouiTextKind.ItemTitle,
-            color = pageColors.accent,
-        )
-    }
+    Button(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        dark = dark,
+        style = CouiButtonStyle.Transparent,
+        colors = CouiButtonDefaults.transparentColors(dark = dark).copy(
+            content = pageColors.accent,
+            disabledContent = pageColors.disabled,
+        ),
+    )
 }
