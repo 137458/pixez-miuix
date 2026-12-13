@@ -47,8 +47,14 @@ class HelloFeedStateTest {
         )
         assertNull(undecided, "静默恢复期间登录态必须保持未决")
 
-        // 复刻算子 LaunchedEffect 早退（HelloFeedState.kt:198）：未决时不调用 loadFirst。
-        if (undecided != null) state.loadFirst()
+        val undecidedTransition = resolveFeedAccountTransition(
+            isLoggedIn = undecided,
+            currentAccountId = null,
+            loadedAccountId = null,
+            accountResolved = false,
+        )
+        assertEquals(FeedAccountTransition.Wait, undecidedTransition, "登录态未决时页面迁移必须等待")
+        if (undecidedTransition != FeedAccountTransition.Wait) state.loadFirst()
 
         assertNull(state.filteredIllusts, "登录态未判定时不应有列表")
         assertTrue(requested.isEmpty(), "登录态未判定时不得发起请求")
@@ -74,7 +80,14 @@ class HelloFeedStateTest {
         )
         assertEquals(true, decided, "持有完整凭证应判定为已登录")
 
-        if (decided != null) state.loadFirst()
+        val decidedTransition = resolveFeedAccountTransition(
+            isLoggedIn = decided,
+            currentAccountId = "100",
+            loadedAccountId = null,
+            accountResolved = false,
+        )
+        assertEquals(FeedAccountTransition.Initialize, decidedTransition, "首次读到账户时应建立基线并加载首屏")
+        if (decidedTransition != FeedAccountTransition.Wait) state.loadFirst()
 
         assertEquals(listOf<String?>(null), requested, "判定完成后必须以 null 游标发起首屏请求")
         assertEquals(1, state.generation, "首屏加载应推进代数")
