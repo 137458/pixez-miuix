@@ -194,7 +194,7 @@ class DownloadRepositoryTest {
 
         val file = File(savedPath)
         assertTrue(file.exists())
-        assertEquals("SubdirArtist_4321", file.parentFile.name)
+        assertEquals("SubdirArtist_4321", requireNotNull(file.parentFile).name)
     }
 
     @Test

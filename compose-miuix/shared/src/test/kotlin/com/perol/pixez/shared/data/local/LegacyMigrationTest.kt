@@ -41,7 +41,7 @@ class LegacyMigrationTest {
     /** 在测试根目录构造一个旧 v1 结构的数据库文件（缺 1.sqm 新增列，user_version 保持 0）。 */
     private fun createLegacyV1Database(fileName: String, legacyDdl: List<String>) {
         val dbFile = File(File(testRoot, "databases"), fileName)
-        dbFile.parentFile.mkdirs()
+        requireNotNull(dbFile.parentFile).mkdirs()
         val driver = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
         legacyDdl.forEach { driver.execute(null, it, 0, null) }
         driver.close()
