@@ -30,11 +30,9 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -61,7 +59,6 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,7 +85,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
  * 支持点击跳转作品详情、重试失败任务、删除单条任务、清空已完成任务。
  *
  * 运行中任务列表随下载事件流自动刷新，以跟踪下载状态变化。
- * 为避免筛选切换或事件刷新导致全量重组，任务按当前标签加载一次，再通过 [derivedStateOf] 按筛选条件派生子列表。
+ * 先按标签查询再限制返回条数，避免其他状态的新记录挤掉当前标签下的旧任务。
  */
 @Composable
 fun DownloadTaskScreen(
@@ -119,31 +116,7 @@ fun DownloadTaskScreen(
 
     val coroutineScope = rememberCoroutineScope()
 
-    // 按当前标签加载任务（运行中标签仅查运行中/待处理任务）；刷新由下载仓库的任务事件流触发。
-    val state = produceState<Result<List<DownloadTaskHistory>>?>(
-        initialValue = null,
-        downloadHistoryRepository,
-        selectedFilter,
-        refreshToken,
-        retryCount,
-    ) {
-        // 在 IO 线程执行数据库查询，避免主线程被 SQLite 阻塞。
-        // 运行中 Tab 仅查运行中/待处理任务，缩小查询面（对应 TaskFilter.Running.matches）。
-        value = suspendRunCatchingNonCancel {
-            withContext(Dispatchers.Default) {
-                if (selectedFilter == TaskFilter.Running) {
-                    downloadHistoryRepository.getTasksByStatus(DownloadStatus.Downloading) +
-                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Pending)
-                } else {
-                    downloadHistoryRepository.getAllTasks()
-                }
-            }
-        }
-    }
-
-    // 通过 derivedStateOf 派生筛选后的列表：只有当底层数据或筛选条件真正改变时才会触发重组，
-    // 避免运行中轮询每秒导致全量列表重组。
-    val filteredTasks by remember(selectedFilter) { derivedStateOf { state.value?.getOrNull()?.filter(selectedFilter::matches) } }
+    val state = rememberDownloadTasks(downloadHistoryRepository, selectedFilter, refreshToken, retryCount)
 
     // P-5：收集下载仓库的任务状态变更事件驱动刷新，替代秒级全表轮询。
     LaunchedEffect(downloadRepository) {
@@ -209,7 +182,7 @@ fun DownloadTaskScreen(
                     null -> LoadingPlaceholder(modifier = Modifier.weight(1f))
                     else -> when {
                         result.isSuccess -> {
-                            val tasks = filteredTasks.orEmpty()
+                            val tasks = result.getOrThrow()
                             if (tasks.isEmpty()) {
                                 EmptyPlaceholder(
                                     message = selectedFilter.emptyMessage(),
@@ -299,42 +272,8 @@ fun DownloadTaskScreen(
                         isBatchProcessing = true
                         coroutineScope.launch {
                             try {
-                                // 在后台线程查询所有失败任务；没有失败任务时给出明确提示，避免误导性成功文案。
-                                val failedTasks = suspendRunCatchingNonCancel {
-                                    withContext(Dispatchers.Default) {
-                                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Failed)
-                                    }
-                                }.getOrDefault(emptyList())
-                                if (failedTasks.isEmpty()) {
-                                    toastSink(ToastData(strings.downloadTaskEmptyFailed, ToastType.Normal))
-                                    return@launch
-                                }
-
-                                // 逐个重试；单个失败不影响其他任务。
-                                var successCount = 0
-                                var failureCount = 0
-                                failedTasks.forEach { task ->
-                                    suspendRunCatchingNonCancel { downloadRepository.retry(task) }
-                                        .onSuccess { successCount++ }
-                                        .onFailure { failureCount++ }
-                                }
-                                toastSink(
-                                    when {
-                                        failureCount == 0 ->
-                                            ToastData(strings.downloadTaskRetrySuccess, ToastType.Success)
-
-                                        successCount == 0 ->
-                                            ToastData(strings.downloadTaskRetryFailed.format("$failureCount"), ToastType.Error)
-
-                                        else ->
-                                            ToastData("${strings.downloadTaskRetrySuccess} ($successCount), ${strings.downloadTaskRetryFailed.format("$failureCount")}", ToastType.Normal)
-                                    },
-                                )
+                                toastSink(retryFailedDownloads(downloadHistoryRepository, downloadRepository, strings))
                                 refreshToken++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                toastSink(ToastData(strings.downloadTaskRetryFailed.format(PixivApiErrorFormatter.format(e, strings)), ToastType.Error))
                             } finally {
                                 isBatchProcessing = false
                             }
@@ -357,31 +296,8 @@ fun DownloadTaskScreen(
                         isBatchProcessing = true
                         coroutineScope.launch {
                             try {
-                                // 在后台线程查询所有已完成任务；没有已完成任务时给出明确提示，避免误导性成功文案。
-                                val completedTasks = suspendRunCatchingNonCancel {
-                                    withContext(Dispatchers.Default) {
-                                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Success)
-                                    }
-                                }.getOrDefault(emptyList())
-                                if (completedTasks.isEmpty()) {
-                                    toastSink(ToastData(strings.downloadTaskEmptyCompleted, ToastType.Normal))
-                                    return@launch
-                                }
-
-                                // 数据库暂无按状态删除接口，逐条在后台线程删除。
-                                completedTasks.forEach { task ->
-                                    suspendRunCatchingNonCancel {
-                                        withContext(Dispatchers.Default) {
-                                            downloadHistoryRepository.deleteTask(task.id)
-                                        }
-                                    }
-                                }
-                                toastSink(ToastData(strings.downloadTaskClearedCompleted, ToastType.Success))
+                                toastSink(clearCompletedDownloads(downloadHistoryRepository, strings))
                                 refreshToken++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                toastSink(actionFailureToast(strings.btnDelete, e, strings))
                             } finally {
                                 isBatchProcessing = false
                             }
@@ -432,18 +348,6 @@ internal fun TaskFilter.emptyMessage(): String {
         TaskFilter.Completed -> strings.downloadTaskEmptyCompleted
         TaskFilter.Failed -> strings.downloadTaskEmptyFailed
     }
-}
-
-/**
- * 判断一条历史记录是否匹配当前筛选条件（exhaustive when）。
- *
- * 「运行中」同时包含正在下载与等待中的任务，避免 Pending 任务在分类视图中不可见。
- */
-internal fun TaskFilter.matches(task: DownloadTaskHistory): Boolean = when (this) {
-    TaskFilter.All -> true
-    TaskFilter.Running -> task.status == DownloadStatus.Downloading || task.status == DownloadStatus.Pending
-    TaskFilter.Completed -> task.status == DownloadStatus.Success
-    TaskFilter.Failed -> task.status == DownloadStatus.Failed
 }
 
 /**

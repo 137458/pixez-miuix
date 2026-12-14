@@ -41,6 +41,7 @@ import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.DownloadTaskHistory
 import com.perol.pixez.shared.ui.LocalDownloadHistoryRepository
+import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
@@ -54,6 +55,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiSecondaryScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
+import com.perol.pixez.shared.ui.screens.runDownloadHistoryAction
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.launch
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
@@ -73,6 +75,7 @@ internal fun CouiDownloadHistoryScreen(
     val repository = LocalDownloadHistoryRepository.current
     val strings = LocalStrings.current
     val coroutineScope = rememberCoroutineScope()
+    val toastSink = LocalToastSink.current
 
     var retryCount by rememberSaveable { mutableIntStateOf(0) }
     var refreshToken by rememberSaveable { mutableIntStateOf(0) }
@@ -139,9 +142,10 @@ internal fun CouiDownloadHistoryScreen(
                         onClick = { onIllustClick(task.illustId) },
                         onDelete = {
                             coroutineScope.launch {
-                                suspendRunCatchingNonCancel {
+                                val deleted = runDownloadHistoryAction(strings.btnDelete, strings, toastSink) {
                                     repository.deleteTask(task.id)
-                                }.onSuccess { refreshToken++ }
+                                }
+                                if (deleted) refreshToken++
                             }
                         },
                     )
@@ -168,10 +172,13 @@ internal fun CouiDownloadHistoryScreen(
                     isProcessing = true
                     coroutineScope.launch {
                         try {
-                            val result = suspendRunCatchingNonCancel { repository.clearAll() }
-                            result.onSuccess { refreshToken++ }
-                            // 成功后关闭；失败保持弹窗，交给用户在错误提示下重试或取消。
-                            if (result.isSuccess) showClearConfirm = false
+                            val cleared = runDownloadHistoryAction(strings.actionClear, strings, toastSink) {
+                                repository.clearAll()
+                            }
+                            if (cleared) {
+                                refreshToken++
+                                showClearConfirm = false
+                            }
                         } finally {
                             isProcessing = false
                         }

@@ -119,13 +119,26 @@ class DownloadHistoryRepository(
     }
 
     /**
-     * 按状态查询历史记录，按时间倒序排列。
+     * 按状态查询历史记录。批量重试会改变状态，以 ID 为界翻页，避免跳过或重复处理任务。
      */
-    suspend fun getTasksByStatus(status: DownloadStatus, limit: Long = HISTORY_QUERY_LIMIT): List<DownloadTaskHistory> = withContext(Dispatchers.IO) {
+    suspend fun getTasksByStatus(
+        status: DownloadStatus,
+        limit: Long = HISTORY_QUERY_LIMIT,
+        maxId: Long = Long.MAX_VALUE,
+    ): List<DownloadTaskHistory> = withContext(Dispatchers.IO) {
         queries.selectByStatusPagedDesc(
             status = status.toDbValue(),
-            value_ = limit,
-            value__ = 0L,
+            maxId = maxId,
+            pageSize = limit,
+        ).executeAsList().map { it.toHistory() }
+    }
+
+    /** 同一快照查询排队和下载中的任务，避免状态切换让同一条记录出现两次。 */
+    suspend fun getActiveTasks(): List<DownloadTaskHistory> = withContext(Dispatchers.IO) {
+        queries.selectActive(
+            downloading = DownloadStatus.Downloading.toDbValue(),
+            pending = DownloadStatus.Pending.toDbValue(),
+            pageSize = HISTORY_QUERY_LIMIT,
         ).executeAsList().map { it.toHistory() }
     }
 
@@ -134,6 +147,14 @@ class DownloadHistoryRepository(
      */
     suspend fun deleteTask(id: Long) = withContext(Dispatchers.IO) {
         queries.deleteById(id)
+    }
+
+    /** 只清理成功记录。在同一事务内读取本次删除行数，避免列表上限或并发写入影响结果。 */
+    suspend fun clearCompleted(): Boolean = withContext(Dispatchers.IO) {
+        queries.transactionWithResult {
+            queries.deleteByStatus(DownloadStatus.Success.toDbValue())
+            queries.affectedRows().executeAsOne() > 0L
+        }
     }
 
     /**

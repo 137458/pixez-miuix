@@ -46,6 +46,7 @@ import com.perol.pixez.shared.ui.components.ConfirmDialog
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
+import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
@@ -91,6 +92,7 @@ fun DownloadHistoryScreen(
     var isProcessing by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
+    val toastSink = LocalToastSink.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
@@ -155,11 +157,10 @@ fun DownloadHistoryScreen(
                                             onClick = { onIllustClick(task.illustId) },
                                             onDelete = {
                                                 coroutineScope.launch {
-                                                    suspendRunCatchingNonCancel {
+                                                    val deleted = runDownloadHistoryAction(strings.btnDelete, strings, toastSink) {
                                                         repository.deleteTask(task.id)
-                                                    }.onSuccess {
-                                                        refreshToken++
                                                     }
+                                                    if (deleted) refreshToken++
                                                 }
                                             },
                                         )
@@ -197,10 +198,13 @@ fun DownloadHistoryScreen(
                     isProcessing = true
                     coroutineScope.launch {
                         try {
-                            val result = suspendRunCatchingNonCancel { repository.clearAll() }
-                            result.onSuccess { refreshToken++ }
-                            // 处理成功才关闭弹窗；失败保持打开并恢复按钮以便重试。
-                            if (result.isSuccess) showClearConfirm = false
+                            val cleared = runDownloadHistoryAction(strings.actionClear, strings, toastSink) {
+                                repository.clearAll()
+                            }
+                            if (cleared) {
+                                refreshToken++
+                                showClearConfirm = false
+                            }
                         } finally {
                             // 协程取消或异常时也必须重置状态，避免弹窗按钮永久禁用。
                             isProcessing = false

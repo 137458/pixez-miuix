@@ -27,11 +27,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,11 +88,12 @@ import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.screens.TaskFilter
 import com.perol.pixez.shared.ui.screens.TaskFilterSaver
+import com.perol.pixez.shared.ui.screens.clearCompletedDownloads
 import com.perol.pixez.shared.ui.screens.emptyMessage
 import com.perol.pixez.shared.ui.screens.label
-import com.perol.pixez.shared.ui.screens.matches
+import com.perol.pixez.shared.ui.screens.rememberDownloadTasks
+import com.perol.pixez.shared.ui.screens.retryFailedDownloads
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -103,7 +102,7 @@ import kotlinx.coroutines.withContext
 /**
  * COUI 下载任务页：折叠顶栏 + 全部/运行中/完成/失败胶囊筛选 + 任务卡片行。
  *
- * 数据编排完全保持原语义：按当前筛选查询一次，用 [derivedStateOf] 派生子列表；
+ * 按标签查询下载记录，与下载任务页共用加载、失败和重试行为。
  * 下载仓库任务事件流经 conflate 合并后触发刷新；批量操作仍走锚点菜单与 COUI 弹窗。
  * 表现层由 [CouiSecondaryScaffold] 收敛顶栏、护栏与底栏留白，筛选胶囊作为列表首项，
  * 正文因此能滚进顶栏覆盖区。
@@ -129,24 +128,7 @@ internal fun CouiDownloadTaskScreen(
     var processingTaskIds by remember { mutableStateOf(setOf<Long>()) }
     var isBatchProcessing by remember { mutableStateOf(false) }
 
-    val state = produceState<Result<List<DownloadTaskHistory>>?>(
-        initialValue = null,
-        downloadHistoryRepository,
-        // 筛选不进 key：切筛选只做本地过滤，避免每次切换都回到 null 而闪首屏加载态。
-        refreshToken,
-        retryCount,
-    ) {
-        // 在后台线程执行数据库查询，避免主线程被 SQLite 阻塞。
-        value = suspendRunCatchingNonCancel {
-            withContext(Dispatchers.Default) {
-                downloadHistoryRepository.getAllTasks()
-            }
-        }
-    }
-
-    val filteredTasks by remember(selectedFilter) {
-        derivedStateOf { state.value?.getOrNull()?.filter(selectedFilter::matches) }
-    }
+    val state = rememberDownloadTasks(downloadHistoryRepository, selectedFilter, refreshToken, retryCount)
 
     // 收集下载仓库的任务状态变更事件驱动刷新，替代秒级全表轮询。
     LaunchedEffect(downloadRepository) {
@@ -163,89 +145,22 @@ internal fun CouiDownloadTaskScreen(
         isBatchProcessing = true
         coroutineScope.launch {
             try {
-                val failedTasks = suspendRunCatchingNonCancel {
-                    withContext(Dispatchers.Default) {
-                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Failed)
-                    }
-                }.getOrDefault(emptyList())
-                if (failedTasks.isEmpty()) {
-                    toastSink(ToastData(strings.downloadTaskEmptyFailed, ToastType.Normal))
-                    return@launch
-                }
-
-                var successCount = 0
-                var failureCount = 0
-                failedTasks.forEach { task ->
-                    suspendRunCatchingNonCancel { downloadRepository.retry(task) }
-                        .onSuccess { successCount++ }
-                        .onFailure { failureCount++ }
-                }
-                toastSink(
-                    when {
-                        failureCount == 0 ->
-                            ToastData(strings.downloadTaskRetrySuccess, ToastType.Success)
-
-                        successCount == 0 ->
-                            ToastData(strings.downloadTaskRetryFailed.format("${failureCount}"), ToastType.Error)
-
-                        else ->
-                            ToastData(
-                                "${strings.downloadTaskRetrySuccess} (${successCount}), " +
-                                    strings.downloadTaskRetryFailed.format("${failureCount}"),
-                                ToastType.Normal,
-                            )
-                    },
-                )
+                toastSink(retryFailedDownloads(downloadHistoryRepository, downloadRepository, strings))
                 refreshToken++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toastSink(
-                    ToastData(
-                        strings.downloadTaskRetryFailed.format(PixivApiErrorFormatter.format(e, strings)),
-                        ToastType.Error,
-                    ),
-                )
             } finally {
                 isBatchProcessing = false
             }
         }
     }
 
-    /** 清空已完成任务：数据库暂无按状态删除接口，逐条在后台线程删除。 */
+    /** 只清理已经完成的下载记录。 */
     fun clearCompleted() {
         if (isBatchProcessing) return
         isBatchProcessing = true
         coroutineScope.launch {
             try {
-                val completedTasks = suspendRunCatchingNonCancel {
-                    withContext(Dispatchers.Default) {
-                        downloadHistoryRepository.getTasksByStatus(DownloadStatus.Success)
-                    }
-                }.getOrDefault(emptyList())
-                if (completedTasks.isEmpty()) {
-                    toastSink(ToastData(strings.downloadTaskEmptyCompleted, ToastType.Normal))
-                    return@launch
-                }
-
-                completedTasks.forEach { task ->
-                    suspendRunCatchingNonCancel {
-                        withContext(Dispatchers.Default) {
-                            downloadHistoryRepository.deleteTask(task.id)
-                        }
-                    }
-                }
-                toastSink(ToastData(strings.downloadTaskClearedCompleted, ToastType.Success))
+                toastSink(clearCompletedDownloads(downloadHistoryRepository, strings))
                 refreshToken++
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toastSink(
-                    ToastData(
-                        "${strings.btnDelete}: ${PixivApiErrorFormatter.format(e, strings)}",
-                        ToastType.Error,
-                    ),
-                )
             } finally {
                 isBatchProcessing = false
             }
@@ -304,7 +219,7 @@ internal fun CouiDownloadTaskScreen(
         },
     ) { padding ->
         val result = state.value
-        val tasks = filteredTasks.orEmpty()
+        val tasks = result?.getOrNull().orEmpty()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()

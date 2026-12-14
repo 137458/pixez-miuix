@@ -38,9 +38,15 @@ LIMIT ? OFFSET ?;
 
 selectByStatusPagedDesc:
 SELECT * FROM task
-WHERE status = ?
+WHERE status = :status AND id <= :maxId
 ORDER BY id DESC
-LIMIT ? OFFSET ?;
+LIMIT :pageSize;
+
+selectActive:
+SELECT * FROM task
+WHERE status IN (:downloading, :pending)
+ORDER BY id DESC
+LIMIT :pageSize;
 
 insertOrReplace:
 INSERT OR REPLACE INTO task (
@@ -49,6 +55,12 @@ INSERT OR REPLACE INTO task (
 
 deleteById:
 DELETE FROM task WHERE id = ?;
+
+deleteByStatus:
+DELETE FROM task WHERE status = ?;
+
+affectedRows:
+SELECT changes();
 
 deleteAll:
 DELETE FROM task;
