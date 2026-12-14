@@ -24,8 +24,18 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -36,6 +46,7 @@ import okio.Path.Companion.toPath
 import kotlin.test.assertEquals
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -415,18 +426,12 @@ class DownloadRepositoryTest {
 
     @Test
     fun `下载取消时将持久化任务状态更新为 Failed 而不长期停留在 Downloading`() = runBlocking {
-        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val releaseGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
         val blockingClient = HttpClient(MockEngine) {
             engine {
                 addHandler { _ ->
                     started.complete(Unit)
-                    releaseGate.await()
-                    respond(
-                        content = ByteReadChannel(byteArrayOf(1, 2, 3)),
-                        status = HttpStatusCode.OK,
-                        headers = headersOf(HttpHeaders.ContentLength, "3"),
-                    )
+                    awaitCancellation()
                 }
             }
         }
@@ -437,14 +442,85 @@ class DownloadRepositoryTest {
             settingsRepository = settingsRepo,
         )
         val illust = illustWithUrl("https://i.pximg.net/cancel_target.jpg").copy(id = 777001L)
-        val job = launch { repo.download(illust, pageIndex = 0) }
-        started.await()
-        job.cancel()
-        job.join()
-
+        blockingClient.use {
+            withTimeout(5_000) {
+                val job = launch {
+                    assertFailsWith<CancellationException> { repo.download(illust, pageIndex = 0) }
+                }
+                started.await()
+                job.cancelAndJoin()
+                assertTrue(job.isCancelled, "首次下载取消必须继续向上传播")
+            }
+        }
         val recorded = historyRepo.getAllTasks().firstOrNull { it.illustId == 777001L }
         assertTrue(recorded != null, "取消前应已创建历史记录")
         assertEquals(DownloadStatus.Failed, recorded.status, "取消后任务状态不得永久停留在 Downloading")
+        assertTrue(tempFileLeftovers().isEmpty(), "首次下载取消后不得残留临时文件")
+    }
+
+    @Test
+    fun `重试下载在 HTTP 阻塞期间取消时保留原历史记录并传播取消`() = runBlocking {
+        val requestStarted = CompletableDeferred<Unit>()
+        val blockingClient = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    requestStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = blockingClient,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 777004L,
+                pageIndex = 2,
+                title = "Retry Cancellation Target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/retry_cancel.jpg",
+                fileName = "777004_p2.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        val leftoversBefore = tempFileLeftovers().toSet()
+        blockingClient.use {
+            withTimeout(5_000) {
+                val firstRead = CompletableDeferred<Unit>()
+                val statuses = async(start = CoroutineStart.UNDISPATCHED) {
+                    repo.taskEventFlow.take(2).map {
+                        val task = historyRepo.getAllTasks().single()
+                        assertEquals(original.id, task.id)
+                        firstRead.complete(Unit)
+                        task.status
+                    }.toList()
+                }
+                val retry = launch {
+                    assertFailsWith<CancellationException> { repo.retry(original) }
+                }
+                requestStarted.await()
+                firstRead.await()
+                retry.cancelAndJoin()
+                assertTrue(retry.isCancelled, "取消重试后协程必须结束")
+                assertEquals(listOf(DownloadStatus.Downloading, DownloadStatus.Failed), statuses.await())
+            }
+        }
+
+        val history = historyRepo.getAllTasks()
+        assertEquals(1, history.size, "取消重试不得插入第二条历史记录")
+        val recorded = history.single()
+        assertEquals(original.id, recorded.id, "取消重试必须保留原历史记录 ID")
+        assertEquals(DownloadStatus.Failed, recorded.status, "取消重试的终态必须为 Failed")
+        assertEquals(original.illustId, recorded.illustId)
+        assertEquals(original.pageIndex, recorded.pageIndex)
+        assertTrue(
+            (tempFileLeftovers().toSet() - leftoversBefore).isEmpty(),
+            "HTTP 阻塞期间取消不得残留重试临时文件",
+        )
     }
 
     @Test
