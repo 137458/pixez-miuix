@@ -673,6 +673,38 @@ class IllustPagedListStateTest {
         assertEquals(PagedLoadOutcome.Discarded, outcome, "跨挂起点失效的翻页不得报告 Written")
     }
 
+    @Test
+    fun resetDuringInFlightRefilterDoesNotWriteBack() = runTest {
+        val source = FakeIllustSource()
+        val filterGate = CompletableDeferred<Unit>()
+        var holdFilter = false
+        var filterVersion = 0
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (holdFilter) filterGate.await()
+                raw
+            },
+            filterVersionProvider = { filterVersion },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(1), illust(2)), "p1")
+        state.loadFirst()
+
+        holdFilter = true
+        filterVersion++
+        val refilter = async { state.refilterIfChanged() }
+        runCurrent()
+
+        state.reset()
+        filterGate.complete(Unit)
+        val refiltered = refilter.await()
+
+        assertNull(state.filteredIllusts, "reset 后在途本地重过滤不得恢复旧账号展示列表")
+        assertNull(state.rawIllusts)
+        assertNull(state.nextUrl)
+        assertFalse(refiltered, "失效的重过滤不得报告已写入")
+    }
+
     // ---- 同代翻页请求令牌（R-03）----
 
     @Test

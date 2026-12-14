@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel_name">دانلودها و پیشرفت زنده</string>
+    <string name="download_channel_description">نمایش پیشرفت و وضعیت زنده دانلود تصویر و مانگا در نوار وضعیت</string>
+    <string name="download_progress_title">در حال دانلود: %1$s</string>
+    <string name="download_progress_text">پیشرفت: %1$d / %2$d (%3$d%%)</string>
+    <string name="download_progress_percent">%1$d%%</string>
+    <string name="download_live_text">%1$d / %2$d (%3$d%%)</string>
+    <string name="download_finished_title">دانلود کامل شد: %1$s</string>
+    <string name="download_finished_all">همه %1$d تصویر ذخیره شد</string>
+    <string name="download_finished_partial">%1$d مورد موفق و %2$d مورد ناموفق</string>
+    <string name="share_action_copy">کپی</string>
+    <string name="share_copied_toast">در کلیپ‌بورد کپی شد</string>
+</resources>

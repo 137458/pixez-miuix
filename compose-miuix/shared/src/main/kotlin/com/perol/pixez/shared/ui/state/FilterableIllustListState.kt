@@ -34,6 +34,9 @@ class FilterableIllustListState(
     /** 恢复态（restoreRaw）待首轮重过滤标志：过滤设置可能在跨页期间已变化，版本号无从比较。 */
     private var forceRefilterOnNextCheck = false
 
+    /** 过滤/清空/恢复之间的协程边界令牌，防止旧过滤结果在状态失效后回写。 */
+    private var mutationToken = 0
+
     /**
      * 全量替换原始列表（首屏加载/下拉刷新成功），按 [filterVersion] 过滤。
      *
@@ -50,8 +53,9 @@ class FilterableIllustListState(
         isStillValid: () -> Boolean,
     ) {
         if (!isStillValid()) return
+        val myToken = ++mutationToken
         val filtered = filter(raw)
-        if (!isStillValid()) return
+        if (!isStillValid() || myToken != mutationToken) return
         rawIllusts = raw
         appliedFilterVersion = filterVersion
         filteredIllusts = filtered
@@ -73,6 +77,7 @@ class FilterableIllustListState(
      * 已变化（如详情页长按屏蔽、ShieldScreen 开关），而恢复侧的过滤版本号无从比较。
      */
     fun restoreRaw(raw: List<Illust>) {
+        mutationToken++
         rawIllusts = raw
         filteredIllusts = raw
         forceRefilterOnNextCheck = true
@@ -80,6 +85,7 @@ class FilterableIllustListState(
 
     /** 清空双列表回到未加载态（null），登录/账号切换时作废旧账号数据；版本号基线由下一次 replace 重写。 */
     fun clear() {
+        mutationToken++
         rawIllusts = null
         filteredIllusts = null
         forceRefilterOnNextCheck = false
@@ -93,9 +99,12 @@ class FilterableIllustListState(
     suspend fun refilterIfChanged(filterVersion: Int): Boolean {
         val raw = rawIllusts ?: return false
         if (filterVersion == appliedFilterVersion && !forceRefilterOnNextCheck) return false
-        forceRefilterOnNextCheck = false
+        val myToken = ++mutationToken
+        val filtered = filter(raw)
+        if (myToken != mutationToken || rawIllusts !== raw) return false
         appliedFilterVersion = filterVersion
-        filteredIllusts = filter(raw)
+        filteredIllusts = filtered
+        forceRefilterOnNextCheck = false
         return true
     }
 }
