@@ -54,6 +54,10 @@ import java.util.concurrent.ConcurrentHashMap
 /** 用户未自定义命名模板时的默认文件名格式。 */
 private const val DEFAULT_NAME_FORMAT = "{illust_id}_p{part}"
 
+/** 同一历史记录的重试已在进行；批量重试据此跳过重复占用，不把它计为一次真实失败。 */
+class DownloadRetryInProgressException(val historyId: Long) :
+    IllegalStateException("该下载历史记录正在重试中: id=$historyId")
+
 /**
  * 插画下载仓库：负责解析原图 URL、下载图片字节并调用平台保存，
  * 同时通过 [DownloadHistoryRepository] 将任务状态写入本地历史。
@@ -235,7 +239,7 @@ class DownloadRepository(
         require(history.id > 0) { "重试必须基于已持久化的历史记录" }
         historyRepository ?: throw IllegalStateException("重试功能需要数据库依赖")
         val retryId = history.id
-        check(activeRetryIds.add(retryId)) { "该下载历史记录正在重试中: id=$retryId" }
+        if (!activeRetryIds.add(retryId)) throw DownloadRetryInProgressException(retryId)
 
         return try {
             val (subDir, customBasePath) = resolveSubDirAndBasePath(

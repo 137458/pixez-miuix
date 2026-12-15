@@ -8,6 +8,7 @@ import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.DownloadTaskHistory
 import com.perol.pixez.shared.data.repository.DownloadHistoryRepository
 import com.perol.pixez.shared.data.repository.DownloadRepository
+import com.perol.pixez.shared.data.repository.DownloadRetryInProgressException
 import com.perol.pixez.shared.data.repository.HISTORY_QUERY_LIMIT
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.ToastData
@@ -63,7 +64,10 @@ internal suspend fun retryFailedDownloads(
         failedTasks.forEach { task ->
             suspendRunCatchingNonCancel { downloadRepository.retry(task) }
                 .onSuccess { successCount++ }
-                .onFailure { failureCount++ }
+                .onFailure { error ->
+                    // 查询快照与失败/取消收尾交错时会再次看到仍被活动重试占用的行；既已运行就不是失败。
+                    if (error !is DownloadRetryInProgressException) failureCount++
+                }
         }
         maxId = failedTasks.last().id - 1
     } while (failedTasks.size.toLong() == HISTORY_QUERY_LIMIT)

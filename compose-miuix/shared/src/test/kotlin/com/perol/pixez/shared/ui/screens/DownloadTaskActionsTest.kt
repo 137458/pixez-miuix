@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class DownloadTaskActionsTest {
     @get:Rule val folder = TemporaryFolder()
@@ -201,5 +202,47 @@ class DownloadTaskActionsTest {
         }
         assertEquals(2, history.getTasksByStatus(DownloadStatus.Failed).size)
         assertEquals(0, history.getTasksByStatus(DownloadStatus.Success).size)
+    }
+
+    @Test
+    fun `batch retry stays neutral when the only failed row belongs to an active retry`() = runBlocking {
+        val waiting = save("wait")
+        withTimeout(5_000) {
+            val active = launch { assertFailsWith<CancellationException> { downloads.retry(waiting) } }
+            started.await()
+            // 失败/取消收尾时会先把历史状态写成 Failed，但活动重试仍占用到 finally 才释放。
+            history.saveTask(waiting.copy(status = DownloadStatus.Failed))
+
+            val result = retryFailedDownloads(history, downloads, EnStrings)
+
+            assertEquals(ToastData(EnStrings.downloadTaskEmptyFailed), result)
+            assertTrue(active.isActive, "批量重试不得取消或等待已在运行的重试")
+            active.cancelAndJoin()
+        }
+        assertEquals(DownloadStatus.Failed, history.getAllTasks().single().status)
+    }
+
+    @Test
+    fun `batch retry ignores an overlapping active task without hiding real successes or failures`() = runBlocking {
+        val waiting = save("wait")
+        val good = save("good")
+        val bad = save("bad")
+        withTimeout(5_000) {
+            val active = launch { assertFailsWith<CancellationException> { downloads.retry(waiting) } }
+            started.await()
+            history.saveTask(waiting.copy(status = DownloadStatus.Failed))
+
+            val result = retryFailedDownloads(history, downloads, EnStrings)
+
+            assertEquals(
+                ToastData("${EnStrings.downloadTaskRetrySuccess} (1), ${EnStrings.downloadTaskRetryFailed.format("1")}"),
+                result,
+            )
+            assertEquals(listOf(good.id), history.getTasksByStatus(DownloadStatus.Success).map { it.id })
+            assertEquals(setOf(bad.id, waiting.id), history.getTasksByStatus(DownloadStatus.Failed).map { it.id }.toSet())
+            assertTrue(active.isActive, "重叠的批量重试不得干扰原有活动任务")
+            active.cancelAndJoin()
+        }
+        assertEquals(DownloadStatus.Failed, history.getAllTasks().single { it.id == waiting.id }.status)
     }
 }
