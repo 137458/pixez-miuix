@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import coil3.compose.LocalPlatformContext
 import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.Illust
+import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.network.SauceNaoEndpoints
 import com.perol.pixez.shared.platform.IllustClipboard
@@ -235,12 +236,13 @@ internal fun rememberIllustQuickActions(
         onBan = {
             onDismiss()
             coroutineScope.launch {
-                suspendRunCatchingNonCancel {
-                    banRepository.insertBanIllust(
-                        illustId = illust.id,
-                        name = illust.title,
-                    )
-                    settings.notifyFilterChanged()
+                banIllustFromQuickAction(
+                    illustId = illust.id,
+                    illustName = illust.title,
+                    banRepository = banRepository,
+                    settingsRepository = settings,
+                ) { error ->
+                    toastSink(actionFailureToast(strings.menuBanWork, error, strings))
                 }
             }
         },
@@ -282,4 +284,28 @@ internal fun buildSauceNaoUrl(imageUrl: String): String {
         parameters.append("db", "999")
         parameters.append("url", imageUrl)
     }.buildString()
+}
+
+/**
+ * 快捷菜单屏蔽作品：写入屏蔽仓库后通知过滤刷新。
+ * 普通失败交给页面反馈，取消继续传播；返回值表示是否实际完成写入和刷新。
+ */
+internal suspend fun banIllustFromQuickAction(
+    illustId: Long,
+    illustName: String,
+    banRepository: BanRepository,
+    settingsRepository: SettingsRepository,
+    onFailure: (Throwable) -> Unit = {},
+): Boolean {
+    return suspendRunCatchingNonCancel {
+        banRepository.insertBanIllust(illustId = illustId, name = illustName)
+        settingsRepository.notifyFilterChanged()
+    }.fold(
+        onSuccess = { true },
+        onFailure = { error ->
+            Napier.e("快捷屏蔽作品失败 illustId=$illustId", error, tag = "IllustActionMenu")
+            onFailure(error)
+            false
+        },
+    )
 }
