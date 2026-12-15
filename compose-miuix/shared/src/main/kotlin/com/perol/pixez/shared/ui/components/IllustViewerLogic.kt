@@ -24,6 +24,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.AppConstants.IllustType
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.utils.openSafeUrl
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,6 +133,9 @@ internal suspend fun executeViewerDownload(
                     settings = settings,
                     bookmarkRepository = bookmarkRepository,
                     onBookmarked = { onBookmarked?.invoke() },
+                    onFailure = { error ->
+                        onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                    },
                 )
                 onToast(ToastData(strings.downloadStatusSuccess, ToastType.Success))
             },
@@ -150,6 +154,9 @@ internal suspend fun executeViewerDownload(
                 settings = settings,
                 bookmarkRepository = bookmarkRepository,
                 onBookmarked = { onBookmarked?.invoke() },
+                onFailure = { error ->
+                    onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                },
             )
         }
         val toast = when (task.status) {

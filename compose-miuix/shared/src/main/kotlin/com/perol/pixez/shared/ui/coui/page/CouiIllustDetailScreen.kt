@@ -1176,6 +1176,9 @@ private fun CouiDetailImagePage(
                                 settings = settings,
                                 bookmarkRepository = bookmarkRepository,
                                 onBookmarked = { onBookmarkedChange(true) },
+                                onFailure = { error ->
+                                    onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                                },
                             )
                         }
                         onToast(

@@ -229,6 +229,9 @@ internal fun rememberIllustDetailActions(
                                     settings = settings,
                                     bookmarkRepository = bookmarkRepository,
                                     onBookmarked = { onBookmarkedChange(true) },
+                                    onFailure = { error ->
+                                        onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                                    },
                                 )
                             }
                         }
@@ -248,6 +251,9 @@ internal fun rememberIllustDetailActions(
                                                 settings = settings,
                                                 bookmarkRepository = bookmarkRepository,
                                                 onBookmarked = { onBookmarkedChange(true) },
+                                                onFailure = { error ->
+                                                    onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                                                },
                                             )
                                         }
                                     }
@@ -303,6 +309,9 @@ internal fun rememberIllustDetailActions(
                                 settings = settings,
                                 bookmarkRepository = bookmarkRepository,
                                 onBookmarked = { onBookmarkedChange(true) },
+                                onFailure = { error ->
+                                    onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                                },
                             )
                         }
                     }
@@ -336,6 +345,7 @@ internal suspend fun starAfterSaveIfNeeded(
     settings: SettingsRepository?,
     bookmarkRepository: BookmarkRepository?,
     onBookmarked: () -> Unit = {},
+    onFailure: (Throwable) -> Unit = {},
 ) {
     if (settings?.starAfterSave != true || isBookmarked || bookmarkRepository == null) return
     suspendRunCatchingNonCancel {
@@ -345,6 +355,9 @@ internal suspend fun starAfterSaveIfNeeded(
         )
     }.onSuccess {
         onBookmarked()
+    }.onFailure { error ->
+        Napier.e("保存后自动收藏失败 illustId=$illustId", error, tag = "IllustDetailActions")
+        onFailure(error)
     }
 }
 

@@ -20,6 +20,7 @@ import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.screens.starAfterSaveIfNeeded
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -182,6 +183,9 @@ internal fun rememberIllustQuickActions(
                         isBookmarked = illust.isBookmarked,
                         settings = settings,
                         bookmarkRepository = bookmarkRepository,
+                        onFailure = { error ->
+                            toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                        },
                     )
                 }
             }

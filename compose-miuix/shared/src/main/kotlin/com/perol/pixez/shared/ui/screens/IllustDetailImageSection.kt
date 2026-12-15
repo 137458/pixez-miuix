@@ -36,6 +36,7 @@ import com.perol.pixez.shared.platform.illustDragAndDropSource
 import com.perol.pixez.shared.platform.rememberOptimizedImageModel
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
 import com.perol.pixez.shared.ui.components.IllustFullScreenViewer
+import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -47,6 +48,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.AppConstants.IllustType
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -232,6 +234,9 @@ internal fun IllustDetailImagePage(
                                     settings = settings,
                                     bookmarkRepository = bookmarkRepository,
                                     onBookmarked = { onBookmarkedChange(true) },
+                                    onFailure = { error ->
+                                        onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                                    },
                                 )
                             }
                             onToast(
