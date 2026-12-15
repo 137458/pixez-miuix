@@ -3,11 +3,18 @@ package com.perol.pixez.shared.data.repository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -140,6 +147,47 @@ class DynamicConcurrencyGateTest {
         } finally {
             scope.cancel()
             dispatcher.drain()
+        }
+    }
+
+    @Test
+    fun `取消任务释放许可时争用门控锁不得永久泄漏并发名额`() = runBlocking {
+        val secondLimitRead = CountDownLatch(1)
+        val allowSecondLimitRead = CountDownLatch(1)
+        val limitCalls = AtomicInteger(0)
+        val gate = DynamicConcurrencyGate(limitProvider = {
+            if (limitCalls.incrementAndGet() == 2) {
+                secondLimitRead.countDown()
+                allowSecondLimitRead.await(5, TimeUnit.SECONDS)
+            }
+            1
+        })
+        val firstEntered = CompletableDeferred<Unit>()
+        val secondEntered = CompletableDeferred<Boolean>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = scope.launch {
+                gate.withPermit {
+                    firstEntered.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            withTimeout(2_000) { firstEntered.await() }
+            val second = scope.launch {
+                gate.withPermit { secondEntered.complete(true) }
+            }
+            assertTrue(secondLimitRead.await(2, TimeUnit.SECONDS), "第二个任务应已进入门控临界区")
+
+            first.cancel()
+            withTimeout(2_000) { first.join() }
+            allowSecondLimitRead.countDown()
+
+            val entered = withTimeoutOrNull(2_000) { secondEntered.await() }
+            assertEquals(true, entered, "取消任务释放被占用的并发名额后，排队任务必须能取得许可")
+            withTimeout(2_000) { second.join() }
+        } finally {
+            allowSecondLimitRead.countDown()
+            scope.cancel()
         }
     }
 

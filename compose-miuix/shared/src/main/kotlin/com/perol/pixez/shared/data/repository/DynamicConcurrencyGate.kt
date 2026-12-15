@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * 实例级动态并发门控：所有下载任务共享 [limitProvider] 给出的并发上限。
@@ -20,7 +18,8 @@ internal class DynamicConcurrencyGate(
     private val limitProvider: () -> Int,
     private val capacityVersion: StateFlow<Int> = MutableStateFlow(0),
 ) {
-    private val lock = Mutex()
+    /** 仅保护同步的计数读写；临界区不挂起，取消不会在归还许可的中途生效。 */
+    private val lock = Any()
     private var activeCount = 0
     private val releaseVersion = MutableStateFlow(0L)
 
@@ -29,7 +28,7 @@ internal class DynamicConcurrencyGate(
         return try {
             block()
         } finally {
-            lock.withLock {
+            synchronized(lock) {
                 if (activeCount > 0) activeCount--
             }
             releaseVersion.update { it + 1 }
@@ -41,8 +40,9 @@ internal class DynamicConcurrencyGate(
             currentCoroutineContext().ensureActive()
             val observedRelease = releaseVersion.value
             val observedCapacity = capacityVersion.value
-            val acquired = lock.withLock {
-                val limit = limitProvider().coerceAtLeast(1)
+            // 上限来源由调用方提供，不在计数锁内执行其可能阻塞或抛异常的逻辑。
+            val limit = limitProvider().coerceAtLeast(1)
+            val acquired = synchronized(lock) {
                 if (activeCount < limit) {
                     activeCount++
                     true
