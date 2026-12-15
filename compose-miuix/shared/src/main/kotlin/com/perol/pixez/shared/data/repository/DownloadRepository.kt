@@ -9,6 +9,7 @@ import com.perol.pixez.shared.network.AppErrorKind
 import com.perol.pixez.shared.network.PixivApiException
 import com.perol.pixez.shared.network.PixivHosts
 import com.perol.pixez.shared.network.StreamingDownload
+import com.perol.pixez.shared.platform.DownloadNotificationSink
 import com.perol.pixez.shared.platform.DownloadNotifier
 import com.perol.pixez.shared.platform.FileNameEvalPolicy
 import com.perol.pixez.shared.platform.FileNamePolicy
@@ -68,7 +69,7 @@ class DownloadRepository(
     private val httpClient: HttpClient = HttpClient(),
     private val saver: IllustFileSaver = IllustSaver(),
     private val historyRepository: DownloadHistoryRepository? = null,
-    private val notifier: DownloadNotifier = DownloadNotifier(),
+    private val notifier: DownloadNotificationSink = DownloadNotifier(),
     private val settingsRepository: SettingsRepository,
     /** 流式下载大小上限（字节），防恶意/异常服务器无限写盘；默认与更新器上限对齐。 */
     private val maxDownloadBytes: Long = DEFAULT_MAX_DOWNLOAD_BYTES,
@@ -114,6 +115,34 @@ class DownloadRepository(
 
     private fun notifyTaskChanged() {
         _taskEventFlow.tryEmit(Unit)
+    }
+
+    /**
+     * 通知是尽力而为的外部副作用：系统通知服务异常只记录，不改变已落盘文件、
+     * 历史终态、重试占用或协程取消。此方法为同步调用，不提供挂起点。
+     */
+    private fun notifyProgressBestEffort(id: Long, title: String, current: Int, total: Int) {
+        try {
+            notifier.notifyProgress(id, title, current, total)
+        } catch (error: Exception) {
+            Napier.w("发送下载进度通知失败 illustId=$id progress=$current/$total", error)
+        }
+    }
+
+    private fun notifyFinishedBestEffort(id: Long, title: String, successCount: Int, failedCount: Int) {
+        try {
+            notifier.notifyFinished(id, title, successCount, failedCount)
+        } catch (error: Exception) {
+            Napier.w("发送下载完成通知失败 illustId=$id success=$successCount failed=$failedCount", error)
+        }
+    }
+
+    private fun cancelNotificationBestEffort(id: Long) {
+        try {
+            notifier.cancel(id)
+        } catch (error: Exception) {
+            Napier.w("清理下载通知失败 illustId=$id", error)
+        }
     }
 
     /**
@@ -199,10 +228,6 @@ class DownloadRepository(
         // 多页才由聚合层统一占用保活并只发一次结束通知；
         // 单页作品交给 downloadPage 走单任务路径，避免同一作品被通知两次。
         val aggregate = total > 1
-        if (aggregate) {
-            com.perol.pixez.shared.platform.PlatformDownloadKeeper.acquire(illust.id)
-            notifier.notifyProgress(illust.id, illust.title, 0, total)
-        }
         // 页级扇出与 IO 级门控共用 [SettingsRepository.maxRunningTask] 这一个来源；
         // 不再接受调用方自带的并发参数，避免两套上限互相覆盖导致设置项形同虚设。
         val semaphore = Semaphore(coerceParallelTasks(settingsRepository.maxRunningTask))
@@ -210,6 +235,11 @@ class DownloadRepository(
         var completedCount = 0
 
         try {
+            // 取得保活后立刻进入 finally 保护范围，覆盖初始进度通知与后续任何失败/取消。
+            if (aggregate) {
+                com.perol.pixez.shared.platform.PlatformDownloadKeeper.acquire(illust.id)
+                notifyProgressBestEffort(illust.id, illust.title, 0, total)
+            }
             val deferredTasks = (0 until total).map { pageIndex ->
                 async {
                     val outcome = semaphore.withPermit {
@@ -219,7 +249,7 @@ class DownloadRepository(
                         completedCount++
                         val current = completedCount
                         onProgress?.invoke(current, total)
-                        if (aggregate) notifier.notifyProgress(illust.id, illust.title, current, total)
+                        if (aggregate) notifyProgressBestEffort(illust.id, illust.title, current, total)
                     }
                     outcome.task
                 }
@@ -228,11 +258,11 @@ class DownloadRepository(
             if (aggregate) {
                 val successCount = results.count { it.status == DownloadStatus.Success }
                 val failedCount = results.count { it.status == DownloadStatus.Failed }
-                notifier.notifyFinished(illust.id, illust.title, successCount, failedCount)
+                notifyFinishedBestEffort(illust.id, illust.title, successCount, failedCount)
             }
             results
         } catch (e: CancellationException) {
-            if (aggregate) notifier.cancel(illust.id)
+            if (aggregate) cancelNotificationBestEffort(illust.id)
             throw e
         } finally {
             if (aggregate) com.perol.pixez.shared.platform.PlatformDownloadKeeper.release(illust.id)
@@ -524,13 +554,14 @@ class DownloadRepository(
         )
 
         if (keepAlive) com.perol.pixez.shared.platform.PlatformDownloadKeeper.acquire(illustId)
-        if (notifyProgress) notifier.notifyProgress(illustId, history.title, 0, 1)
 
         // 历史记录 ID；初始写入失败时保持原值（0 表示无法回写状态）。
         var historyId = history.id
         // 文件保存完成后，后续收尾异常不得再进入下载失败分支覆盖终态。
         var completedSavePath: String? = null
         return try {
+            // 初始通知也处于保活释放与失败状态机之内，系统通知异常不得阻断历史创建。
+            if (notifyProgress) notifyProgressBestEffort(illustId, history.title, 0, 1)
             val startedHistory = history.copy(status = DownloadStatus.Downloading)
             if (startWriteTolerant) {
                 suspendRunCatchingNonCancel { historyRepository?.saveTask(startedHistory)?.id }
@@ -555,17 +586,11 @@ class DownloadRepository(
                 }
             }
             notifyTaskChanged()
-            if (notifyFinishedResult) {
-                try {
-                    notifier.notifyFinished(illustId, history.title, 1, 0)
-                } catch (error: Exception) {
-                    Napier.w("文件已保存但发送下载完成通知失败 illustId=$illustId", error)
-                }
-            }
+            // 成功历史持久化与刷新事件之后才发系统通知；通知失败只记录，不改报下载失败。
+            if (notifyFinishedResult) notifyFinishedBestEffort(illustId, history.title, 1, 0)
             TaskOutcome(successTask, savedPath)
         } catch (e: CancellationException) {
             if (completedSavePath != null) throw e
-            if (notifyProgress) notifier.cancel(illustId)
             // 协程取消时把已创建的 Downloading 历史记录标为 Failed，防止任务永久卡在 Downloading 态，再原样上抛取消信号。
             if (historyId > 0) {
                 withContext(NonCancellable) {
@@ -577,6 +602,7 @@ class DownloadRepository(
                 }
             }
             notifyTaskChanged()
+            if (notifyProgress) cancelNotificationBestEffort(illustId)
             throw e
         } catch (e: Exception) {
             if (completedSavePath != null) throw e
@@ -586,7 +612,6 @@ class DownloadRepository(
                 // 高-6b：task.error 只存稳定错误码（原始异常细节仅供上方 Napier 日志）。
                 error = (e as? PixivApiException)?.errorKind?.code ?: errorCode,
             )
-            if (notifyFinishedResult) notifier.notifyFinished(illustId, history.title, 0, 1)
             if (historyId > 0) {
                 // 回写失败需记录并附加到原始异常，避免失败状态静默丢失。
                 suspendRunCatchingNonCancel {
@@ -597,6 +622,7 @@ class DownloadRepository(
                 }
             }
             notifyTaskChanged()
+            if (notifyFinishedResult) notifyFinishedBestEffort(illustId, history.title, 0, 1)
             if (throwOnFailure) throw e
             TaskOutcome(failedTask, savedPath = "")
         } finally {

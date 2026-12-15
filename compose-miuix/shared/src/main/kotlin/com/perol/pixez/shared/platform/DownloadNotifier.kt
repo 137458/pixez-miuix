@@ -9,9 +9,18 @@ import androidx.core.app.NotificationCompat
 import com.perol.pixez.shared.R
 
 /**
+ * 下载状态通知的边界；通知属于尽力而为的系统副作用，失败不应改变下载任务终态。
+ */
+interface DownloadNotificationSink {
+    fun notifyProgress(id: Long, title: String, current: Int, total: Int)
+    fun notifyFinished(id: Long, title: String, successCount: Int, failedCount: Int)
+    fun cancel(id: Long)
+}
+
+/**
  * 下载状态与系统通知实现：支持 Android 16 (API 36) Rich Ongoing Notifications 实时动态胶囊下载通知。
  */
-class DownloadNotifier {
+class DownloadNotifier : DownloadNotificationSink {
     private val channelId = IMAGE_DOWNLOAD_CHANNEL_ID
 
     private fun getNotificationManager(context: Context): NotificationManager? {
@@ -30,7 +39,7 @@ class DownloadNotifier {
         )
     }
 
-    fun notifyProgress(id: Long, title: String, current: Int, total: Int) {
+    override fun notifyProgress(id: Long, title: String, current: Int, total: Int) {
         val context = BrowserLauncherContext.applicationContext ?: return
         createChannelIfNeeded(context)
         val manager = getNotificationManager(context) ?: return
@@ -63,7 +72,7 @@ class DownloadNotifier {
         manager.notify(stableNotificationId(id), notification)
     }
 
-    fun notifyFinished(id: Long, title: String, successCount: Int, failedCount: Int) {
+    override fun notifyFinished(id: Long, title: String, successCount: Int, failedCount: Int) {
         val context = BrowserLauncherContext.applicationContext ?: return
         createChannelIfNeeded(context)
         val manager = getNotificationManager(context) ?: return
@@ -99,7 +108,7 @@ class DownloadNotifier {
         manager.notify(stableNotificationId(id), notification)
     }
 
-    fun cancel(id: Long) {
+    override fun cancel(id: Long) {
         val context = BrowserLauncherContext.applicationContext ?: return
         val manager = getNotificationManager(context) ?: return
         manager.cancel(stableNotificationId(id))

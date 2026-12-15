@@ -13,6 +13,8 @@ import com.perol.pixez.shared.data.model.MetaPageImageUrls
 import com.perol.pixez.shared.data.model.MetaSinglePage
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.network.AppErrorKind
+import com.perol.pixez.shared.platform.DownloadNotificationSink
+import com.perol.pixez.shared.platform.DownloadNotifier
 import com.perol.pixez.shared.platform.getAppCacheDirectory
 import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.testutil.TempDirIllustSaver
@@ -42,6 +44,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -325,7 +328,10 @@ class DownloadRepositoryTest {
     private var stubBody: ByteArray = ByteArray(0)
     private var stubDeclaredLength: Long? = null
 
-    private fun newCappedDownloadRepo(maxBytes: Long): DownloadRepository {
+    private fun newCappedDownloadRepo(
+        maxBytes: Long,
+        notifier: DownloadNotificationSink = DownloadNotifier(),
+    ): DownloadRepository {
         val mockClient = HttpClient(MockEngine) {
             engine {
                 addHandler { _ ->
@@ -345,6 +351,7 @@ class DownloadRepositoryTest {
             httpClient = mockClient,
             saver = TempDirIllustSaver(tempDir),
             historyRepository = historyRepo,
+            notifier = notifier,
             settingsRepository = settingsRepo,
             maxDownloadBytes = maxBytes,
         )
@@ -1172,5 +1179,231 @@ class DownloadRepositoryTest {
         } finally {
             client.close()
         }
+    }
+
+    @Test
+    fun `通知发送失败不把已保存的成功下载改报为失败`() = runBlocking {
+        val payload = byteArrayOf(11, 23, 37, 41, 59)
+        stubBody = payload
+        stubDeclaredLength = payload.size.toLong()
+        val sink = FaultingNotificationSink(failProgress = { _, _ -> true }, failFinished = true)
+        val repo = newCappedDownloadRepo(maxBytes = 1_000L, notifier = sink)
+        val illust = illustWithUrl("https://i.pximg.net/notify_success.jpg")
+            .copy(id = 777301L, title = "Notification Success")
+
+        val attempt = runCatching { repo.download(illust, pageIndex = 0) }
+        assertTrue(attempt.isSuccess, "通知异常不得中止下载或改变结果，实际: ${attempt.exceptionOrNull()}")
+        val task = attempt.getOrThrow()
+        assertEquals(DownloadStatus.Success, task.status)
+        assertEquals(listOf("progress:777301:0/1", "finished:777301:1:0"), sink.recordedCalls())
+        val saved = tempDir.walkTopDown().filter { it.isFile && it.name == "777301_p0.jpg" }.firstOrNull()
+            ?: fail("通知失败时下载文件仍必须实际落盘")
+        assertContentEquals(payload, saved.readBytes())
+        val recorded = historyRepo.getAllTasks().single { it.illustId == 777301L }
+        assertTrue(recorded.id > 0L)
+        assertEquals(DownloadStatus.Success, recorded.status)
+        assertTrue(tempFileLeftovers().isEmpty(), "通知失败不得导致下载临时文件残留")
+    }
+
+    @Test
+    fun `失败通知异常不覆盖原下载错误且仍写入Failed终态和任务事件`() = runBlocking {
+        val sink = FaultingNotificationSink(failFinished = true)
+        val repo = newCappedDownloadRepo(maxBytes = 1_000L, notifier = sink)
+        val illust = illustWithUrl(unreachableUrl).copy(id = 777302L, title = "Notification Failure")
+        val events = async(start = CoroutineStart.UNDISPATCHED) { repo.taskEventFlow.take(2).toList() }
+
+        val outcome = runCatching { repo.download(illust, pageIndex = 0) }
+        assertTrue(outcome.isSuccess, "失败收尾的通知异常不得替换原业务失败结果，实际: ${outcome.exceptionOrNull()}")
+        val task = outcome.getOrThrow()
+        assertEquals(DownloadStatus.Failed, task.status)
+        assertEquals(AppErrorKind.DOWNLOAD_FAILED.code, task.error)
+        assertEquals(listOf("progress:777302:0/1", "finished:777302:0:1"), sink.recordedCalls())
+        val recorded = historyRepo.getAllTasks().single { it.illustId == 777302L }
+        assertEquals(DownloadStatus.Failed, recorded.status, "通知抛错不得让失败任务停留在Downloading")
+        assertEquals(2, withTimeout(5_000L) { events.await() }.size, "Downloading与Failed应各通知一次任务刷新")
+        assertTrue(tempFileLeftovers().isEmpty(), "失败通知抛错后仍必须清理临时文件")
+    }
+
+    @Test
+    fun `取消通知异常不覆盖协程取消且仍写入Failed终态`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val blockingClient = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    started.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val sink = FaultingNotificationSink(failCancel = true)
+        val repo = DownloadRepository(
+            httpClient = blockingClient,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            notifier = sink,
+            settingsRepository = settingsRepo,
+        )
+        val illust = illustWithUrl("https://i.pximg.net/notify_cancel.jpg").copy(id = 777303L)
+        val thrown = CompletableDeferred<Throwable?>()
+        blockingClient.use {
+            withTimeout(5_000L) {
+                val job = launch {
+                    try {
+                        repo.download(illust, pageIndex = 0)
+                        thrown.complete(null)
+                    } catch (error: Throwable) {
+                        thrown.complete(error)
+                    }
+                }
+                started.await()
+                job.cancelAndJoin()
+                val failure = thrown.await()
+                assertTrue(failure is CancellationException, "取消通知失败不得替换原CancellationException，实际: $failure")
+            }
+        }
+        assertEquals(listOf("progress:777303:0/1", "cancel:777303"), sink.recordedCalls())
+        val recorded = historyRepo.getAllTasks().single { it.illustId == 777303L }
+        assertEquals(DownloadStatus.Failed, recorded.status, "取消失败任务即使清理通知异常也必须写入Failed")
+        assertTrue(tempFileLeftovers().isEmpty(), "取消失败任务仍必须清理临时文件")
+    }
+
+    @Test
+    fun `批量下载所有进度与结束通知失败仍保存全部页面并返回聚合结果`() = runBlocking {
+        settingsRepo.maxRunningTask = 1
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    val pageTag = request.url.encodedPath.substringAfterLast("/").encodeToByteArray()
+                    respond(
+                        content = ByteReadChannel(pageTag),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, pageTag.size.toString()),
+                    )
+                }
+            }
+        }
+        val sink = FaultingNotificationSink(
+            failProgress = { current, _ -> current > 0 },
+            failFinished = true,
+        )
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            notifier = sink,
+            settingsRepository = settingsRepo,
+        )
+        val pages = (0 until 3).map { p ->
+            val url = "https://i.pximg.net/img-original/img/777304_p$p.jpg"
+            MetaPage(imageUrls = MetaPageImageUrls(squareMedium = url, medium = url, large = url, original = url))
+        }
+        val illust = createDummyIllust(id = 777304L, title = "Notification Batch").copy(pageCount = 3, metaPages = pages)
+        client.use {
+            val attempt = runCatching { repo.downloadAllPages(illust) }
+            assertTrue(attempt.isSuccess, "页级进度或聚合完成通知异常不得丢失批量结果，实际: ${attempt.exceptionOrNull()}")
+            val tasks = attempt.getOrThrow()
+            assertEquals(listOf(0, 1, 2), tasks.map { it.pageIndex })
+            assertTrue(tasks.all { it.status == DownloadStatus.Success }, "各页通知均失败时仍应全部成功: ${tasks.map { it.status }}")
+            assertEquals(listOf("progress:777304:0/3", "progress:777304:1/3", "progress:777304:2/3", "progress:777304:3/3", "finished:777304:3:0"), sink.recordedCalls())
+            val recorded = historyRepo.getAllTasks().filter { it.illustId == 777304L }
+            assertEquals(3, recorded.size)
+            assertTrue(recorded.all { it.status == DownloadStatus.Success })
+            val saved = tempDir.walkTopDown().filter { it.isFile && it.name.startsWith("777304_p") }.associate { it.name to it.readText() }
+            assertEquals(mapOf("777304_p0.jpg" to "777304_p0.jpg", "777304_p1.jpg" to "777304_p1.jpg", "777304_p2.jpg" to "777304_p2.jpg"), saved)
+            assertTrue(tempFileLeftovers().isEmpty(), "批量通知异常不得留下临时文件")
+        }
+    }
+
+    @Test
+    fun `批量下载取消时清理通知异常不替换原取消且各页写入Failed`() = runBlocking {
+        settingsRepo.maxRunningTask = 2
+        val startedRequests = java.util.concurrent.atomic.AtomicInteger(0)
+        val bothStarted = CompletableDeferred<Unit>()
+        val blockingClient = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    if (startedRequests.incrementAndGet() == 2) bothStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val sink = FaultingNotificationSink(failCancel = true)
+        val repo = DownloadRepository(
+            httpClient = blockingClient,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            notifier = sink,
+            settingsRepository = settingsRepo,
+        )
+        val pages = (0 until 2).map { p ->
+            val url = "https://i.pximg.net/img-original/img/777305_p$p.jpg"
+            MetaPage(imageUrls = MetaPageImageUrls(squareMedium = url, medium = url, large = url, original = url))
+        }
+        val illust = createDummyIllust(id = 777305L, title = "Notification Batch Cancel").copy(pageCount = 2, metaPages = pages)
+        val thrown = CompletableDeferred<Throwable?>()
+        blockingClient.use {
+            withTimeout(5_000L) {
+                val job = launch {
+                    try {
+                        repo.downloadAllPages(illust)
+                        thrown.complete(null)
+                    } catch (error: Throwable) {
+                        thrown.complete(error)
+                    }
+                }
+                bothStarted.await()
+                job.cancelAndJoin()
+                val failure = thrown.await()
+                assertTrue(failure is CancellationException, "聚合取消通知失败必须保留CancellationException，实际: $failure")
+            }
+        }
+        assertEquals(listOf("progress:777305:0/2", "cancel:777305"), sink.recordedCalls())
+        val recorded = historyRepo.getAllTasks().filter { it.illustId == 777305L }
+        assertEquals(2, recorded.size)
+        assertTrue(recorded.all { it.status == DownloadStatus.Failed }, "各页必须结束为Failed: ${recorded.map { it.status }}")
+        assertTrue(tempFileLeftovers().isEmpty(), "批量取消后不得残留临时文件")
+    }
+
+    @Test
+    fun `静默重试不调用系统通知器且在失败时保留原记录`() = runBlocking {
+        val sink = FaultingNotificationSink(failProgress = { _, _ -> true }, failFinished = true, failCancel = true)
+        val repo = newCappedDownloadRepo(maxBytes = 1_000L, notifier = sink)
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0, illustId = 777306L, pageIndex = 0, title = "Silent Retry", userName = "ArtistA",
+                remoteUrl = unreachableUrl, fileName = "777306_p0.jpg", status = DownloadStatus.Failed,
+            ),
+        )
+        val attempt = runCatching { repo.retry(original) }
+        assertTrue(attempt.isFailure, "重试不可达原图必须仍报告原失败")
+        assertTrue(sink.recordedCalls().isEmpty(), "重试保持静默，不得调用系统进度、完成或取消通知: ${sink.recordedCalls()}")
+        val recorded = historyRepo.getAllTasks().single { it.illustId == 777306L }
+        assertEquals(original.id, recorded.id)
+        assertEquals(DownloadStatus.Failed, recorded.status)
+    }
+}
+
+private class FaultingNotificationSink(
+    private val failProgress: (current: Int, total: Int) -> Boolean = { _, _ -> false },
+    private val failFinished: Boolean = false,
+    private val failCancel: Boolean = false,
+) : DownloadNotificationSink {
+    private val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    fun recordedCalls(): List<String> = synchronized(calls) { calls.toList() }
+
+    override fun notifyProgress(id: Long, title: String, current: Int, total: Int) {
+        calls += "progress:$id:$current/$total"
+        if (failProgress(current, total)) throw IOException("simulated notification progress failure id=$id")
+    }
+
+    override fun notifyFinished(id: Long, title: String, successCount: Int, failedCount: Int) {
+        calls += "finished:$id:$successCount:$failedCount"
+        if (failFinished) throw IOException("simulated notification finished failure id=$id")
+    }
+
+    override fun cancel(id: Long) {
+        calls += "cancel:$id"
+        if (failCancel) throw IOException("simulated notification cancel failure id=$id")
     }
 }
