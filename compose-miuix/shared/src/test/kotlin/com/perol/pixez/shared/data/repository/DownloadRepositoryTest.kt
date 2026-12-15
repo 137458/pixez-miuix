@@ -1059,4 +1059,118 @@ class DownloadRepositoryTest {
             client.close()
         }
     }
+
+    @Test
+    fun `下载文件已保存但成功历史回写失败时仍返回成功且不把记录改报失败`() = runBlocking {
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_task_success BEFORE INSERT ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated completed history write failure'); END",
+            0,
+        )
+        val payload = byteArrayOf(17, 23, 42, 99)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/history_failure_single.jpg"))
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val illust = illustWithUrl("https://i.pximg.net/history_failure_single.jpg").copy(id = 888101L)
+        try {
+            val task = repo.download(illust, pageIndex = 0)
+            assertEquals(DownloadStatus.Success, task.status, "文件已落盘后历史回写失败不能把结果改报为下载失败")
+            assertTrue(task.error.isNullOrBlank(), "成功任务不应携带下载失败错误码")
+            val saved = tempDir.walkTopDown().filter { it.isFile && it.name == "888101_p0.jpg" }.firstOrNull()
+                ?: fail("文件必须已经实际保存")
+            assertContentEquals(payload, saved.readBytes())
+            val history = historyRepo.getAllTasks(10).single()
+            assertEquals(DownloadStatus.Downloading, history.status, "成功回写失败不能转而把已保存记录写成 Failed")
+            assertEquals(888101L, history.illustId)
+            assertTrue(tempFileLeftovers().isEmpty(), "成功后不得残留下载临时文件")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `重试文件已保存但成功历史回写失败时返回成功并释放占用允许再次重试`() = runBlocking {
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_retry_success BEFORE INSERT ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated retry history write failure'); END",
+            0,
+        )
+        val firstPayload = byteArrayOf(31, 41, 59)
+        val secondPayload = byteArrayOf(26, 53, 58, 97)
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/history_failure_retry.jpg"))
+                    val payload = if (requests.incrementAndGet() == 1) firstPayload else secondPayload
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 888102L,
+                pageIndex = 0,
+                title = "Retry history failure",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/history_failure_retry.jpg",
+                fileName = "888102_p0.jpg",
+                status = DownloadStatus.Failed,
+                sanityLevel = 2,
+                userId = 7890L,
+                medium = "https://i.pximg.net/med.jpg",
+            ),
+        )
+        try {
+            val firstResult = runCatching { repo.retry(original) }
+            val firstTask = firstResult.getOrNull()
+            assertEquals(DownloadStatus.Success, firstTask?.status, "重试文件保存后不能因历史回写失败向上报下载失败")
+            val saved = tempDir.walkTopDown().filter { it.isFile && it.name == "888102_p0.jpg" }.firstOrNull()
+                ?: fail("重试文件必须已经实际保存")
+            assertContentEquals(firstPayload, saved.readBytes())
+            val afterFailure = historyRepo.getAllTasks(10).single()
+            assertEquals(original.id, afterFailure.id, "重试不得新增或替换原历史行")
+            assertEquals(DownloadStatus.Downloading, afterFailure.status, "回写失败不能将已保存文件误记为 Failed")
+
+            driver.execute(null, "DROP TRIGGER reject_retry_success", 0)
+            val secondTask = repo.retry(original)
+            assertEquals(DownloadStatus.Success, secondTask.status, "历史恢复后必须仍可重试同一记录")
+            assertEquals(2, requests.get(), "历史回写失败后不能残留重试占用")
+            assertContentEquals(secondPayload, saved.readBytes())
+            val recovered = historyRepo.getAllTasks(10).single()
+            assertEquals(original.id, recovered.id)
+            assertEquals(DownloadStatus.Success, recovered.status)
+            assertTrue(tempFileLeftovers().isEmpty(), "重试结束后不得残留临时文件")
+        } finally {
+            client.close()
+        }
+    }
 }

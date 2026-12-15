@@ -528,6 +528,8 @@ class DownloadRepository(
 
         // 历史记录 ID；初始写入失败时保持原值（0 表示无法回写状态）。
         var historyId = history.id
+        // 文件保存完成后，后续收尾异常不得再进入下载失败分支覆盖终态。
+        var completedSavePath: String? = null
         return try {
             val startedHistory = history.copy(status = DownloadStatus.Downloading)
             if (startWriteTolerant) {
@@ -539,15 +541,30 @@ class DownloadRepository(
             }
             notifyTaskChanged()
 
+            // 文件已实际保存后，历史/通知收尾失败不能把这次保存改报为下载失败并诱导重复保存。
             val savedPath = saveAction()
+            completedSavePath = savedPath
             val successTask = pendingTask.copy(status = DownloadStatus.Success)
             if (historyId > 0) {
-                historyRepository?.saveTask(history.copy(id = historyId, status = DownloadStatus.Success))
+                withContext(NonCancellable) {
+                    suspendRunCatchingNonCancel {
+                        historyRepository?.saveTask(history.copy(id = historyId, status = DownloadStatus.Success))
+                    }.onFailure { saveError ->
+                        Napier.e("文件已保存但回写下载成功历史失败 historyId=$historyId", saveError)
+                    }
+                }
             }
             notifyTaskChanged()
-            if (notifyFinishedResult) notifier.notifyFinished(illustId, history.title, 1, 0)
+            if (notifyFinishedResult) {
+                try {
+                    notifier.notifyFinished(illustId, history.title, 1, 0)
+                } catch (error: Exception) {
+                    Napier.w("文件已保存但发送下载完成通知失败 illustId=$illustId", error)
+                }
+            }
             TaskOutcome(successTask, savedPath)
         } catch (e: CancellationException) {
+            if (completedSavePath != null) throw e
             if (notifyProgress) notifier.cancel(illustId)
             // 协程取消时把已创建的 Downloading 历史记录标为 Failed，防止任务永久卡在 Downloading 态，再原样上抛取消信号。
             if (historyId > 0) {
@@ -562,6 +579,7 @@ class DownloadRepository(
             notifyTaskChanged()
             throw e
         } catch (e: Exception) {
+            if (completedSavePath != null) throw e
             Napier.e("下载任务失败 illustId=$illustId page=${history.pageIndex}", e)
             val failedTask = pendingTask.copy(
                 status = DownloadStatus.Failed,
