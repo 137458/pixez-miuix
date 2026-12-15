@@ -1,5 +1,11 @@
 package com.perol.pixez.shared.ui.components
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -12,7 +18,7 @@ import kotlin.test.assertTrue
 
 /**
  * 缓存淘汰与活跃播放视图的资源生命周期验证：
- * 缓存只决定后续查找能否命中，不能删除仍由内嵌或全屏视图持有的帧与 zip。
+ * 缓存只决定后续查找能否命中，不能删除仍由内嵌/全屏视图或保存读取持有的帧与 zip。
  */
 class UgoiraSessionLifecycleTest {
 
@@ -138,6 +144,79 @@ class UgoiraSessionLifecycleTest {
             assertResources(previous, expected = false, message = "旧会话最后持有者释放后应回收")
             assertResources(replacement, expected = true, message = "回收旧会话不得影响同作品新会话")
         } finally {
+            UgoiraSessionCache.clear()
+            runCatching { FileSystem.SYSTEM.deleteRecursively(root) }
+        }
+    }
+
+    @Test
+    fun `保存读取共享缓存来源期间淘汰不得删除仍在使用的压缩包`() = runBlocking {
+        UgoiraSessionCache.clear()
+        val root = newRoot()
+        val entered = CompletableDeferred<Unit>()
+        val finishRead = CompletableDeferred<Unit>()
+        try {
+            FileSystem.SYSTEM.createDirectory(root, mustCreate = true)
+            val source = sessionIn(root, "save-source", 2)
+            val second = sessionIn(root, "save-second", 1)
+            val third = sessionIn(root, "save-third", 1)
+            UgoiraSessionCache.put(51L, source)
+            val reader = async {
+                UgoiraSessionCache.withRetainedSession(51L) { held ->
+                    entered.complete(Unit)
+                    finishRead.await()
+                    assertResources(held, expected = true, message = "保存读取期间即使缓存移除该作品也必须保留来源 ZIP 与帧")
+                }
+            }
+            withTimeout(5_000) { entered.await() }
+            UgoiraSessionCache.put(52L, second)
+            UgoiraSessionCache.put(53L, third)
+            assertNull(UgoiraSessionCache.get(51L), "淘汰后新查找不应命中旧会话")
+            assertResources(source, expected = true, message = "保存操作尚未结束，淘汰查找项不得删除其来源 ZIP")
+            finishRead.complete(Unit)
+            withTimeout(5_000) { reader.await() }
+            assertResources(source, expected = false, message = "保存操作结束后已淘汰会话可以回收资源")
+        } finally {
+            finishRead.complete(Unit)
+            UgoiraSessionCache.clear()
+            runCatching { FileSystem.SYSTEM.deleteRecursively(root) }
+        }
+    }
+
+    @Test
+    fun `共享保存读取取消或失败都会释放引用并回收已淘汰资源`() = runBlocking {
+        UgoiraSessionCache.clear()
+        val root = newRoot()
+        val entered = CompletableDeferred<Unit>()
+        try {
+            FileSystem.SYSTEM.createDirectory(root, mustCreate = true)
+            val cancelledSource = sessionIn(root, "cancelled-reader", 2)
+            UgoiraSessionCache.put(61L, cancelledSource)
+            val reading = async {
+                UgoiraSessionCache.withRetainedSession(61L) { _ ->
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            withTimeout(5_000) { entered.await() }
+            UgoiraSessionCache.put(62L, sessionIn(root, "cancel-filler-2", 1))
+            UgoiraSessionCache.put(63L, sessionIn(root, "cancel-filler-3", 1))
+            assertResources(cancelledSource, expected = true, message = "取消前仍持有的来源应保留")
+            reading.cancelAndJoin()
+            assertResources(cancelledSource, expected = false, message = "读取协程取消后应释放引用并回收已淘汰来源")
+
+            val failedSource = sessionIn(root, "failed-reader", 2)
+            val replacement = sessionIn(root, "failure-replacement", 1)
+            UgoiraSessionCache.put(64L, failedSource)
+            val failed = runCatching {
+                UgoiraSessionCache.withRetainedSession(64L) { _ -> error("simulated save copy failure") }
+            }
+            assertTrue(failed.isFailure, "保存读取异常应继续向调用方传播")
+            UgoiraSessionCache.put(64L, replacement)
+            assertResources(failedSource, expected = false, message = "读取抛异常释放最后一个引用后，被替换的旧来源应可回收")
+            assertResources(replacement, expected = true, message = "异常释放不得影响替换后的新会话")
+        } finally {
+            entered.cancel()
             UgoiraSessionCache.clear()
             runCatching { FileSystem.SYSTEM.deleteRecursively(root) }
         }

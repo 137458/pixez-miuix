@@ -130,7 +130,7 @@ internal class UgoiraFrameProvider(
  * 一次已就绪的 Ugoira 播放会话：解码器 + 其帧来源的临时文件。
  *
  * 该对象由 [UgoiraSessionCache] 按作品 ID 复用，因此**必须跨视图共享**：
- * 详情页内嵌播放器与全屏查看器会同时持有同一实例。
+ * 详情页内嵌播放器与全屏查看器会同时持有同一实例；保存流程读取共享 ZIP 时也持有引用。
  *
  * 播放进度不存放在这里——活跃帧索引由各播放视图各自持有（见 [UgoiraPlayback]），
  * 跨视图续播所需的起始帧通过 [beginPlayback] 快照传递，避免两个并发循环互相改写同一状态。
@@ -159,7 +159,13 @@ internal class UgoiraReadySession(
         return lastFrameIndex.coerceAtLeast(0)
     }
 
-    /** 释放当前视图持有的播放引用；冗余调用不改变计数，仅最后一个引用释放时回收已淘汰资源。 */
+    /** 登记播放之外的共享临时资源使用（例如保存读取），不改写续播进度，使用结束须调用 [endPlayback]。 */
+    @Synchronized
+    internal fun retainExternalReference() {
+        activePlaybacks++
+    }
+
+    /** 释放当前持有者引用；冗余调用不改变计数，仅最后一个引用释放时回收已淘汰资源。 */
     fun endPlayback() {
         val cleanup = synchronized(this) {
             if (activePlaybacks > 0) activePlaybacks--
@@ -168,7 +174,7 @@ internal class UgoiraReadySession(
         if (cleanup) releaseResources()
     }
 
-    /** 缓存不再保留本会话；仍有播放视图持有时延迟至最后一次 [endPlayback] 再释放。 */
+    /** 缓存不再保留本会话；仍有播放视图或共享保存读取持有时延迟至最后一次 [endPlayback] 再释放。 */
     internal fun retireFromCache() {
         val cleanup = synchronized(this) {
             retired = true
@@ -201,7 +207,7 @@ internal class UgoiraReadySession(
  * 确保从详情页内嵌视图切换到全屏查看器时零延迟无缝续播，不重复请求网络。
  *
  * 缓存被多个组合作用域的协程并发访问，故以 [synchronized] 保护。淘汰或清出仅取消查找缓存；
- * 无活跃视图的会话立即清理临时 zip 与帧目录，仍被内嵌/全屏视图领取的会话由最后一次释放回收。
+ * 无活跃引用的会话立即清理临时 zip 与帧目录，仍被内嵌/全屏视图或保存读取持有的会话由最后一次释放回收。
  */
 internal object UgoiraSessionCache {
     private const val MAX_ENTRIES = 2
@@ -212,6 +218,21 @@ internal object UgoiraSessionCache {
 
     @Synchronized
     fun get(illustId: Long): UgoiraReadySession? = map[illustId]
+
+    /**
+     * 在同一缓存锁内取得当前会话并领取引用，避免保存读取共享 ZIP 时被并发淘汰清理；
+     * 无论操作正常返回、抛异常或被取消，都在 finally 释放引用，未命中返回 null。
+     */
+    suspend fun <T> withRetainedSession(illustId: Long, block: suspend (UgoiraReadySession) -> T): T? {
+        val session = synchronized(this) {
+            map[illustId]?.also { it.retainExternalReference() }
+        } ?: return null
+        return try {
+            block(session)
+        } finally {
+            session.endPlayback()
+        }
+    }
 
     /** 串行化同一作品分区的加载并在锁内二次检查缓存，避免复用共享临时路径或派生多个会话。 */
     suspend fun <T> withLoadLock(illustId: Long, block: suspend () -> T): T {
@@ -481,31 +502,36 @@ internal suspend fun saveUgoiraIllust(
     // 中-15：优先复用播放会话已缓存的 zip 文件，全程流式复制/落盘，zip 不整体读入堆内存。
     // saveUgoiraZipFromFile 消费后会删除来源文件，故先复制到独立临时文件，
     // 保留会话缓存 zip 供播放与后续保存复用。
-    val cachedSession = UgoiraSessionCache.get(illust.id)
-    val cachedZipPath = cachedSession?.tempZipPath
-    if (cachedSession != null && cachedZipPath != null && cachedSession.zipUrl.isNotBlank() &&
-        withContext(Dispatchers.IO) {
-            runCatching { FileSystem.SYSTEM.exists(cachedZipPath) }.getOrDefault(false)
-        }
-    ) {
-        val copyPath = newUgoiraSaveTempPath(illust.id)
-        try {
+    // 读取共享来源前先领取会话租约；复制/保存期间即使缓存淘汰该作品也不能删除来源文件。
+    val savedFromCachedZip = UgoiraSessionCache.withRetainedSession(illust.id) { cachedSession ->
+        val cachedZipPath = cachedSession.tempZipPath
+        if (cachedZipPath != null && cachedSession.zipUrl.isNotBlank() &&
             withContext(Dispatchers.IO) {
-                FileSystem.SYSTEM.source(cachedZipPath).use { fileSource ->
-                    FileSystem.SYSTEM.write(copyPath) {
-                        writeAll(fileSource.buffer())
+                runCatching { FileSystem.SYSTEM.exists(cachedZipPath) }.getOrDefault(false)
+            }
+        ) {
+            val copyPath = newUgoiraSaveTempPath(illust.id)
+            try {
+                withContext(Dispatchers.IO) {
+                    FileSystem.SYSTEM.source(cachedZipPath).use { fileSource ->
+                        FileSystem.SYSTEM.write(copyPath) {
+                            writeAll(fileSource.buffer())
+                        }
                     }
                 }
+                downloadRepository.saveUgoiraZipFromFile(
+                    illust = illust,
+                    zipPath = copyPath,
+                    zipUrl = cachedSession.zipUrl,
+                )
+            } finally {
+                cleanupUgoiraSaveTemp(copyPath)
             }
-            return@suspendRunCatchingNonCancel downloadRepository.saveUgoiraZipFromFile(
-                illust = illust,
-                zipPath = copyPath,
-                zipUrl = cachedSession.zipUrl,
-            )
-        } finally {
-            cleanupUgoiraSaveTemp(copyPath)
+        } else {
+            null
         }
     }
+    if (savedFromCachedZip != null) return@suspendRunCatchingNonCancel savedFromCachedZip
 
     val meta = illustRepository.getUgoiraMetadata(illust.id)
     val zipUrl = meta.ugoiraMetadata.zipUrls.medium
