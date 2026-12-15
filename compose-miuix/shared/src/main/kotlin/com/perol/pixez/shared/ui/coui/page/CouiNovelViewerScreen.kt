@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -81,6 +80,7 @@ import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.ui.screens.buildNovelViewerItems
 import com.perol.pixez.shared.ui.screens.NovelViewerItem
+import com.perol.pixez.shared.ui.state.NovelReadingProgressWriter
 import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
@@ -134,7 +134,13 @@ internal fun CouiNovelViewerScreen(
     // 恢复门闩：进度读取完成（命中或确认无记录）前禁止回写，
     // 否则正文首帧的 (0, 0) 会先落库，把上次位置覆盖成开头。
     var progressRestored by remember(novelId) { mutableStateOf(false) }
-    val progressRestoredState = rememberUpdatedState(progressRestored)
+    val progressWriter = remember(novelId, novelHistoryRepository) {
+        NovelReadingProgressWriter(
+            novelId = novelId,
+            backgroundScope = CoroutineScope(Dispatchers.IO),
+            saveProgress = novelHistoryRepository::saveReadingProgress,
+        )
+    }
 
     var fontSizeSp by remember(settings.novelFontSize) {
         mutableFloatStateOf(
@@ -215,6 +221,7 @@ internal fun CouiNovelViewerScreen(
             // 越界索引由 LazyListState 自行收敛到末尾，不会抛异常。
             listState.scrollToItem(progress.blockIndex, progress.blockOffset)
         }
+        progressWriter.markRestored()
         progressRestored = true
     }
 
@@ -224,25 +231,22 @@ internal fun CouiNovelViewerScreen(
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
             .collectLatest { (index, offset) ->
+                progressWriter.record(index, offset)
                 delay(AppConstants.Novel.READING_PROGRESS_SAVE_DEBOUNCE_MILLIS)
                 suspendRunCatchingNonCancel {
-                    novelHistoryRepository.saveReadingProgress(novelId, index, offset)
+                    progressWriter.persistDebounced(index, offset)
                 }
             }
     }
 
-    // 离场兜底：rememberCoroutineScope 随组件离场一起取消，这里用 IO 上的一次性作用域写最后一次位置。
-    DisposableEffect(novelId, listState) {
+    // 离场补写：与在途自动保存共用写入归属，旧请求迟到不能覆盖此刻的最新位置。
+    DisposableEffect(novelId, listState, progressWriter) {
         onDispose {
-            if (progressRestoredState.value) {
-                val index = listState.firstVisibleItemIndex
-                val offset = listState.firstVisibleItemScrollOffset
-                CoroutineScope(Dispatchers.IO).launch {
-                    suspendRunCatchingNonCancel {
-                        novelHistoryRepository.saveReadingProgress(novelId, index, offset)
-                    }
-                }
-            }
+            // 恢复门闩保存在该小说自己的保存器内；同实例换书时旧页仍按旧书状态收尾。
+            progressWriter.flush(
+                blockIndex = listState.firstVisibleItemIndex,
+                blockOffset = listState.firstVisibleItemScrollOffset,
+            )
         }
     }
 

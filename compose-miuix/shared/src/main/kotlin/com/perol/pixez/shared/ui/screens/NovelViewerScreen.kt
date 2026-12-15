@@ -72,12 +72,15 @@ import com.perol.pixez.shared.ui.navigation.animation.TransitionTargetKind
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
 import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
+import com.perol.pixez.shared.ui.state.NovelReadingProgressWriter
 import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.NovelContentParser
 import com.perol.pixez.shared.utils.NovelSpan
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -414,6 +417,13 @@ fun NovelViewerScreen(
                     // 按 novelId 建独立滚动状态：切换章节后不复用上一本的偏移。
                     val listState = remember(novelId) { LazyListState() }
                     var progressRestored by remember(novelId) { mutableStateOf(false) }
+                    val progressWriter = remember(novelId, novelHistoryRepository) {
+                        NovelReadingProgressWriter(
+                            novelId = novelId,
+                            backgroundScope = CoroutineScope(Dispatchers.IO),
+                            saveProgress = novelHistoryRepository::saveReadingProgress,
+                        )
+                    }
                     LaunchedEffect(novelId) {
                         val saved = suspendRunCatchingNonCancel {
                             novelHistoryRepository.getReadingProgress(novelId)
@@ -423,7 +433,18 @@ fun NovelViewerScreen(
                                 listState.scrollToItem(saved.blockIndex, saved.blockOffset)
                             }
                         }
+                        progressWriter.markRestored()
                         progressRestored = true
+                    }
+                    // 页面离场取消防抖协程后，仍在途的旧写入不得覆盖此刻列表的最新位置。
+                    DisposableEffect(novelId, listState, progressWriter) {
+                        onDispose {
+                            // 恢复门闩保存在该小说自己的保存器内；同实例换书时旧页仍按旧书状态收尾。
+                            progressWriter.flush(
+                                listState.firstVisibleItemIndex,
+                                listState.firstVisibleItemScrollOffset,
+                            )
+                        }
                     }
                     // 滚动停下后防抖落库；collectLatest 让连续滚动只写最后一次位置。
                     LaunchedEffect(novelId, progressRestored) {
@@ -433,13 +454,10 @@ fun NovelViewerScreen(
                         }
                             .distinctUntilChanged()
                             .collectLatest { position ->
+                                progressWriter.record(position.first, position.second)
                                 delay(AppConstants.Novel.READING_PROGRESS_SAVE_DEBOUNCE_MILLIS)
                                 suspendRunCatchingNonCancel {
-                                    novelHistoryRepository.saveReadingProgress(
-                                        novelId = novelId,
-                                        blockIndex = position.first,
-                                        blockOffset = position.second,
-                                    )
+                                    progressWriter.persistDebounced(position.first, position.second)
                                 }
                             }
                     }
