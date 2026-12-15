@@ -175,9 +175,12 @@ class AppUpdateDownloader(
         val token: Long
         var restoreToCancel: Job? = null
         var cleanupBeforeDownload: Job? = null
+        var previousDownload: Job? = null
         synchronized(stateLock) {
             val current = _state.value
             if (current is UpdateDownloadState.Downloading && current.target == asset.identity) return
+            // 取消返回不代表传输层收尾已完成；新任务必须等旧任务退出后才能写同一安装路径。
+            previousDownload = job
             job?.cancel()
             restoreToCancel = restoreJob
             restoreToCancel?.cancel()
@@ -199,8 +202,10 @@ class AppUpdateDownloader(
         }
         val restoredInOldJob = restoreToCancel
         val cleanupToAwait = cleanupBeforeDownload
+        val cancelledDownload = previousDownload
         val launched = scope.launch {
-            // 两任务都可能操作缓存目录；旧校验未结束或清理未完成前，新包不得开始落盘。
+            // 旧下载可能仍在执行取消清理；旧校验或删除也可能操作同一路径，全部退出前新包不得落盘。
+            cancelledDownload?.join()
             restoredInOldJob?.join()
             cleanupToAwait?.join()
             var lastReportAt = 0L
@@ -299,13 +304,14 @@ class AppUpdateDownloader(
         val identity = asset?.identity
         var cleanupBeforeRestore: Job? = null
         var scheduledRestore: Job? = null
+        var previousDownload: Job? = null
         synchronized(stateLock) {
             when (val current = _state.value) {
                 UpdateDownloadState.Idle -> Unit
                 is UpdateDownloadState.Downloading -> {
                     if (current.target != identity) {
+                        previousDownload = job
                         job?.cancel()
-                        job = null
                         generation++
                         updateDownloadForegroundStop()
                         _state.value = UpdateDownloadState.Idle
@@ -327,10 +333,14 @@ class AppUpdateDownloader(
             }
             if (asset != null && _state.value == UpdateDownloadState.Idle) {
                 val previousRestore = restoreJob
+                previousDownload = previousDownload ?: job
                 previousRestore?.cancel()
                 val token = ++generation
                 val cleanup = cleanupBeforeRestore ?: pendingCleanup
+                val downloadToFinish = previousDownload
                 scheduledRestore = scope.launch(start = CoroutineStart.LAZY) {
+                    // 被取消的下载收尾可能删除刚提交的同名包；扫描前必须等它完全退出。
+                    downloadToFinish?.join()
                     previousRestore?.join()
                     cleanup?.join()
                     restoreCompletedFile(asset, token)
@@ -403,7 +413,7 @@ class AppUpdateDownloader(
         synchronized(stateLock) {
             generation++
             job?.cancel()
-            job = null
+            // 保留引用让紧随其后的下载或恢复等待取消清理退出，不能把 cancel 返回当作收尾完成。
             restoreJob?.cancel()
             updateDownloadForegroundStop()
             _state.value = UpdateDownloadState.Idle

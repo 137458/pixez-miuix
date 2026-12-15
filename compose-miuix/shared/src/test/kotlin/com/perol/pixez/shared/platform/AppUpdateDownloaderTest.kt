@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.platform
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -658,6 +659,111 @@ class AppUpdateDownloaderTest {
             assertEquals(UpdateDownloadState.Idle, downloader.state.value)
         } finally {
             allowDeletion.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `取消后立即重新下载同一资产必须等旧任务的取消清理退出`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val firstStarted = CountDownLatch(1)
+        val oldCleanupStarted = CountDownLatch(1)
+        val secondCommitted = CountDownLatch(1)
+        val oldCleanupDone = CountDownLatch(1)
+        val files = CopyOnWriteArrayList<String>()
+        val calls = AtomicInteger(0)
+        val path = "/cache/app.apk"
+        val downloader = AppUpdateDownloader(
+            scope = scope,
+            downloadFile = { _, _, _ ->
+                if (calls.incrementAndGet() == 1) {
+                    firstStarted.countDown()
+                    try {
+                        awaitCancellation()
+                    } catch (cancelled: CancellationException) {
+                        // 传输层收尾可能已经提交改名，取消清理稍后才删旧包；新包若抢先写入同路径就会被误删。
+                        oldCleanupStarted.countDown()
+                        secondCommitted.await(2, TimeUnit.SECONDS)
+                        files.remove(path)
+                        oldCleanupDone.countDown()
+                        throw cancelled
+                    }
+                }
+                files.add(path)
+                secondCommitted.countDown()
+                Result.success(path)
+            },
+            sha256OfFile = { digestHex },
+            deleteFile = { files.remove(it) },
+            scanUpdateDir = { emptyList() },
+        )
+        try {
+            downloader.start(asset)
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS), "旧下载应已开始")
+            downloader.cancel()
+            assertTrue(oldCleanupStarted.await(5, TimeUnit.SECONDS), "应进入旧下载的取消清理")
+            downloader.start(asset)
+            assertTrue(oldCleanupDone.await(5, TimeUnit.SECONDS), "旧下载的取消清理应已退出")
+            withTimeout(5_000) {
+                while ((downloader.state.value as? UpdateDownloadState.Done)?.target != asset.identity) yield()
+            }
+            assertTrue(path in files, "重新下载完成的安装包不得被旧任务的取消收尾删除")
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `取消后立即恢复同一资产须等待旧下载取消清理完成`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val path = "/cache/app.apk"
+        val files = CopyOnWriteArrayList<String>()
+        val firstStarted = CountDownLatch(1)
+        val cleanupStarted = CountDownLatch(1)
+        val allowCleanup = CountDownLatch(1)
+        val cleanupDone = CountDownLatch(1)
+        val scanStarted = CountDownLatch(1)
+        val scanFinished = CountDownLatch(1)
+        val downloader = AppUpdateDownloader(
+            scope = scope,
+            downloadFile = { _, _, _ ->
+                firstStarted.countDown()
+                files.add(path)
+                try {
+                    awaitCancellation()
+                } catch (cancelled: CancellationException) {
+                    cleanupStarted.countDown()
+                    allowCleanup.await(5, TimeUnit.SECONDS)
+                    files.remove(path)
+                    cleanupDone.countDown()
+                    throw cancelled
+                }
+            },
+            sha256OfFile = { digestHex },
+            deleteFile = { path -> files.remove(path) },
+            scanUpdateDir = {
+                scanStarted.countDown()
+                val entries = if (path in files) listOf(UpdateFileEntry(path, "app.apk", 1024L)) else emptyList()
+                scanFinished.countDown()
+                entries
+            },
+        )
+        try {
+            downloader.start(asset)
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS), "旧下载应已开始")
+            downloader.cancel()
+            assertTrue(cleanupStarted.await(5, TimeUnit.SECONDS), "应进入旧下载的取消清理")
+            downloader.syncTarget(asset)
+            val scannedBeforeCleanup = scanStarted.await(750, TimeUnit.MILLISECONDS)
+            allowCleanup.countDown()
+            assertTrue(cleanupDone.await(5, TimeUnit.SECONDS), "旧下载的取消清理应已退出")
+            assertTrue(scanStarted.await(5, TimeUnit.SECONDS), "清理完成后应执行磁盘恢复扫描")
+            assertTrue(scanFinished.await(5, TimeUnit.SECONDS), "恢复扫描应已完成")
+            assertFalse(scannedBeforeCleanup, "旧下载尚未完成取消清理时不得扫描并恢复安装包")
+            assertEquals(UpdateDownloadState.Idle, downloader.state.value, "被取消任务清理掉的旧包不得被恢复为 Done")
+            assertTrue(files.isEmpty(), "恢复不得保留已被旧任务取消收尾删除的安装包")
+        } finally {
+            allowCleanup.countDown()
             scope.cancel()
         }
     }
