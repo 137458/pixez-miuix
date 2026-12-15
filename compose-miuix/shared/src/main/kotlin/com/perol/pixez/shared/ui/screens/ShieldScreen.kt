@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.repository.BanRepository
-import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -45,6 +45,7 @@ import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -58,6 +59,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.background
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.ShieldAiPreferenceLoad
+import com.perol.pixez.shared.ui.state.loadShieldAiPreference
 import com.perol.pixez.shared.ui.state.rememberShieldBansState
 
 /**
@@ -95,6 +98,8 @@ fun ShieldScreen(
     // 账号级 AI 作品显示偏好：原独立二级页并入本页，避免只有一个设置项的跳转层级。
     // null 表示未登录或尚未加载完成，此时不展示选项；更新期间禁用选项防止重复提交。
     var showAI by remember { mutableStateOf<Boolean?>(null) }
+    var aiLoadError by remember { mutableStateOf<Throwable?>(null) }
+    var aiLoadAttempt by remember { mutableIntStateOf(0) }
     var isUpdatingAI by remember { mutableStateOf(false) }
 
     // 分组操作加载态；三张屏蔽列表及读取加载态由共享状态维护。
@@ -120,13 +125,15 @@ fun ShieldScreen(
         toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
     }
 
-    LaunchedEffect(Unit) {
-        val account = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
-        if (account?.isLoggedIn == true) {
-            showAI = suspendRunCatchingNonCancel { userRepository.getUserAISettings() }
-                .onFailure { Napier.e("加载 AI 显示设置失败", it) }
-                .getOrNull()
-                ?.showAI
+    LaunchedEffect(aiLoadAttempt) {
+        aiLoadError = null
+        when (val loaded = loadShieldAiPreference(accountRepository, userRepository)) {
+            is ShieldAiPreferenceLoad.Loaded -> showAI = loaded.showAI
+            is ShieldAiPreferenceLoad.Failed -> {
+                showAI = null
+                aiLoadError = loaded.error
+            }
+            ShieldAiPreferenceLoad.NotLoggedIn -> showAI = null
         }
     }
 
@@ -218,6 +225,7 @@ fun ShieldScreen(
                             },
                         )
                         val currentShowAI = showAI
+                        val currentAiLoadError = aiLoadError
                         if (currentShowAI != null) {
                             top.yukonga.miuix.kmp.preference.RadioButtonPreference(
                                 title = strings.aiDisplayShow,
@@ -232,6 +240,15 @@ fun ShieldScreen(
                                 selected = !currentShowAI,
                                 onClick = { changeShowAI(false) },
                                 enabled = !isUpdatingAI,
+                            )
+                        } else if (currentAiLoadError != null) {
+                            BasicComponent(
+                                title = strings.loadFailed,
+                                summary = PixivApiErrorFormatter.format(currentAiLoadError, strings),
+                                onClick = {
+                                    aiLoadError = null
+                                    aiLoadAttempt++
+                                },
                             )
                         }
                     }

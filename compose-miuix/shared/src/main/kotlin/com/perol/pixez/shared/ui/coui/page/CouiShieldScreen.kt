@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,7 +25,6 @@ import com.itos.coui.dialog.InputDialog
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
-import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -36,11 +36,15 @@ import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
 import com.perol.pixez.shared.ui.coui.core.CouiRadioOptionRow
+import com.perol.pixez.shared.ui.coui.core.CouiRowIndicator
 import com.perol.pixez.shared.ui.coui.core.CouiRowDivider
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
+import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.ShieldAiPreferenceLoad
+import com.perol.pixez.shared.ui.state.loadShieldAiPreference
 import com.perol.pixez.shared.ui.state.rememberShieldBansState
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -90,6 +94,8 @@ internal fun CouiShieldScreen(
 
     // 账号级 AI 显示偏好：原独立二级页并入本页，未登录或未加载完成时不展示选项。
     var showAI by remember { mutableStateOf<Boolean?>(null) }
+    var aiLoadError by remember { mutableStateOf<Throwable?>(null) }
+    var aiLoadAttempt by remember { mutableIntStateOf(0) }
     var isUpdatingAI by remember { mutableStateOf(false) }
 
     val shieldState = rememberShieldBansState(banRepository) { error ->
@@ -102,13 +108,15 @@ internal fun CouiShieldScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<CouiShieldDeleteTarget?>(null) }
 
-    LaunchedEffect(Unit) {
-        val account = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
-        if (account?.isLoggedIn == true) {
-            showAI = suspendRunCatchingNonCancel { userRepository.getUserAISettings() }
-                .onFailure { Napier.e("加载 AI 显示设置失败", it) }
-                .getOrNull()
-                ?.showAI
+    LaunchedEffect(aiLoadAttempt) {
+        aiLoadError = null
+        when (val loaded = loadShieldAiPreference(accountRepository, userRepository)) {
+            is ShieldAiPreferenceLoad.Loaded -> showAI = loaded.showAI
+            is ShieldAiPreferenceLoad.Failed -> {
+                showAI = null
+                aiLoadError = loaded.error
+            }
+            ShieldAiPreferenceLoad.NotLoggedIn -> showAI = null
         }
     }
 
@@ -186,6 +194,7 @@ internal fun CouiShieldScreen(
                     },
                 )
                 val currentShowAI = showAI
+                val currentAiLoadError = aiLoadError
                 if (currentShowAI != null) {
                     CouiRowDivider()
                     CouiRadioOptionRow(
@@ -202,6 +211,17 @@ internal fun CouiShieldScreen(
                         selected = !currentShowAI,
                         onClick = { changeShowAI(false) },
                         enabled = !isUpdatingAI,
+                    )
+                } else if (currentAiLoadError != null) {
+                    CouiRowDivider()
+                    CouiValueRow(
+                        title = strings.loadFailed,
+                        summary = PixivApiErrorFormatter.format(currentAiLoadError, strings),
+                        trailingIndicator = CouiRowIndicator.None,
+                        onClick = {
+                            aiLoadError = null
+                            aiLoadAttempt++
+                        },
                     )
                 }
             }
