@@ -147,4 +147,41 @@ class UgoiraZipExtractorTest {
             UgoiraZipExtractor().extractFrames(zipPath, dir)
         }
     }
+
+    @Test
+    fun `同次解包折叠到同一文件名的后续帧不得覆盖先写帧`() {
+        val zipPath = zipOf(
+            "a/000000.jpg" to byteArrayOf(11, 12),
+            "b/000000.jpg" to byteArrayOf(91, 92, 93),
+            "c/000001.jpg" to byteArrayOf(21, 22),
+        )
+        val dir = framesDir()
+        val reportedCounts = mutableListOf<Int>()
+
+        val frames = UgoiraZipExtractor().extractFrames(zipPath, dir) { reportedCounts += it }
+
+        assertEquals(listOf("000000.jpg", "000001.jpg"), frames.map { it.name }, "重名条目只应产生一帧且不能丢失后续不重名帧")
+        assertEquals(listOf(1, 2), reportedCounts, "被跳过的重名条目不得计入已提取帧进度")
+        assertTrue(frames[0].toFile().readBytes().contentEquals(byteArrayOf(11, 12)), "首个有效帧内容不得被后一个同名条目覆盖")
+        assertTrue(frames[1].toFile().readBytes().contentEquals(byteArrayOf(21, 22)), "不重名的后续帧应保持完整")
+        assertEquals(setOf("000000.jpg", "000001.jpg"), dir.toFile().list()?.toSet(), "帧目录不得留下覆盖写入的额外或缺失结果")
+    }
+
+    @Test
+    fun `不同路径分隔符折叠后的同名帧也只保留首次成功提取`() {
+        val zipPath = zipOf(
+            "frames\\000009.jpg" to byteArrayOf(61, 62, 63),
+            "other/nested/000009.jpg" to byteArrayOf(71, 72),
+            "root/000010.jpg" to byteArrayOf(81, 82),
+        )
+        val dir = framesDir()
+        val reportedCounts = mutableListOf<Int>()
+
+        val frames = UgoiraZipExtractor().extractFrames(zipPath, dir) { reportedCounts += it }
+
+        assertEquals(listOf("000009.jpg", "000010.jpg"), frames.map { it.name }, "反斜杠与正斜杠路径归一后重名的条目不得重复返回")
+        assertEquals(listOf(1, 2), reportedCounts, "仅成功保留的帧才上报提取进度")
+        assertTrue(frames[0].toFile().readBytes().contentEquals(byteArrayOf(61, 62, 63)), "重名后写条目必须跳过，首个有效帧内容应保持原样")
+        assertTrue(frames[1].toFile().readBytes().contentEquals(byteArrayOf(81, 82)), "其他独立帧应正常提取")
+    }
 }

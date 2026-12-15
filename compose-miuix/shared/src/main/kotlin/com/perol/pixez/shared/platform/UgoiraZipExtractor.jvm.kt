@@ -11,6 +11,7 @@ import java.util.zip.ZipInputStream
  *
  * 防护策略（Zip Bomb / 路径穿越）：
  * - 剥离目录层级，仅保留安全文件名并校验规范路径不越出 [framesDir]；
+ * - 同次归档归一后重名的条目仅保留首个成功落盘的帧，后续重名项跳过且不计进度，不能覆盖已写帧；
  * - 单条目超过 [MAX_ENTRY_BYTES]（64MB）跳过不落盘；
  * - 累计非目录条目数超过 [MAX_ENTRY_COUNT]（512）或累计解压字节超过 [MAX_TOTAL_BYTES]（256MB）立即终止并清理已写入帧。
  */
@@ -26,6 +27,7 @@ internal fun extractUgoiraFramesJvm(
     targetDir.mkdirs()
 
     val extracted = mutableListOf<Path>()
+    val extractedNames = mutableSetOf<String>()
     val buffer = ByteArray(UGOIRA_BUFFER_SIZE)
     var entryCount = 0
     var totalBytesExtracted = 0L
@@ -55,7 +57,8 @@ internal fun extractUgoiraFramesJvm(
                 }
 
                 val outFile = File(targetDir, safeName).canonicalFile
-                if (outFile.parentFile != targetDir) {
+                if (outFile.parentFile != targetDir || safeName in extractedNames) {
+                    // 路径守卫或同次解包已成功写出的基名：后写项不得截断、覆盖先前的帧。
                     zis.closeEntry()
                     continue
                 }
@@ -82,6 +85,7 @@ internal fun extractUgoiraFramesJvm(
                 if (exceededSingleLimit) {
                     outFile.delete()
                 } else {
+                    extractedNames.add(safeName)
                     extracted.add(outFile.absolutePath.toPath())
                     onEntryExtracted?.invoke(extracted.size)
                 }
