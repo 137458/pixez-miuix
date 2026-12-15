@@ -319,4 +319,73 @@ class AuthTokenStorageTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun `getAllAccounts 解密失效清理当前账号后同步清空已有内存缓存`() = runBlocking {
+        var keyAvailable = true
+        val keyLossStorage = SqlDelightAuthTokenStorage(
+            driver = driver,
+            getActiveUserId = { persistedActiveUserId },
+            setActiveUserId = { persistedActiveUserId = it },
+            encryptFn = ::testEncrypt,
+            decryptFn = { cipher ->
+                if (!keyAvailable && cipher.startsWith(TokenCipherDefaults.TOKEN_ENCRYPTION_PREFIX)) {
+                    throw TokenCipherException(TokenCipherException.STAGE_DECRYPT, "simulated runtime key loss")
+                }
+                testDecrypt(cipher)
+            },
+        )
+        keyLossStorage.saveAccount(response("34", accessToken = "at-before-loss", refreshToken = "rt-before-loss"), password = "pwd-34")
+        assertEquals("at-before-loss", keyLossStorage.getCurrentAccount()?.access_token, "保存后应正常解密并建立当前账号缓存")
+        assertEquals("rt-before-loss", keyLossStorage.getCurrentAccount()?.refresh_token)
+
+        keyAvailable = false
+        val sanitized = keyLossStorage.getAllAccounts().single()
+        assertEquals("34", sanitized.user_id)
+        assertEquals("user-34", sanitized.name, "清理凭证应保留账号轮廓")
+        assertEquals("", sanitized.access_token, "列表查询遇到密钥失效必须清空 access_token")
+        assertEquals("", sanitized.refresh_token, "列表查询遇到密钥失效必须清空 refresh_token")
+
+        val current = keyLossStorage.getCurrentAccount()
+        assertEquals("", current?.access_token, "持久化清理后已有当前账号缓存不得继续返回旧 access_token")
+        assertEquals("", current?.refresh_token, "持久化清理后已有当前账号缓存不得继续返回旧 refresh_token")
+        assertEquals("34", current?.user_id)
+        assertEquals("user-34", current?.name)
+        val reloaded = SqlDelightAuthTokenStorage(
+            driver = driver,
+            getActiveUserId = { persistedActiveUserId },
+            setActiveUserId = { persistedActiveUserId = it },
+            encryptFn = ::testEncrypt,
+            decryptFn = ::testDecrypt,
+        ).getCurrentAccount()
+        assertEquals("", reloaded?.access_token, "清理结果应已持久化，重新打开存储不得再读到旧凭证")
+        assertEquals("", reloaded?.refresh_token)
+        assertEquals("user-34", reloaded?.name)
+    }
+
+    @Test
+    fun `getAllAccounts 仅清理损坏的非当前账号时保留当前账号的内存凭据`() = runBlocking {
+        storage.saveAccount(response("34", accessToken = "at-34", refreshToken = "rt-34"), password = "pwd-34")
+        storage.saveAccount(response("35", accessToken = "at-35", refreshToken = "rt-35"), password = "pwd-35")
+        storage.switchAccount("34")
+        driver.execute(
+            null,
+            "UPDATE account SET access_token = ?, refresh_token = ? WHERE user_id = ?",
+            3,
+        ) {
+            bindString(0, TokenCipherDefaults.TOKEN_ENCRYPTION_PREFIX + "AAAA")
+            bindString(1, TokenCipherDefaults.TOKEN_ENCRYPTION_PREFIX + "AAAA")
+            bindString(2, "35")
+        }
+
+        val accounts = storage.getAllAccounts()
+        val damaged = accounts.single { it.user_id == "35" }
+        assertEquals("", damaged.access_token, "仅损坏账号的 access_token 应被清空")
+        assertEquals("", damaged.refresh_token, "仅损坏账号的 refresh_token 应被清空")
+        val current = storage.getCurrentAccount()
+        assertEquals("34", current?.user_id)
+        assertEquals("at-34", current?.access_token, "同步列表结果不得误清其他正常账号的当前缓存")
+        assertEquals("rt-34", current?.refresh_token)
+        assertEquals("pwd-34", current?.password)
+    }
 }

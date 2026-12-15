@@ -124,10 +124,21 @@ class SqlDelightAuthTokenStorage(
 
     /**
      * 获取本地所有已保存的账号列表。
+     *
+     * 列表逐行解密时若发现密文不可用，会保留账号轮廓并清理该行凭证；
+     * 若被清理的正是已缓存的当前账号，必须同步失效内存快照，避免后续读取继续返回已清除的旧 token。
      */
     override suspend fun getAllAccounts(): List<Account> = withContext(Dispatchers.IO) {
         mutex.withLock {
-            queries.selectAll().executeAsList().map { it.decrypted() }
+            val accounts = queries.selectAll().executeAsList().map { it.decrypted() }
+            val cachedUserId = cachedAccount?.user_id
+            if (cachedUserId != null) {
+                accounts.firstOrNull { it.user_id == cachedUserId }?.let { persisted ->
+                    cachedAccount = persisted
+                    isCacheInitialized = true
+                }
+            }
+            accounts
         }
     }
 
