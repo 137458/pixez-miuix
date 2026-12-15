@@ -54,6 +54,7 @@ class BanRepository(
      * @param selectAllRows 全表查询，同时完成行类型到对外模型的映射
      * @param findRowId 按业务主键（illust_id / user_id / name）查自增主键，未命中返回 null
      * @param insertRow 插入一行；模型里的 id 不参与写入，自增主键由数据库生成
+     * @param restoreRow 补偿恢复旧行时连同原自增主键写回，避免失败导入仍改变界面持有的记录身份
      * @param deleteById 按自增主键删除
      * @param deleteAllRows 清空整表
      * @param runInTransaction 把多条语句包进同一事务，异常时整体回滚
@@ -62,6 +63,7 @@ class BanRepository(
         val selectAllRows: () -> List<T>,
         val findRowId: (key: String) -> Long?,
         val insertRow: (T) -> Unit,
+        val restoreRow: (T) -> Unit,
         val deleteById: (Long) -> Unit,
         val deleteAllRows: () -> Unit,
         val runInTransaction: (body: () -> Unit) -> Unit,
@@ -75,6 +77,7 @@ class BanRepository(
         },
         findRowId = { key -> illustQueries.selectByIllustId(key).executeAsOneOrNull()?.id },
         insertRow = { illust -> illustQueries.insert(illust.illustId, illust.name) },
+        restoreRow = { illust -> illustQueries.insertWithId(illust.id, illust.illustId, illust.name) },
         deleteById = { id -> illustQueries.delete(id) },
         deleteAllRows = { illustQueries.deleteAll() },
         runInTransaction = { body -> illustQueries.transaction { body() } },
@@ -88,6 +91,7 @@ class BanRepository(
         },
         findRowId = { key -> userQueries.selectByUserId(key).executeAsOneOrNull()?.id },
         insertRow = { user -> userQueries.insert(user.userId, user.name) },
+        restoreRow = { user -> userQueries.insertWithId(user.id, user.userId, user.name) },
         deleteById = { id -> userQueries.delete(id) },
         deleteAllRows = { userQueries.deleteAll() },
         runInTransaction = { body -> userQueries.transaction { body() } },
@@ -101,6 +105,7 @@ class BanRepository(
         },
         findRowId = { key -> tagQueries.selectByName(key).executeAsOneOrNull()?.id },
         insertRow = { tag -> tagQueries.insert(tag.translateName, tag.name) },
+        restoreRow = { tag -> tagQueries.insertWithId(tag.id, tag.translateName, tag.name) },
         deleteById = { id -> tagQueries.delete(id) },
         deleteAllRows = { tagQueries.deleteAll() },
         runInTransaction = { body -> tagQueries.transaction { body() } },
@@ -199,17 +204,67 @@ class BanRepository(
      * 原子替换整表：在单个事务内先清空再插入。
      * 若插入失败，旧数据不会被清空，避免导入中途丢失数据。
      */
+    private fun <T> replaceRowsLocked(table: BanTable<T>, items: List<T>, keyOf: (T) -> String) {
+        val uniqueItems = deduplicateByKey(items, keyOf)
+        table.runInTransaction {
+            table.deleteAllRows()
+            uniqueItems.forEach { table.insertRow(it) }
+        }
+    }
+
     private suspend fun <T> replaceAllRows(table: BanTable<T>, items: List<T>, keyOf: (T) -> String) =
         withContext(Dispatchers.IO) {
-            val uniqueItems = deduplicateByKey(items, keyOf)
             cacheMutex.withLock {
-                table.runInTransaction {
-                    table.deleteAllRows()
-                    uniqueItems.forEach { table.insertRow(it) }
-                }
+                replaceRowsLocked(table, items, keyOf)
                 invalidateCacheLocked()
             }
         }
+
+    /** 补偿旧行时连同原主键写回；单表恢复失败保留原异常并继续恢复其余已提交表。 */
+    private fun <T> restoreRowsLocked(table: BanTable<T>, rows: List<T>, originalError: Throwable) {
+        try {
+            table.runInTransaction {
+                table.deleteAllRows()
+                rows.forEach { table.restoreRow(it) }
+            }
+        } catch (restoreError: Throwable) {
+            if (restoreError !== originalError) originalError.addSuppressed(restoreError)
+        }
+    }
+
+    /**
+     * 屏蔽导入跨三个独立数据库，无法共享 SQLite 事务。
+     * 在屏蔽写锁内依次替换；任一表失败或取消时逆序恢复已提交表的完整旧行（含原行号）。
+     * 恢复本身失败、进程崩溃或断电不在跨库原子保证内，已提交且未能恢复的表仍可能保留新数据。
+     */
+    internal suspend fun replaceAllBanData(
+        illusts: List<BanIllust>,
+        users: List<BanUser>,
+        tags: List<BanTag>,
+    ) = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val previousIllusts = illustTable.selectAllRows()
+            val previousUsers = userTable.selectAllRows()
+            val previousTags = tagTable.selectAllRows()
+            var committedTables = 0
+            try {
+                replaceRowsLocked(illustTable, illusts) { it.illustId }
+                committedTables = 1
+                replaceRowsLocked(userTable, users) { it.userId }
+                committedTables = 2
+                replaceRowsLocked(tagTable, tags) { it.name }
+                committedTables = 3
+            } catch (error: Throwable) {
+                // 补偿均为当前 IO 锁内的同步 SQL；外部 Job 已取消也不会在恢复中途被挂起打断。
+                if (committedTables >= 3) restoreRowsLocked(tagTable, previousTags, error)
+                if (committedTables >= 2) restoreRowsLocked(userTable, previousUsers, error)
+                if (committedTables >= 1) restoreRowsLocked(illustTable, previousIllusts, error)
+                invalidateCacheLocked()
+                throw error
+            }
+            invalidateCacheLocked()
+        }
+    }
 
     // region 屏蔽作品
 

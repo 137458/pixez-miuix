@@ -1,15 +1,20 @@
 package com.perol.pixez.shared.data.repository
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.banillustid.BanIllustIdDatabase
 import com.perol.pixez.shared.data.local.bantag.BanTagDatabase
 import com.perol.pixez.shared.data.local.banuserid.BanUserIdDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class MuteRepositoryTest {
@@ -123,6 +128,110 @@ class MuteRepositoryTest {
             imported.tags.map { it.name to it.translateName },
             exported.tags.map { it.name to it.translateName },
         )
+    }
+
+    @Test
+    fun `failed user import restores already replaced illusts and leaves all old records intact`() = runBlocking {
+        banRepository.insertBanIllust(illustId = 101L, name = "旧作品")
+        banRepository.insertBanUser(userId = 202L, name = "旧画师")
+        banRepository.insertBanTag(name = "旧标签", translateName = "old")
+        val before = repository.getMuteData()
+        assertEquals(setOf(101L), banRepository.getBannedIllustIds())
+        assertEquals(listOf("旧标签"), banRepository.getAllBanTags().map { it.name })
+        userDriver.execute(
+            null,
+            "CREATE TRIGGER reject_mute_user_import BEFORE INSERT ON banuserid WHEN NEW.user_id = '9999' BEGIN SELECT RAISE(ABORT, 'simulated user import failure'); END",
+            0,
+        )
+
+        val result = runCatching {
+            repository.importMuteData(
+                MuteData(
+                    illusts = listOf(MuteIllust(illustId = "9991", name = "新作品")),
+                    users = listOf(MuteUser(userId = "9999", name = "失败画师")),
+                    tags = listOf(MuteTag(name = "新标签", translateName = "new")),
+                ),
+            )
+        }
+
+        assertTrue(result.isFailure, "用户表写入失败必须向调用方报告，不得假装导入成功")
+        assertEquals(before, repository.getMuteData(), "用户表失败后三类旧屏蔽数据都应原样保留，包括行号")
+        assertEquals(setOf(101L), banRepository.getBannedIllustIds())
+        assertEquals(listOf("旧标签"), banRepository.getAllBanTags().map { it.name })
+    }
+
+    @Test
+    fun `failed tag import rolls back both committed illust and user tables`() = runBlocking {
+        banRepository.insertBanIllust(illustId = 303L, name = "旧作品")
+        banRepository.insertBanUser(userId = 404L, name = "旧画师")
+        banRepository.insertBanTag(name = "旧标签", translateName = "old")
+        val before = repository.getMuteData()
+        tagDriver.execute(
+            null,
+            "CREATE TRIGGER reject_mute_tag_import BEFORE INSERT ON bantag WHEN NEW.name = '失败标签' BEGIN SELECT RAISE(ABORT, 'simulated tag import failure'); END",
+            0,
+        )
+
+        val result = runCatching {
+            repository.importMuteData(
+                MuteData(
+                    illusts = listOf(MuteIllust(illustId = "9992", name = "新作品")),
+                    users = listOf(MuteUser(userId = "9998", name = "新画师")),
+                    tags = listOf(MuteTag(name = "失败标签", translateName = "new")),
+                ),
+            )
+        }
+
+        assertTrue(result.isFailure, "标签表写入失败必须向调用方报告")
+        assertEquals(before, repository.getMuteData(), "前两张表已替换时标签失败仍须恢复完整旧快照")
+        assertEquals(setOf(303L), banRepository.getBannedIllustIds())
+        assertEquals(setOf(404L), banRepository.getBannedUserIds())
+    }
+
+    @Test
+    fun `cancellation during tag replacement restores committed tables and propagates`() = runBlocking {
+        val rawTagDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        BanTagDatabase.Schema.create(rawTagDriver)
+        var rejectTagInsert = false
+        val interruptingDriver = object : SqlDriver by rawTagDriver {
+            override fun execute(
+                identifier: Int?,
+                sql: String,
+                parameters: Int,
+                binders: ((SqlPreparedStatement) -> Unit)?,
+            ): QueryResult<Long> {
+                if (rejectTagInsert && sql.contains("INSERT INTO bantag", ignoreCase = true)) {
+                    throw CancellationException("simulated cancellation during tag import")
+                }
+                return rawTagDriver.execute(identifier, sql, parameters, binders)
+            }
+        }
+        try {
+            val localBanRepository = BanRepository(illustDriver, userDriver, interruptingDriver)
+            val localRepository = MuteRepository(localBanRepository)
+            localBanRepository.insertBanIllust(illustId = 505L, name = "旧作品")
+            localBanRepository.insertBanUser(userId = 606L, name = "旧画师")
+            localBanRepository.insertBanTag(name = "旧标签", translateName = "old")
+            val before = localRepository.getMuteData()
+            rejectTagInsert = true
+
+            val cancelled = assertFailsWith<CancellationException> {
+                localRepository.importMuteData(
+                    MuteData(
+                        illusts = listOf(MuteIllust(illustId = "9993", name = "新作品")),
+                        users = listOf(MuteUser(userId = "9997", name = "新画师")),
+                        tags = listOf(MuteTag(name = "取消标签", translateName = "new")),
+                    ),
+                )
+            }
+
+            assertEquals("simulated cancellation during tag import", cancelled.message)
+            assertEquals(before, localRepository.getMuteData(), "取消不得被吞为失败结果，且已提交的前两张表须恢复旧快照")
+            assertEquals(setOf(505L), localBanRepository.getBannedIllustIds())
+            assertEquals(setOf(606L), localBanRepository.getBannedUserIds())
+        } finally {
+            rawTagDriver.close()
+        }
     }
 
     @Test

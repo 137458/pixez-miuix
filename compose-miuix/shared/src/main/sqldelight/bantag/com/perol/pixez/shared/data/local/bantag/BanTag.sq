@@ -21,6 +21,11 @@ insert:
 INSERT INTO bantag(translate_name, name)
 VALUES (?, ?);
 
+-- 仅在补偿恢复旧快照时保留原行号，普通插入继续由 SQLite 自增。
+insertWithId:
+INSERT INTO bantag(id, translate_name, name)
+VALUES (?, ?, ?);
+
 delete:
 DELETE FROM bantag WHERE id = ?;
 

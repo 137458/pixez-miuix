@@ -17,6 +17,11 @@ insert:
 INSERT INTO banillustid(illust_id, name)
 VALUES (?, ?);
 
+-- 仅在补偿恢复旧快照时保留原行号，普通插入继续由 SQLite 自增。
+insertWithId:
+INSERT INTO banillustid(id, illust_id, name)
+VALUES (?, ?, ?);
+
 delete:
 DELETE FROM banillustid WHERE id = ?;
 

@@ -17,6 +17,11 @@ insert:
 INSERT INTO banuserid(user_id, name)
 VALUES (?, ?);
 
+-- 仅在补偿恢复旧快照时保留原行号，普通插入继续由 SQLite 自增。
+insertWithId:
+INSERT INTO banuserid(id, user_id, name)
+VALUES (?, ?, ?);
+
 delete:
 DELETE FROM banuserid WHERE id = ?;
 

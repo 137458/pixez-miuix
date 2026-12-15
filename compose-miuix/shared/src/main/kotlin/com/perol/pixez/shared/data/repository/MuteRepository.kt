@@ -32,19 +32,16 @@ class MuteRepository(
     }
 
     /**
-     * 导入屏蔽数据，分别原子替换对应数据库表。
+     * 导入屏蔽数据：每张表在单个事务内清空并插入，三表在屏蔽写锁内依次替换。
      *
-     * 每张表在单个事务内完成清空+插入，避免插入失败时旧数据已丢失。
+     * 任一表失败或取消时，已提交的表恢复旧快照（含原行号）后重新抛出；
+     * 跨库无法共享事务，恢复失败或进程中断的限制见 [BanRepository.replaceAllBanData]。
      */
     suspend fun importMuteData(data: MuteData) = withContext(Dispatchers.IO) {
-        banRepository.replaceAllBanIllusts(
-            data.illusts.map { BanRepository.BanIllust(it.id ?: 0L, it.illustId, it.name) },
-        )
-        banRepository.replaceAllBanUsers(
-            data.users.map { BanRepository.BanUser(it.id ?: 0L, it.userId, it.name) },
-        )
-        banRepository.replaceAllBanTags(
-            data.tags.map { BanRepository.BanTag(it.id ?: 0L, it.name, it.translateName) },
+        banRepository.replaceAllBanData(
+            illusts = data.illusts.map { BanRepository.BanIllust(it.id ?: 0L, it.illustId, it.name) },
+            users = data.users.map { BanRepository.BanUser(it.id ?: 0L, it.userId, it.name) },
+            tags = data.tags.map { BanRepository.BanTag(it.id ?: 0L, it.name, it.translateName) },
         )
     }
 }
