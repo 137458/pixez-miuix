@@ -26,7 +26,6 @@ import com.itos.coui.layout.Item
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.search.SearchBar
 import com.itos.coui.search.rememberCouiSearchBarState
-import com.perol.pixez.shared.data.model.SauceNaoResult
 import com.perol.pixez.shared.data.model.TrendTag
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.data.repository.SearchRepository
@@ -68,6 +67,7 @@ import com.perol.pixez.shared.ui.screens.SearchFilterState
 import com.perol.pixez.shared.ui.screens.SearchQueryTarget
 import com.perol.pixez.shared.ui.screens.applySearchClientFilters
 import com.perol.pixez.shared.ui.screens.rememberSearchCoreState
+import com.perol.pixez.shared.ui.state.rememberSauceNaoSearchState
 import com.perol.pixez.shared.ui.screens.rememberSearchIllustResultsState
 import com.perol.pixez.shared.ui.screens.resolveSearchEmptyPhase
 import kotlinx.coroutines.launch
@@ -113,7 +113,6 @@ internal fun CouiSearchScreen(
     val banRepository = LocalBanRepository.current
     val sauceNaoRepository = LocalSauceNaoRepository.current
     val photoPicker = remember { PlatformPhotoPicker() }
-    val coroutineScope = rememberCoroutineScope()
 
     val core = rememberSearchCoreState(
         initialQuery = initialQuery,
@@ -127,36 +126,12 @@ internal fun CouiSearchScreen(
     var searchExpanded by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
     val searchBarState = rememberCouiSearchBarState(expanded = searchExpanded)
 
-    val showSauceNaoSheetState = remember { mutableStateOf(false) }
-    var isSauceNaoLoading by remember { mutableStateOf(false) }
-    var sauceNaoError by remember { mutableStateOf<String?>(null) }
-    var sauceNaoResults by remember { mutableStateOf<List<SauceNaoResult>>(emptyList()) }
-    var currentSauceNaoBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var currentSauceNaoName by remember { mutableStateOf<String?>(null) }
-
-    val performSauceNaoSearch: (ByteArray, String?) -> Unit = { bytes, fileName ->
-        currentSauceNaoBytes = bytes
-        currentSauceNaoName = fileName
-        showSauceNaoSheetState.value = true
-        isSauceNaoLoading = true
-        sauceNaoError = null
-        sauceNaoResults = emptyList()
-        coroutineScope.launch {
-            try {
-                sauceNaoResults = sauceNaoRepository.search(bytes, fileName)
-            } catch (e: Exception) {
-                // 错误文案统一走 PixivApiErrorFormatter 本地化输出，原始异常消息不直透 UI。
-                sauceNaoError = PixivApiErrorFormatter.format(e, strings)
-            } finally {
-                isSauceNaoLoading = false
-            }
-        }
-    }
+    val sauceNaoState = rememberSauceNaoSearchState(sauceNaoRepository)
 
     val launchPickPhoto: () -> Unit = {
         photoPicker.pickPhoto(title = strings.menuSauceNao) { bytes, fileName ->
             if (bytes != null && bytes.isNotEmpty()) {
-                performSauceNaoSearch(bytes, fileName)
+                sauceNaoState.start(bytes, fileName)
             }
         }
     }
@@ -184,7 +159,7 @@ internal fun CouiSearchScreen(
             isActive = isActive,
             showingResults = showingResults,
             searchExpanded = searchExpanded,
-            hasBlockingDialog = showFilterSheetState.value || showSauceNaoSheetState.value,
+            hasBlockingDialog = showFilterSheetState.value || sauceNaoState.visibleState.value,
         ),
         onBack = exitToSuggestions,
     )
@@ -297,15 +272,12 @@ internal fun CouiSearchScreen(
     )
 
     CouiSauceNaoSheet(
-        visible = showSauceNaoSheetState,
-        isLoading = isSauceNaoLoading,
-        error = sauceNaoError,
-        results = sauceNaoResults,
-        onRetry = {
-            currentSauceNaoBytes?.let { bytes ->
-                performSauceNaoSearch(bytes, currentSauceNaoName)
-            } ?: launchPickPhoto()
-        },
+        visible = sauceNaoState.visibleState,
+        isLoading = sauceNaoState.isLoading,
+        error = sauceNaoState.error?.let { PixivApiErrorFormatter.format(it, strings) },
+        results = sauceNaoState.results,
+        onDismissRequest = sauceNaoState::dismiss,
+        onRetry = sauceNaoState::retry,
         onPickAnother = launchPickPhoto,
         onIllustClick = onIllustClick,
     )

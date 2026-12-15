@@ -31,7 +31,6 @@ import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportS
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import kotlinx.coroutines.launch
-import com.perol.pixez.shared.data.model.SauceNaoResult
 import com.perol.pixez.shared.platform.PlatformPhotoPicker
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalNovelRepository
@@ -43,6 +42,7 @@ import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.navigation.LocalBottomBarVisibility
 import com.perol.pixez.shared.ui.state.CollapseAction
+import com.perol.pixez.shared.ui.state.rememberSauceNaoSearchState
 import com.perol.pixez.shared.ui.state.CollapseGesture
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -73,13 +73,6 @@ fun SearchScreen(
     val bottomBarPadding = LocalBottomBarContentPadding.current
     val photoPicker = remember { PlatformPhotoPicker() }
 
-    var showSauceNaoSheet by remember { mutableStateOf(false) }
-    var isSauceNaoLoading by remember { mutableStateOf(false) }
-    var sauceNaoError by remember { mutableStateOf<String?>(null) }
-    var sauceNaoResults by remember { mutableStateOf<List<SauceNaoResult>>(emptyList()) }
-    var currentSauceNaoBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var currentSauceNaoName by remember { mutableStateOf<String?>(null) }
-
     // 查询词、搜索态、筛选条件、历史与热搜统一由皮肤无关状态承载。
     val core = rememberSearchCoreState(
         initialQuery = initialQuery,
@@ -93,31 +86,13 @@ fun SearchScreen(
     val colorScheme = MiuixTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
 
-    val performSauceNaoSearch: (ByteArray, String?) -> Unit = { bytes, fileName ->
-        currentSauceNaoBytes = bytes
-        currentSauceNaoName = fileName
-        showSauceNaoSheet = true
-        isSauceNaoLoading = true
-        sauceNaoError = null
-        sauceNaoResults = emptyList()
-        coroutineScope.launch {
-            try {
-                val list = sauceNaoRepository.search(bytes, fileName)
-                sauceNaoResults = list
-            } catch (e: Exception) {
-                // 错误文案统一走 PixivApiErrorFormatter 本地化输出，原始异常消息不直透 UI。
-                sauceNaoError = PixivApiErrorFormatter.format(e, strings)
-            } finally {
-                isSauceNaoLoading = false
-            }
-        }
-    }
+    val sauceNaoState = rememberSauceNaoSearchState(sauceNaoRepository)
 
     val launchPickPhoto: () -> Unit = {
         // 标题由调用方注入（DN15：platform actual 不再读 AppStrings 单例）。
         photoPicker.pickPhoto(title = strings.menuSauceNao) { bytes, fileName ->
             if (bytes != null && bytes.isNotEmpty()) {
-                performSauceNaoSearch(bytes, fileName)
+                sauceNaoState.start(bytes, fileName)
             }
         }
     }
@@ -340,17 +315,13 @@ fun SearchScreen(
                     )
                 }
 
-                if (showSauceNaoSheet) {
+                if (sauceNaoState.visible) {
                     SauceNaoBottomSheet(
-                        isLoading = isSauceNaoLoading,
-                        error = sauceNaoError,
-                        results = sauceNaoResults,
-                        onDismissRequest = { showSauceNaoSheet = false },
-                        onRetry = {
-                            currentSauceNaoBytes?.let { bytes ->
-                                performSauceNaoSearch(bytes, currentSauceNaoName)
-                            } ?: launchPickPhoto()
-                        },
+                        isLoading = sauceNaoState.isLoading,
+                        error = sauceNaoState.error?.let { PixivApiErrorFormatter.format(it, strings) },
+                        results = sauceNaoState.results,
+                        onDismissRequest = sauceNaoState::dismiss,
+                        onRetry = sauceNaoState::retry,
                         onPickAnother = launchPickPhoto,
                         onIllustClick = onIllustClick,
                     )

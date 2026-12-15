@@ -274,6 +274,7 @@ internal fun CouiSauceNaoSheet(
     isLoading: Boolean,
     error: String?,
     results: List<SauceNaoResult>,
+    onDismissRequest: () -> Unit,
     onRetry: () -> Unit,
     onPickAnother: () -> Unit,
     onIllustClick: (Long) -> Unit,
@@ -292,7 +293,7 @@ internal fun CouiSauceNaoSheet(
             )
         },
         leadingButton = CouiSheetButton(
-            onClick = { visible.value = false },
+            onClick = onDismissRequest,
             label = strings.cancel,
             enabled = visible.value,
         ),
@@ -374,7 +375,7 @@ internal fun CouiSauceNaoSheet(
                             CouiSauceNaoResultRow(
                                 item = item,
                                 onClick = {
-                                    visible.value = false
+                                    onDismissRequest()
                                     onIllustClick(item.illustId)
                                 },
                             )
