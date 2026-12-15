@@ -979,4 +979,84 @@ class DownloadRepositoryTest {
         assertEquals(original.id, rows.single().id)
         assertEquals(DownloadStatus.Success, rows.single().status)
     }
+
+    @Test
+    fun `downloadAllPages missing page original metadata fails only that page and preserves finished pages`() = runBlocking {
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    requests.incrementAndGet()
+                    val png = request.url.encodedPath.substringAfterLast("_p").substringBefore(".").toInt()
+                    val bytes = byteArrayOf(9, png.toByte(), 7)
+                    respond(
+                        content = ByteReadChannel(bytes),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        fun page(p: Int): MetaPage {
+            val url = "https://i.pximg.net/img-original/img/888012_p$p.png"
+            return MetaPage(imageUrls = MetaPageImageUrls(url, url, url, url))
+        }
+        val illust = createDummyIllust(id = 888012L).copy(
+            pageCount = 3,
+            metaPages = listOf(page(0), MetaPage(imageUrls = null), page(2)),
+        )
+        try {
+            val tasks = runCatching { repo.downloadAllPages(illust) }.getOrElse { emptyList() }
+            assertEquals(
+                listOf(DownloadStatus.Success, DownloadStatus.Failed, DownloadStatus.Success),
+                tasks.map { it.status },
+                "一个缺原图的页必须单独失败，不能丢失另两页已完成的结果",
+            )
+            assertEquals(listOf(0, 1, 2), tasks.map { it.pageIndex })
+            assertEquals(AppErrorKind.DOWNLOAD_FAILED.code, tasks[1].error)
+            assertEquals(2, requests.get())
+            val rows = historyRepo.getAllTasks(10).associateBy { it.pageIndex }
+            assertEquals(listOf(0, 1, 2), rows.keys.sorted())
+            assertEquals(DownloadStatus.Success, rows.getValue(0).status)
+            assertEquals(DownloadStatus.Failed, rows.getValue(1).status)
+            assertEquals(DownloadStatus.Success, rows.getValue(2).status)
+            assertTrue(rows.getValue(1).fileName.isNotBlank(), "失败页仍需留下可供用户识别的历史记录")
+            assertEquals(emptyList(), historyRepo.getActiveTasks(), "全部页结束后不能残留 Downloading 历史")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `download missing single original metadata returns stable failed task instead of throwing to page`() = runBlocking {
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine { addHandler { _ -> requests.incrementAndGet(); error("missing original metadata must not issue HTTP") } }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val illust = createDummyIllust(id = 888013L).copy(metaSinglePage = null, pageCount = 1)
+        try {
+            val task = runCatching { repo.download(illust, pageIndex = 0) }.getOrNull()
+            assertEquals(DownloadStatus.Failed, task?.status, "缺少原图 URL 必须返回失败任务供 UI 反馈")
+            assertEquals(AppErrorKind.DOWNLOAD_FAILED.code, task?.error)
+            assertEquals(0, requests.get())
+            val rows = historyRepo.getAllTasks(10)
+            assertEquals(1, rows.size)
+            assertEquals(DownloadStatus.Failed, rows.single().status)
+            assertEquals(888013L, rows.single().illustId)
+        } finally {
+            client.close()
+        }
+    }
 }

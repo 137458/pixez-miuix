@@ -136,9 +136,21 @@ class DownloadRepository(
      * 因此这里的 keepAlive / notify 只在单页作品上开启，与历史行为一致。
      */
     private suspend fun downloadPage(illust: Illust, pageIndex: Int): TaskOutcome {
-        val remoteUrl = resolveOriginalUrl(illust, pageIndex)
-        val fileName = resolveFileName(illust, pageIndex, remoteUrl)
+        // 原图地址与文件名来自详情元数据；缺失属于当前页失败，不能让解析异常绕过任务状态机。
+        var remoteUrl = ""
+        var fileName = ""
+        var metadataFailure: Exception? = null
+        try {
+            remoteUrl = resolveOriginalUrl(illust, pageIndex)
+            fileName = resolveFileName(illust, pageIndex, remoteUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            metadataFailure = e
+        }
         val (subDir, customBasePath) = resolveSubDirAndBasePath(illust)
+        // 历史仓库从文件名恢复页码；保留 . 后缀，未知扩展名在重试前不会冒充可保存图片。
+        if (fileName.isBlank()) fileName = "${illust.id}_p$pageIndex.unknown"
         val singlePageTask = illust.pageCount <= 1
         val pendingTask = DownloadTask(
             illustId = illust.id,
@@ -157,6 +169,8 @@ class DownloadRepository(
             throwOnFailure = false,
             startWriteTolerant = false,
         ) {
+            // 在 runTask 的异常边界内结束该页，记录稳定的 Failed 结果并释放保活、历史与通知。
+            metadataFailure?.let { throw it }
             val tempPath = downloadToTempFile(remoteUrl, prefix = "dl_temp_${illust.id}_${pageIndex}_")
             try {
                 routedSaver.saveFromTempFile(fileName, tempPath, subDir = subDir, customBasePath = customBasePath)
