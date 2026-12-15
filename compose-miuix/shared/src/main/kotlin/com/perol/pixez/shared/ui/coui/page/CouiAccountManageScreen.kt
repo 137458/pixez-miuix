@@ -29,6 +29,8 @@ import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.ui.components.LocalToastSink
+import com.perol.pixez.shared.ui.components.actionFailureToast
+import com.perol.pixez.shared.ui.state.runAccountManageAction
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -80,16 +82,34 @@ internal fun CouiAccountManageScreen(
 
     fun refreshAccounts() {
         coroutineScope.launch {
-            accounts = accountRepository.getAllAccounts()
-            currentAccount = accountRepository.currentAccount()
+            runAccountManageAction(
+                logLabel = "读取账号列表失败",
+                onFailure = { error ->
+                    toastSink(actionFailureToast(strings.accountManageTitle, error, strings))
+                },
+            ) {
+                val latestAccounts = accountRepository.getAllAccounts()
+                val latestCurrent = accountRepository.currentAccount()
+                accounts = latestAccounts
+                currentAccount = latestCurrent
+            }
         }
     }
 
     fun performSwitchAccount(userId: String) {
         coroutineScope.launch {
-            accountRepository.switchAccount(userId)
-            refreshAccounts()
-            toastSink(ToastData(strings.accountSwitchSuccess, ToastType.Success))
+            val switched = runAccountManageAction(
+                logLabel = "切换账号失败",
+                onFailure = { error ->
+                    toastSink(actionFailureToast(strings.accountSwitch, error, strings))
+                },
+            ) {
+                accountRepository.switchAccount(userId)
+            }
+            if (switched) {
+                refreshAccounts()
+                toastSink(ToastData(strings.accountSwitchSuccess, ToastType.Success))
+            }
         }
     }
 
@@ -159,8 +179,15 @@ internal fun CouiAccountManageScreen(
                 onClick = {
                     accountToDelete = null
                     coroutineScope.launch {
-                        accountRepository.deleteAccount(target.userId)
-                        refreshAccounts()
+                        val deleted = runAccountManageAction(
+                            logLabel = "移除账号失败",
+                            onFailure = { error ->
+                                toastSink(actionFailureToast(strings.accountDelete, error, strings))
+                            },
+                        ) {
+                            accountRepository.deleteAccount(target.userId)
+                        }
+                        if (deleted) refreshAccounts()
                     }
                 },
             ),

@@ -36,6 +36,8 @@ import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.ConfirmDialog
 import com.perol.pixez.shared.ui.components.DelayedClearEffect
 import com.perol.pixez.shared.ui.components.LocalToastSink
+import com.perol.pixez.shared.ui.components.actionFailureToast
+import com.perol.pixez.shared.ui.state.runAccountManageAction
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -85,16 +87,34 @@ fun AccountManageScreen(
 
     fun refreshAccounts() {
         scope.launch {
-            accounts = accountRepository.getAllAccounts()
-            currentAccount = accountRepository.currentAccount()
+            runAccountManageAction(
+                logLabel = "读取账号列表失败",
+                onFailure = { error ->
+                    toastSink(actionFailureToast(strings.accountManageTitle, error, strings))
+                },
+            ) {
+                val latestAccounts = accountRepository.getAllAccounts()
+                val latestCurrent = accountRepository.currentAccount()
+                accounts = latestAccounts
+                currentAccount = latestCurrent
+            }
         }
     }
 
     fun performSwitchAccount(userId: String) {
         scope.launch {
-            accountRepository.switchAccount(userId)
-            refreshAccounts()
-            toastSink(ToastData(strings.accountSwitchSuccess, ToastType.Success))
+            val switched = runAccountManageAction(
+                logLabel = "切换账号失败",
+                onFailure = { error ->
+                    toastSink(actionFailureToast(strings.accountSwitch, error, strings))
+                },
+            ) {
+                accountRepository.switchAccount(userId)
+            }
+            if (switched) {
+                refreshAccounts()
+                toastSink(ToastData(strings.accountSwitchSuccess, ToastType.Success))
+            }
         }
     }
 
@@ -269,8 +289,15 @@ fun AccountManageScreen(
                     showDeleteDialog = false
                     if (targetId != null) {
                         scope.launch {
-                            accountRepository.deleteAccount(targetId)
-                            refreshAccounts()
+                            val deleted = runAccountManageAction(
+                                logLabel = "移除账号失败",
+                                onFailure = { error ->
+                                    toastSink(actionFailureToast(strings.accountDelete, error, strings))
+                                },
+                            ) {
+                                accountRepository.deleteAccount(targetId)
+                            }
+                            if (deleted) refreshAccounts()
                         }
                     }
                 },
