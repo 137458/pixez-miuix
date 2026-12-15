@@ -11,6 +11,9 @@ import com.perol.pixez.shared.network.AuthTokenStorage
 import com.perol.pixez.shared.network.OAuthClient
 import com.perol.pixez.shared.network.PixivApiException
 import com.perol.pixez.shared.network.TokenRefreshPlugin
+import com.perol.pixez.shared.network.accountFor
+import com.perol.pixez.shared.network.hasSameCredentialsAs
+import com.perol.pixez.shared.network.withAccountCommit
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -27,7 +30,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
 
 /**
@@ -43,7 +45,8 @@ class AccountRepository(
     private val _loginEventFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val loginEventFlow: SharedFlow<Unit> = _loginEventFlow.asSharedFlow()
 
-    private val refreshSessionCounter = AtomicInteger(0)
+    private val refreshSessionLock = Any()
+    private var refreshSessionCount = 0
     private val _isRefreshingSession = MutableStateFlow(false)
 
     /** 启动静默恢复是否正在进行中；UI 首帧据此前置等待，避免把软失效账号误判为未登录。 */
@@ -57,9 +60,7 @@ class AccountRepository(
     var hasCachedAccount: Boolean = false
         private set
 
-    /**
-     * 凭证失效事件：刷新失败或启动自检发现账号凭证为空时发出，UI 根层据此提示重新登录。
-     */
+    /** 凭证失效事件：刷新失败或启动自检发现账号凭证为空时发出，UI 根层据此提示重新登录。 */
     val authExpiredFlow: SharedFlow<AuthExpiredEvent> = authExpirySignal.events
 
     /**
@@ -69,6 +70,11 @@ class AccountRepository(
      * （收藏标记、用户资料、关注列表等）都必须整体作废，否则会读到上一个账号的残留。
      * 缓存清单由各模块向 [SessionCache] 自登记，新增缓存自动被覆盖清理。
      */
+    private suspend fun commitIdentityChange(change: suspend () -> Unit) = withAccountCommit {
+        change()
+        onSessionIdentityChanged()
+    }
+
     private suspend fun onSessionIdentityChanged() {
         cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
         hasCachedAccount = true
@@ -82,11 +88,25 @@ class AccountRepository(
     /**
      * 当前已登录账号，未登录返回 null。
      */
-    suspend fun currentAccount(): AccountPersist? =
+    suspend fun currentAccount(): AccountPersist? = withAccountCommit {
         tokenStorage.getCurrentAccount()?.toPersist().also {
             cachedAccount = it
             hasCachedAccount = true
         }
+    }
+
+    private suspend fun notifyRestoreRejected(previous: Account) = withAccountCommit {
+        if (tokenStorage.getCurrentAccount()?.hasSameCredentialsAs(previous) == true) {
+            TokenRefreshPlugin.markRefreshBreaker(previous.user_id)
+            authExpirySignal.emit(previous.user_id)
+        }
+    }
+
+    // 计数和发布必须同步，避免刚结束的恢复覆盖下一次恢复的进行中状态。
+    private fun changeRefreshCount(delta: Int) = synchronized(refreshSessionLock) {
+        refreshSessionCount += delta
+        _isRefreshingSession.value = refreshSessionCount > 0
+    }
 
     /**
      * 启动自检：凭证缺失时先尝试静默恢复，恢复不了才发失效事件。
@@ -97,18 +117,21 @@ class AccountRepository(
      * 由 UI 根层在订阅 [authExpiredFlow] 之后调用，保证提示不会因时序问题丢失。
      */
     suspend fun refreshSessionState() {
-        refreshSessionCounter.incrementAndGet()
-        _isRefreshingSession.value = true
+        changeRefreshCount(1)
         try {
-            val restored = TokenRefreshPlugin.withRefreshLock {
-                val account = tokenStorage.getCurrentAccount() ?: return@withRefreshLock false
-                if (account.hasCredentials()) return@withRefreshLock false
+            TokenRefreshPlugin.withRefreshLock {
+                val account = tokenStorage.getCurrentAccount() ?: return@withRefreshLock
+                if (account.hasCredentials()) return@withRefreshLock
                 if (account.refresh_token.isBlank()) {
-                    authExpirySignal.emit(account.user_id)
-                    return@withRefreshLock false
+                    withAccountCommit {
+                        if (tokenStorage.getCurrentAccount()?.hasSameCredentialsAs(account) == true) {
+                            authExpirySignal.emit(account.user_id)
+                        }
+                    }
+                    return@withRefreshLock
                 }
                 if (TokenRefreshPlugin.isRefreshBreakerActive(account.user_id)) {
-                    return@withRefreshLock false
+                    return@withRefreshLock
                 }
                 val refreshed = try {
                     oAuthClient.refreshToken(account.refresh_token)
@@ -118,48 +141,44 @@ class AccountRepository(
                     // 只有 OAuth 端点明确拒绝才判定需要重新登录；服务端 5xx 等保持凭证待下次重试。
                     if (e.statusCode == 400 || e.statusCode == 401) {
                         Napier.w("账号(${account.user_id})静默恢复被拒（HTTP ${e.statusCode}），需要重新登录")
-                        TokenRefreshPlugin.markRefreshBreaker(account.user_id)
-                        authExpirySignal.emit(account.user_id)
+                        notifyRestoreRejected(account)
                     } else {
                         Napier.w("账号(${account.user_id})静默恢复失败（HTTP ${e.statusCode}），保留凭证待下次启动重试")
                     }
-                    return@withRefreshLock false
+                    return@withRefreshLock
                 } catch (e: IllegalArgumentException) {
                     Napier.w("账号(${account.user_id})静默恢复被拒（refresh_token 格式非法），需要重新登录", e)
-                    TokenRefreshPlugin.markRefreshBreaker(account.user_id)
-                    authExpirySignal.emit(account.user_id)
-                    return@withRefreshLock false
+                    notifyRestoreRejected(account)
+                    return@withRefreshLock
                 } catch (e: Exception) {
                     // 离线或超时等网络异常不得把用户踢下线：保留凭证，下次启动再试。
                     Napier.w("账号(${account.user_id})静默恢复网络失败，保留凭证待下次启动重试", e)
-                    return@withRefreshLock false
+                    return@withRefreshLock
                 }
 
                 // 写库异常与网络异常隔离：网络续期已消耗旧 refresh_token，但本地落库故障既不是服务端拒绝，
                 // 也未完成本地持久化，不得误发失效信号或通知 UI 假恢复。
-                try {
-                    tokenStorage.updateTokensForUser(
-                        userId = account.user_id,
-                        accessToken = refreshed.response.accessToken,
-                        refreshToken = refreshed.response.refreshToken,
-                    )
+                withAccountCommit {
+                    val latest = tokenStorage.accountFor(account.user_id)
+                    if (latest?.hasSameCredentialsAs(account) != true) return@withAccountCommit
+                    try {
+                        tokenStorage.updateTokensForUser(
+                            userId = account.user_id,
+                            accessToken = refreshed.response.accessToken,
+                            refreshToken = refreshed.response.refreshToken,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Napier.e("静默恢复成功但凭证写回本地失败，保留原凭证待重试", e)
+                        return@withAccountCommit
+                    }
                     TokenRefreshPlugin.clearRefreshBreaker(account.user_id)
-                    Napier.i("账号(${account.user_id})凭证已静默恢复")
-                    true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Napier.e("账号(${account.user_id})静默恢复成功但凭证写回本地失败，保留原凭证待重试", e)
-                    false
+                    if (tokenStorage.getCurrentAccount()?.user_id == account.user_id) onSessionIdentityChanged()
                 }
             }
-            if (restored) {
-                onSessionIdentityChanged()
-            }
         } finally {
-            if (refreshSessionCounter.decrementAndGet() == 0) {
-                _isRefreshingSession.value = false
-            }
+            changeRefreshCount(-1)
         }
     }
 
@@ -175,9 +194,10 @@ class AccountRepository(
      */
     suspend fun loginWithCode(code: String): OAuthAccount {
         val account = oAuthClient.exchangeCodeForToken(code)
-        tokenStorage.saveAccount(account.response)
-        TokenRefreshPlugin.clearRefreshBreaker(account.response.user.id)
-        onSessionIdentityChanged()
+        commitIdentityChange {
+            tokenStorage.saveAccount(account.response)
+            TokenRefreshPlugin.clearRefreshBreaker(account.response.user.id)
+        }
         return account
     }
 
@@ -186,9 +206,10 @@ class AccountRepository(
      */
     suspend fun loginWithToken(token: String): OAuthAccount {
         val account = oAuthClient.refreshToken(token.trim())
-        tokenStorage.saveAccount(account.response)
-        TokenRefreshPlugin.clearRefreshBreaker(account.response.user.id)
-        onSessionIdentityChanged()
+        commitIdentityChange {
+            tokenStorage.saveAccount(account.response)
+            TokenRefreshPlugin.clearRefreshBreaker(account.response.user.id)
+        }
         return account
     }
 
@@ -258,25 +279,24 @@ class AccountRepository(
      * 切换当前活跃账号。
      */
     suspend fun switchAccount(userId: String) {
-        tokenStorage.switchAccount(userId)
-        onSessionIdentityChanged()
+        commitIdentityChange { tokenStorage.switchAccount(userId) }
     }
 
     /**
      * 移除指定账号。
      */
     suspend fun deleteAccount(userId: String) {
-        tokenStorage.deleteAccount(userId)
-        onSessionIdentityChanged()
+        commitIdentityChange { tokenStorage.deleteAccount(userId) }
     }
 
     /**
      * 登出：清空本地所有账号数据。
      */
     suspend fun logout() {
-        tokenStorage.clear()
-        TokenRefreshPlugin.resetRefreshBreaker()
-        onSessionIdentityChanged()
+        commitIdentityChange {
+            tokenStorage.clear()
+            TokenRefreshPlugin.resetRefreshBreaker()
+        }
     }
 
     /**
@@ -324,16 +344,18 @@ class AccountRepository(
             )
         }
 
-        tokenStorage.updateCurrentAccount { latest ->
-            val account = latest ?: throw IllegalStateException("账号已退出登录")
-            require(account.id == current.id) { "账号在编辑期间已切换，请重试" }
-            account.copy(
-                password = if (!newPassword.isNullOrBlank()) newPassword else account.password,
-                mail_address = if (!newMailAddress.isNullOrBlank()) newMailAddress else account.mail_address,
-            )
+        withAccountCommit {
+            tokenStorage.updateCurrentAccount { latest ->
+                val account = latest ?: throw IllegalStateException("账号已退出登录")
+                require(account.id == current.id) { "账号在编辑期间已切换，请重试" }
+                account.copy(
+                    password = if (!newPassword.isNullOrBlank()) newPassword else account.password,
+                    mail_address = if (!newMailAddress.isNullOrBlank()) newMailAddress else account.mail_address,
+                )
+            }
+            cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
+            hasCachedAccount = true
         }
-        cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
-        hasCachedAccount = true
     }
 }
 

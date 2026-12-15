@@ -164,8 +164,11 @@ fun RootContent(
     val isPrimaryWindow = systemTransitionSessionToken == null
     LaunchedEffect(isPrimaryWindow) {
         launch(start = CoroutineStart.UNDISPATCHED) {
-            registry.accountRepository.authExpiredFlow.collect {
-                showAuthExpiredDialog = true
+            registry.accountRepository.authExpiredFlow.collect { event ->
+                val current = registry.accountRepository.currentAccount()
+                if (current?.userId == event.userId && !current.hasCredentials) {
+                    showAuthExpiredDialog = true
+                }
             }
         }
         launch(start = CoroutineStart.UNDISPATCHED) {

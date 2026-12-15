@@ -2,6 +2,12 @@ package com.perol.pixez.shared.network
 
 import com.perol.pixez.shared.data.local.account.Account
 import com.perol.pixez.shared.data.model.AccountResponse
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** 旧 Flutter 表沿用的无密码占位值，保持非空约束兼容。 */
 private const val DEFAULT_PASSWORD_PLACEHOLDER = "no more"
@@ -54,3 +60,24 @@ interface AuthTokenStorage {
 
     suspend fun clear()
 }
+
+// 与跨客户端的刷新锁分离。只串行化本地提交和状态发布，登录、切号、登出无需等待网络。
+private val accountCommitMutex = Mutex()
+
+internal suspend fun <T> withAccountCommit(block: suspend () -> T): T = accountCommitMutex.withLock {
+    currentCoroutineContext().ensureActive()
+    val result = withContext(NonCancellable) { block() }
+    currentCoroutineContext().ensureActive()
+    result
+}
+
+internal suspend fun AuthTokenStorage.accountFor(userId: String?): Account? {
+    val current = getCurrentAccount()
+    if (userId == null || current?.user_id == userId) return current
+    return getAllAccounts().firstOrNull { it.user_id == userId }
+}
+
+/** 比较发起刷新时的账号快照，允许同时修改与登录无关的用户资料。 */
+internal fun Account.hasSameCredentialsAs(previous: Account): Boolean =
+    id == previous.id && user_id == previous.user_id &&
+        access_token == previous.access_token && refresh_token == previous.refresh_token

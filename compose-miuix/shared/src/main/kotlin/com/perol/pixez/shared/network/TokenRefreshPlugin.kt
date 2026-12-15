@@ -70,8 +70,9 @@ class TokenRefreshPlugin(
     private val oAuthClient: OAuthClient,
     private val authExpirySignal: AuthExpirySignal? = null,
 ) {
-    private data class RequestAuthSnapshot(
+    private class RequestAuthSnapshot(
         val userId: String,
+        val rowId: Long,
         val header: String,
     )
 
@@ -87,6 +88,7 @@ class TokenRefreshPlugin(
         }
         return RequestAuthSnapshot(
             userId = account.user_id,
+            rowId = account.id,
             header = "Bearer ${account.access_token}",
         )
     }
@@ -99,27 +101,31 @@ class TokenRefreshPlugin(
         }
     }
 
-    private suspend fun resolveAccount(targetUserId: String?): Account? {
-        val current = tokenStorage.getCurrentAccount()
-        if (targetUserId == null || current?.user_id == targetUserId) {
-            return current
-        }
-        return tokenStorage.getAllAccounts().firstOrNull { it.user_id == targetUserId }
+    // 同一用户删除后重新添加会创建新行，旧请求不得借用新会话重放。
+    private suspend fun requireRequestAccount(userId: String?, rowId: Long?): Account =
+        tokenStorage.accountFor(userId)?.takeIf { rowId == null || it.id == rowId }
+            ?: throw CancellationException("请求发起账号已移除")
+
+    /** 只提交仍属于本次刷新的结果。同账号重新登录后复用新状态，移除账号后终止旧请求。 */
+    private suspend fun commitRefresh(previous: Account, commit: suspend () -> String): String = withAccountCommit {
+        val latest = requireRequestAccount(previous.user_id, previous.id)
+        if (latest.hasSameCredentialsAs(previous)) return@withAccountCommit commit()
+        if (latest.access_token.isBlank()) throw CancellationException("刷新期间登录状态已变更")
+        "Bearer ${latest.access_token}"
     }
 
     /**
-     * 为发起本次请求的 [targetUserId]（若未记录则回退当前活跃账号）刷新 token，
+     * 为发起本次请求的 [target]（若未记录则回退当前活跃账号）刷新 token，
      * 并返回应重新注入到重试请求头的 `Bearer <access_token>`。
      */
     private suspend fun refreshTokenOrThrow(
-        targetUserId: String? = null,
+        target: RequestAuthSnapshot?,
         staleAccessToken: String? = null,
     ): String {
-        val preLockAccessToken = resolveAccount(targetUserId)?.access_token
-        val initialAccessToken = staleAccessToken ?: preLockAccessToken
+        val beforeLock = requireRequestAccount(target?.userId, target?.rowId)
+        val initialAccessToken = staleAccessToken ?: beforeLock.access_token
         return mutex.withLock {
-            val targetAccount = resolveAccount(targetUserId)
-                ?: throw IllegalStateException("No logged-in account to refresh token")
+            val targetAccount = requireRequestAccount(beforeLock.user_id, beforeLock.id)
             // 同账号近期已确认失效：熔断，避免每个请求重复发起注定失败的刷新；不同账号各自独立。
             // 仅在首次进入熔断时（expireCredentials）发射 authExpirySignal，同一窗口内不再重复发射。
             if (isRefreshBreakerActive(targetAccount.user_id)) {
@@ -130,11 +136,9 @@ class TokenRefreshPlugin(
                 return@withLock "Bearer ${targetAccount.access_token}"
             }
             if (targetAccount.refresh_token.isBlank()) {
-                expireCredentials(
-                    userId = targetAccount.user_id,
-                    soft = false,
-                    reason = "refresh_token 为空，无可保留的续期凭证",
-                )
+                return@withLock commitRefresh(targetAccount) {
+                    expireCredentials(targetAccount.user_id, soft = false, reason = "缺少续期凭证")
+                }
             }
             val refreshed = try {
                 oAuthClient.refreshToken(targetAccount.refresh_token)
@@ -143,42 +147,40 @@ class TokenRefreshPlugin(
             } catch (e: PixivApiException) {
                 // OAuth 端点明确拒绝（400 invalid_grant / 401）才是凭证失效；其它状态码原样抛出。
                 if (e.statusCode == 400 || e.statusCode == 401) {
-                    expireCredentials(
-                        userId = targetAccount.user_id,
-                        soft = true,
-                        reason = "OAuth 端点拒绝：HTTP ${e.statusCode} ${e.message}",
-                    )
+                    return@withLock commitRefresh(targetAccount) {
+                        expireCredentials(targetAccount.user_id, soft = true, reason = "OAuth HTTP ${e.statusCode}")
+                    }
                 }
                 Napier.e("刷新 token 失败", e)
                 throw e
             } catch (e: IllegalArgumentException) {
                 // refresh_token 格式非法，等价于凭证失效。
-                expireCredentials(
-                    userId = targetAccount.user_id,
-                    soft = true,
-                    reason = "refresh_token 格式非法：${e.message}",
-                )
+                return@withLock commitRefresh(targetAccount) {
+                    expireCredentials(targetAccount.user_id, soft = true, reason = "续期凭证格式非法")
+                }
             } catch (e: Exception) {
                 // 连接失败/超时等网络异常不得清理凭证，否则离线用户会被误判为登出。
                 Napier.e("刷新 token 失败", e)
                 throw e
             }
-            // 写回放在网络异常捕获之外：加密/落库失败是本地故障，既不能被当成网络异常静默吞掉，
-            // 也不能据此判定凭证失效。写回失败时本次请求仍使用新 Bearer，账号留待下次启动再续期。
-            try {
-                // 锁内按发起刷新的账号精准写回；期间若切换活跃账号，绝不污染新账号也绝不回写错误 token。
-                tokenStorage.updateTokensForUser(
-                    userId = targetAccount.user_id,
-                    accessToken = refreshed.response.accessToken,
-                    refreshToken = refreshed.response.refreshToken,
-                )
-                expiredUsers.remove(targetAccount.user_id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Napier.e("刷新 token 成功但凭证写回本地失败，本次请求使用新 Bearer，下次启动需重新续期", e)
+            commitRefresh(targetAccount) {
+                // 写回放在网络异常捕获之外：加密/落库失败是本地故障，既不能被当成网络异常静默吞掉，
+                // 也不能据此判定凭证失效。写回失败时本次请求仍使用新 Bearer，账号留待下次启动再续期。
+                try {
+                    // 锁内按发起刷新的账号精准写回；期间若切换活跃账号，绝不污染新账号也绝不回写错误 token。
+                    tokenStorage.updateTokensForUser(
+                        userId = targetAccount.user_id,
+                        accessToken = refreshed.response.accessToken,
+                        refreshToken = refreshed.response.refreshToken,
+                    )
+                    expiredUsers.remove(targetAccount.user_id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Napier.e("刷新 token 成功但凭证写回本地失败，本次请求使用新 Bearer，下次启动需重新续期", e)
+                }
+                "Bearer ${refreshed.response.accessToken}"
             }
-            "Bearer ${refreshed.response.accessToken}"
         }
     }
 
@@ -188,7 +190,7 @@ class TokenRefreshPlugin(
      *
      * @param soft true 为软失效：只清 access_token、保留 refresh_token 供下次启动静默恢复；
      *   false 为凭据已无可保留（refresh_token 为空），整体清空。
-     * @param reason 日志用原因，含状态码与脱敏响应消息，便于事后定位被拒的具体成因。
+     * @param reason 日志仅保留状态码或本地原因。
      */
     private suspend fun expireCredentials(userId: String, soft: Boolean, reason: String): Nothing {
         Napier.w(
@@ -205,13 +207,15 @@ class TokenRefreshPlugin(
         } else {
             tokenStorage.invalidateCredentials(userId)
         }
-        authExpirySignal?.emit(userId)
+        if (tokenStorage.getCurrentAccount()?.user_id == userId) {
+            authExpirySignal?.emit(userId)
+        }
         throw AuthExpiredException(userId)
     }
 
     companion object : HttpClientPlugin<Config, TokenRefreshPlugin> {
         override val key: AttributeKey<TokenRefreshPlugin> = AttributeKey("TokenRefreshPlugin")
-        private val REQUEST_USER_ID_KEY = AttributeKey<String>("TokenRefreshPluginUserId")
+        private val REQUEST_AUTH_KEY = AttributeKey<RequestAuthSnapshot>("TokenRefreshPluginAuth")
 
         /**
          * 刷新互斥与熔断表挂在 companion 上，跨 client 共享。
@@ -281,7 +285,7 @@ class TokenRefreshPlugin(
                         context.headers {
                             if (!contains("Authorization")) {
                                 append("Authorization", snapshot.header)
-                                context.attributes.put(REQUEST_USER_ID_KEY, snapshot.userId)
+                                context.attributes.put(REQUEST_AUTH_KEY, snapshot)
                             }
                         }
                     }
@@ -296,7 +300,8 @@ class TokenRefreshPlugin(
                 if (isAnonymousEndpoint(request.url.encodedPath)) {
                     return@intercept call
                 }
-                val hasRequestCredentials = request.attributes.contains(REQUEST_USER_ID_KEY) ||
+                val target = request.attributes.getOrNull(REQUEST_AUTH_KEY)
+                val hasRequestCredentials = target != null ||
                     !request.headers["Authorization"].isNullOrBlank()
                 val status = call.response.status
                 if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.BadRequest) {
@@ -321,10 +326,9 @@ class TokenRefreshPlugin(
                                 return@intercept call
                             }
                             Napier.i("检测到 Pixiv Access Token 失效/过期 (HTTP $status)，正在自动执行 Token 刷新并重试...")
-                            val targetUserId = request.attributes.getOrNull(REQUEST_USER_ID_KEY)
                             val staleAccessToken = request.headers["Authorization"]?.removePrefix("Bearer ")
                             val freshHeader = plugin.refreshTokenOrThrow(
-                                targetUserId = targetUserId,
+                                target = target,
                                 staleAccessToken = staleAccessToken,
                             )
                             // 移除旧的 Authorization，仅注入本次发起账号刷新后的新 token。
