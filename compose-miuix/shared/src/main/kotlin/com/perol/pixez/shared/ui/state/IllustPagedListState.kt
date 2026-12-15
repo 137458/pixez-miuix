@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+import kotlinx.coroutines.CancellationException
 
 /**
  * 单页数据源结果：本页作品与下一页 URL（null 表示没有更多页）。
@@ -94,31 +94,31 @@ class IllustPagedListState(
         }
         var outcome = PagedLoadOutcome.Discarded
         try {
-            suspendRunCatchingNonCancel { fetch(null) }
-                .onSuccess { page ->
-                    if (myGeneration == generation) {
-                        filterable.replace(
-                            page.illusts,
-                            filterVersionProvider(),
-                            isStillValid = { myGeneration == generation },
-                        )
-                        // 过滤是挂起闭包（R-02）：期间若发生 reset/刷新，游标与结果态同样不得写回。
-                        if (myGeneration == generation) {
-                            nextUrl = page.nextUrl
-                            initialError = null
-                            loadMoreError = null
-                            outcome = PagedLoadOutcome.Written
-                        }
-                    }
+            val page = fetch(null)
+            if (myGeneration == generation) {
+                filterable.replace(
+                    page.illusts,
+                    filterVersionProvider(),
+                    isStillValid = { myGeneration == generation },
+                )
+                // 过滤是挂起闭包（R-02）：期间若发生 reset/刷新，游标与结果态同样不得写回。
+                if (myGeneration == generation) {
+                    nextUrl = page.nextUrl
+                    initialError = null
+                    loadMoreError = null
+                    outcome = PagedLoadOutcome.Written
                 }
-                .onFailure { error ->
-                    if (myGeneration == generation) {
-                        if (filteredIllusts == null) {
-                            initialError = error
-                        }
-                        outcome = PagedLoadOutcome.Failed
-                    }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 过滤与网络同等属于加载步骤：黑名单读取失败应进入可重试错误态，不得穿透调用方。
+            if (myGeneration == generation) {
+                if (filteredIllusts == null) {
+                    initialError = error
                 }
+                outcome = PagedLoadOutcome.Failed
+            }
         } finally {
             // 复位受守卫约束：并发的新一轮刷新在途时，过期的旧调用不得复位其刷新标志
             // 即使协程在 fetch 阶段被取消，也需要把同代标志位复位，防止卡在加载态。
@@ -149,27 +149,27 @@ class IllustPagedListState(
         loadMoreError = null
         var outcome = PagedLoadOutcome.Discarded
         try {
-            suspendRunCatchingNonCancel { fetch(currentNextUrl) }
-                .onSuccess { page ->
-                    if (myGeneration == generation) {
-                        filterable.append(
-                            page.illusts,
-                            filterVersionProvider(),
-                            isStillValid = { myGeneration == generation },
-                        )
-                        // 过滤是挂起闭包（R-02）：期间若发生 reset/刷新，游标与本轮结果态不得写回。
-                        if (myGeneration == generation) {
-                            nextUrl = page.nextUrl
-                            outcome = PagedLoadOutcome.Written
-                        }
-                    }
+            val page = fetch(currentNextUrl)
+            if (myGeneration == generation) {
+                filterable.append(
+                    page.illusts,
+                    filterVersionProvider(),
+                    isStillValid = { myGeneration == generation },
+                )
+                // 过滤是挂起闭包（R-02）：期间若发生 reset/刷新，游标与本轮结果态不得写回。
+                if (myGeneration == generation) {
+                    nextUrl = page.nextUrl
+                    outcome = PagedLoadOutcome.Written
                 }
-                .onFailure { error ->
-                    if (myGeneration == generation) {
-                        loadMoreError = error
-                        outcome = PagedLoadOutcome.Failed
-                    }
-                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 追加页过滤失败不得提交原始页或推进游标；保留旧列表与本页游标供 footer 重试。
+            if (myGeneration == generation) {
+                loadMoreError = error
+                outcome = PagedLoadOutcome.Failed
+            }
         } finally {
             // 代数与令牌双守卫：过期刷新的旧请求、同代内先结束的旧翻页都不得清除当前在途标志。
             if (myGeneration == generation && myToken == loadMoreToken) {

@@ -805,4 +805,102 @@ class IllustPagedListStateTest {
         assertFalse(state.isLoadingMore)
         assertNull(state.loadMoreError)
     }
+
+    @Test
+    fun initialFilterFailureIsRetryableInsteadOfEscaping() = runTest {
+        val source = FakeIllustSource()
+        var failFilter = true
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (failFilter) throw IllegalStateException("simulated ban list read failure")
+                raw
+            },
+            filterVersionProvider = { 0 },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(601), illust(602)), "cursor-a")
+
+        val outcome = runCatching { state.loadFirst() }.getOrNull()
+        assertEquals(PagedLoadOutcome.Failed, outcome, "首屏过滤抛普通异常必须转为加载失败，不能逃逸到调用方")
+        assertNull(state.rawIllusts)
+        assertNull(state.filteredIllusts)
+        assertNull(state.nextUrl)
+        assertEquals("simulated ban list read failure", state.initialError?.message)
+        assertFalse(state.isRefreshing)
+
+        failFilter = false
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst(), "清除过滤故障后必须允许重试首屏")
+        assertEquals(listOf(601L, 602L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-a", state.nextUrl)
+        assertNull(state.initialError)
+        assertEquals(listOf<String?>(null, null), source.calls)
+    }
+
+    @Test
+    fun loadMoreFilterFailureKeepsCursorAndRetryAppendsFilteredPage() = runTest {
+        val source = FakeIllustSource()
+        var failNextPageFilter = true
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (failNextPageFilter && raw.any { it.id == 703L }) {
+                    throw IllegalStateException("simulated ban list read failure on next page")
+                }
+                raw.filterNot { it.id == 794L }
+            },
+            filterVersionProvider = { 0 },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(701), illust(702)), "cursor-b")
+        source.pages["cursor-b"] = IllustPagedPage(listOf(illust(703), illust(794)), "cursor-c")
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst())
+        assertEquals(listOf(701L, 702L), state.filteredIllusts?.map { it.id })
+
+        val failedOutcome = runCatching { state.loadMore() }.getOrNull()
+        assertEquals(PagedLoadOutcome.Failed, failedOutcome, "下一页过滤故障必须保留原列表并进入可重试错误态")
+        assertEquals(listOf(701L, 702L), state.rawIllusts?.map { it.id })
+        assertEquals(listOf(701L, 702L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-b", state.nextUrl, "失败页的游标不得推进")
+        assertEquals("simulated ban list read failure on next page", state.loadMoreError?.message)
+        assertFalse(state.isLoadingMore)
+
+        failNextPageFilter = false
+        assertEquals(PagedLoadOutcome.Written, state.loadMore(), "相同游标重试成功后才可提交并推进")
+        assertEquals(listOf(701L, 702L, 703L, 794L), state.rawIllusts?.map { it.id })
+        assertEquals(listOf(701L, 702L, 703L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-c", state.nextUrl)
+        assertNull(state.loadMoreError)
+        assertEquals(listOf(null, "cursor-b", "cursor-b"), source.calls)
+    }
+
+    @Test
+    fun cancellationDuringInitialFilterStillPropagatesAndAllowsFreshLoad() = runTest {
+        val source = FakeIllustSource()
+        val filterGate = CompletableDeferred<Unit>()
+        var holdFilter = true
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (holdFilter) filterGate.await()
+                raw
+            },
+            filterVersionProvider = { 0 },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(801)), "cursor-d")
+        val loading = launch { state.loadFirst() }
+        runCurrent()
+        assertTrue(state.isRefreshing)
+
+        loading.cancel()
+        loading.join()
+        assertTrue(loading.isCancelled)
+        assertFalse(state.isRefreshing)
+        assertNull(state.rawIllusts)
+        assertNull(state.filteredIllusts)
+        assertNull(state.initialError)
+
+        holdFilter = false
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst())
+        assertEquals(listOf(801L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-d", state.nextUrl)
+    }
 }
