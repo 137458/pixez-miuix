@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -112,17 +113,21 @@ private fun rememberUgoiraPlayback(
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     val cached = remember(illustId) { UgoiraSessionCache.get(illustId) }
+    val playbackLease = remember(illustId) { UgoiraPlaybackLease() }
+    DisposableEffect(illustId) {
+        onDispose { playbackLease.release() }
+    }
     var state by remember(illustId) {
         mutableStateOf<UgoiraState>(
             if (cached != null) UgoiraState.Ready(cached) else UgoiraState.Idle,
         )
     }
-    var frameIndex by remember(illustId) { mutableIntStateOf(cached?.beginPlayback() ?: 0) }
+    var frameIndex by remember(illustId) { mutableIntStateOf(cached?.let(playbackLease::acquire) ?: 0) }
 
     fun load() {
         val existing = UgoiraSessionCache.get(illustId)
         if (existing != null) {
-            frameIndex = existing.beginPlayback()
+            frameIndex = playbackLease.acquire(existing)
             state = UgoiraState.Ready(existing)
             return
         }
@@ -152,7 +157,7 @@ private fun rememberUgoiraPlayback(
                 if (session == null) {
                     state = UgoiraState.Error(strings.ugoiraDecodeFailed)
                 } else {
-                    frameIndex = session.beginPlayback()
+                    frameIndex = playbackLease.acquire(session)
                     state = UgoiraState.Ready(session)
                 }
             } catch (e: CancellationException) {
@@ -185,6 +190,30 @@ private fun rememberUgoiraPlayback(
         load = ::load,
         shouldAutoLoad = autoLoad && state is UgoiraState.Idle,
     )
+}
+
+/**
+ * 单个播放组合持有的会话引用：初始缓存命中、重新加载和全屏共用同一组合时只领取一次，
+ * 离开组合释放一次；即使缓存已淘汰，帧文件也保留到最后一个播放组合释放后才回收。
+ */
+private class UgoiraPlaybackLease {
+    private var session: UgoiraReadySession? = null
+    private var startFrame: Int = 0
+
+    fun acquire(target: UgoiraReadySession): Int {
+        if (session === target) return startFrame
+        startFrame = target.beginPlayback()
+        val previous = session
+        session = target
+        previous?.endPlayback()
+        return startFrame
+    }
+
+    fun release() {
+        val held = session ?: return
+        session = null
+        held.endPlayback()
+    }
 }
 
 /** [rememberUgoiraPlayback] 暴露给渲染层的只读快照与操作。 */

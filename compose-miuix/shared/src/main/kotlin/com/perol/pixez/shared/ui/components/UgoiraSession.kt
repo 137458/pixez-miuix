@@ -143,14 +143,51 @@ internal class UgoiraReadySession(
 ) {
     /** 最近一次播放进度，仅在视图进入/离开时读写，作为跨视图续播的交接点。 */
     private var lastFrameIndex: Int = 0
+    private var activePlaybacks: Int = 0
+    private var retired: Boolean = false
+    private var resourcesReleased: Boolean = false
 
     /**
      * 领取一次播放并取得起始帧索引（上一次会话离开时的进度，首次为 0）。
      *
-     * 内嵌播放器与全屏查看器各自调用一次，互不干扰。
+     * 内嵌播放器与全屏查看器各自调用一次并与 [endPlayback] 配对，互不干扰。
+     * 领取次数决定已淘汰会话的资源何时回收，不改写进度快照。
      */
     @Synchronized
-    fun beginPlayback(): Int = lastFrameIndex.coerceAtLeast(0)
+    fun beginPlayback(): Int {
+        activePlaybacks++
+        return lastFrameIndex.coerceAtLeast(0)
+    }
+
+    /** 释放当前视图持有的播放引用；冗余调用不改变计数，仅最后一个引用释放时回收已淘汰资源。 */
+    fun endPlayback() {
+        val cleanup = synchronized(this) {
+            if (activePlaybacks > 0) activePlaybacks--
+            canReleaseResourcesLocked()
+        }
+        if (cleanup) releaseResources()
+    }
+
+    /** 缓存不再保留本会话；仍有播放视图持有时延迟至最后一次 [endPlayback] 再释放。 */
+    internal fun retireFromCache() {
+        val cleanup = synchronized(this) {
+            retired = true
+            canReleaseResourcesLocked()
+        }
+        if (cleanup) releaseResources()
+    }
+
+    private fun canReleaseResourcesLocked(): Boolean {
+        if (!retired || activePlaybacks > 0 || resourcesReleased) return false
+        resourcesReleased = true
+        return true
+    }
+
+    private fun releaseResources() {
+        provider.release()
+        tempZipPath?.let { runCatching { FileSystem.SYSTEM.delete(it) } }
+        framesDir?.let { runCatching { FileSystem.SYSTEM.deleteRecursively(it) } }
+    }
 
     /** 播报本次播放进度，供后续视图续播。 */
     @Synchronized
@@ -163,8 +200,8 @@ internal class UgoiraReadySession(
  * 进程内轻量级最近动图会话缓存（最多保留 [MAX_ENTRIES] 个作品），
  * 确保从详情页内嵌视图切换到全屏查看器时零延迟无缝续播，不重复请求网络。
  *
- * 缓存被多个组合作用域的协程并发访问，故以 [synchronized] 保护；淘汰出的会话
- * 其临时 zip 与帧目录一并清理。
+ * 缓存被多个组合作用域的协程并发访问，故以 [synchronized] 保护。淘汰或清出仅取消查找缓存；
+ * 无活跃视图的会话立即清理临时 zip 与帧目录，仍被内嵌/全屏视图领取的会话由最后一次释放回收。
  */
 internal object UgoiraSessionCache {
     private const val MAX_ENTRIES = 2
@@ -184,27 +221,23 @@ internal object UgoiraSessionCache {
 
     @Synchronized
     fun put(illustId: Long, session: UgoiraReadySession) {
-        map[illustId] = session
+        val replaced = map.put(illustId, session)
+        if (replaced != null && replaced !== session) replaced.retireFromCache()
         while (map.size > MAX_ENTRIES) {
             val eldestKey = map.entries.firstOrNull()?.key ?: break
-            map.remove(eldestKey)?.deleteFiles()
+            map.remove(eldestKey)?.retireFromCache()
         }
     }
 
-    /** 清空全部会话并回收其临时文件。 */
+    /** 清空查找缓存；每个会话按活跃引用决定立即或延后回收临时文件。 */
     @Synchronized
     fun clear() {
-        map.values.forEach { it.deleteFiles() }
+        val sessions = map.values.toList()
         map.clear()
+        sessions.forEach { it.retireFromCache() }
     }
 
     private const val LOAD_LOCK_STRIPES = 32
-
-    private fun UgoiraReadySession.deleteFiles() {
-        provider.release()
-        tempZipPath?.let { runCatching { FileSystem.SYSTEM.delete(it) } }
-        framesDir?.let { runCatching { FileSystem.SYSTEM.deleteRecursively(it) } }
-    }
 }
 
 /**
