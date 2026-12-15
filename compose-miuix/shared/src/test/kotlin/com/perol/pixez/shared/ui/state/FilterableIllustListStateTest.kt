@@ -7,7 +7,11 @@ import com.perol.pixez.shared.data.model.IllustUser
 import com.perol.pixez.shared.data.model.ImageUrls
 import com.perol.pixez.shared.data.model.MetaSinglePage
 import com.perol.pixez.shared.data.model.isR18
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -175,5 +179,46 @@ class FilterableIllustListStateTest {
 
         assertEquals(listOf(7L), state.filteredIllusts?.map { it.id })
         assertEquals(listOf(7L, 8L), state.rawIllusts?.map { it.id })
+    }
+
+    @Test
+    fun refilterDuringAppendKeepsNewRawPageAndAppliesLatestFilter() = runTest {
+        val settings = FilterSettings()
+        val appendFilterStarted = CompletableDeferred<Unit>()
+        val releaseAppendFilter = CompletableDeferred<Unit>()
+        val state = FilterableIllustListState(
+            filter = { raw ->
+                if (raw.any { it.id == 2L }) {
+                    appendFilterStarted.complete(Unit)
+                    releaseAppendFilter.await()
+                }
+                settings.filter(raw)
+            },
+            initialFilterVersion = 0,
+        )
+        state.replace(raw = listOf(illust(id = 1L)), filterVersion = 0, isStillValid = { true })
+
+        val append = launch {
+            state.append(
+                rawPage = listOf(illust(id = 1L), illust(id = 2L, xRestrict = 1)),
+                filterVersion = 0,
+                isStillValid = { true },
+            )
+        }
+        var refilter: kotlinx.coroutines.Deferred<Boolean>? = null
+        try {
+            withTimeout(5_000) { appendFilterStarted.await() }
+            settings.hideR18 = true
+            // 设置变化与挂起的页过滤属于独立协程，由测试时钟控制两者交错。
+            refilter = async { state.refilterIfChanged(filterVersion = 1) }
+            kotlinx.coroutines.yield()
+        } finally {
+            releaseAppendFilter.complete(Unit)
+            append.join()
+        }
+        assertTrue(withTimeout(5_000) { refilter.await() }, "设置变化应对合并后的原始列表重过滤")
+
+        assertEquals(listOf(1L, 2L), state.rawIllusts?.map { it.id }, "在途追加的新页不得被并发重过滤丢弃")
+        assertEquals(listOf(1L), state.filteredIllusts?.map { it.id }, "新页也必须按最新过滤设置展示")
     }
 }

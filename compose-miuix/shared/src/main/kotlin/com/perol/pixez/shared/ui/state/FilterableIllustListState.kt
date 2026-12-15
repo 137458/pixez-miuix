@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.appendDistinct
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 「原始列表 / 过滤后列表」双列表状态（架构审查 高-3）：
@@ -37,6 +39,9 @@ class FilterableIllustListState(
     /** 过滤/清空/恢复之间的协程边界令牌，防止旧过滤结果在状态失效后回写。 */
     private var mutationToken = 0
 
+    /** 串行化读取原始列表、挂起过滤与提交；清空/恢复仍以令牌立即作废旧写入。 */
+    private val mutationMutex = Mutex()
+
     /**
      * 全量替换原始列表（首屏加载/下拉刷新成功），按 [filterVersion] 过滤。
      *
@@ -48,6 +53,16 @@ class FilterableIllustListState(
      *   无默认值：正确性守卫不设「默认放行」的退路，每个调用点必须显式表态。
      */
     suspend fun replace(
+        raw: List<Illust>,
+        filterVersion: Int,
+        isStillValid: () -> Boolean,
+    ) {
+        mutationMutex.withLock {
+            replaceLocked(raw, filterVersion, isStillValid)
+        }
+    }
+
+    private suspend fun replaceLocked(
         raw: List<Illust>,
         filterVersion: Int,
         isStillValid: () -> Boolean,
@@ -67,8 +82,11 @@ class FilterableIllustListState(
         filterVersion: Int,
         isStillValid: () -> Boolean,
     ) {
-        if (!isStillValid()) return
-        replace(rawIllusts.orEmpty().appendDistinct(rawPage), filterVersion, isStillValid)
+        mutationMutex.withLock {
+            if (!isStillValid()) return@withLock
+            // 取得串行权后再读取原始列表，避免重过滤按旧列表提交后把新页的合并结果作废。
+            replaceLocked(rawIllusts.orEmpty().appendDistinct(rawPage), filterVersion, isStillValid)
+        }
     }
 
     /**
@@ -96,15 +114,15 @@ class FilterableIllustListState(
      * 检查即使版本未变也强制执行一次。
      * @return true 表示已重过滤；无原始数据或版本未变时返回 false（调用方可安全早退）。
      */
-    suspend fun refilterIfChanged(filterVersion: Int): Boolean {
-        val raw = rawIllusts ?: return false
-        if (filterVersion == appliedFilterVersion && !forceRefilterOnNextCheck) return false
+    suspend fun refilterIfChanged(filterVersion: Int): Boolean = mutationMutex.withLock {
+        val raw = rawIllusts ?: return@withLock false
+        if (filterVersion == appliedFilterVersion && !forceRefilterOnNextCheck) return@withLock false
         val myToken = ++mutationToken
         val filtered = filter(raw)
-        if (myToken != mutationToken || rawIllusts !== raw) return false
+        if (myToken != mutationToken || rawIllusts !== raw) return@withLock false
         appliedFilterVersion = filterVersion
         filteredIllusts = filtered
         forceRefilterOnNextCheck = false
-        return true
+        true
     }
 }

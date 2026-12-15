@@ -14,6 +14,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -756,5 +758,51 @@ class IllustPagedListStateTest {
         assertFalse(state.isLoadingMore)
         assertEquals(listOf(1L, 2L), state.rawIllusts?.map { it.id })
         assertNull(state.nextUrl)
+    }
+
+    @Test
+    fun refilterDuringInFlightAppendKeepsPageAndCursorConsistent() = runTest {
+        val source = FakeIllustSource()
+        val appendFilterStarted = CompletableDeferred<Unit>()
+        val releaseAppendFilter = CompletableDeferred<Unit>()
+        var hideR18 = false
+        var version = 0
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (raw.any { it.id == 503L }) {
+                    appendFilterStarted.complete(Unit)
+                    releaseAppendFilter.await()
+                }
+                if (hideR18) raw.filterNot { it.isR18() } else raw
+            },
+            filterVersionProvider = { version },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(501L), illust(502L)), "cursor-2")
+        source.pages["cursor-2"] = IllustPagedPage(listOf(illust(503L, xRestrict = 1), illust(504L)), "cursor-3")
+        state.loadFirst()
+
+        val loading = async { state.loadMore() }
+        try {
+            withTimeout(5_000) { appendFilterStarted.await() }
+            assertTrue(state.isLoadingMore, "第二页正在应用过滤时必须保持在途态")
+            hideR18 = true
+            version = 1
+            val refilter = async { state.refilterIfChanged() }
+            yield()
+            releaseAppendFilter.complete(Unit)
+
+            assertEquals(PagedLoadOutcome.Written, withTimeout(5_000) { loading.await() })
+            assertTrue(withTimeout(5_000) { refilter.await() }, "设置版本变化应触发重过滤")
+        } finally {
+            releaseAppendFilter.complete(Unit)
+            loading.join()
+        }
+
+        assertEquals(listOf(501L, 502L, 503L, 504L), state.rawIllusts?.map { it.id }, "游标推进时原始列表必须包含追加的新页")
+        assertEquals(listOf(501L, 502L, 504L), state.filteredIllusts?.map { it.id }, "新旧两页都必须按最新设置过滤")
+        assertEquals("cursor-3", state.nextUrl)
+        assertFalse(state.isLoadingMore)
+        assertNull(state.loadMoreError)
     }
 }
