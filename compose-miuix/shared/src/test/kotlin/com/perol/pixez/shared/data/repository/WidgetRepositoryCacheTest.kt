@@ -1,7 +1,14 @@
 package com.perol.pixez.shared.data.repository
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
+import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.DriverFactory
+import com.perol.pixez.shared.data.local.LocalDatabase
+import com.perol.pixez.shared.data.local.SqlDriverFactory
 import com.perol.pixez.shared.data.local.LocalDatabases
 import com.perol.pixez.shared.data.local.account.Account
 import com.perol.pixez.shared.data.local.glanceillustpersist.GlanceIllustPersistDatabase
@@ -264,6 +271,52 @@ class WidgetRepositoryCacheTest {
         assertEquals(listOf(42L), rows.map { it.illust_id }, "写入事务失败后应完整保留原有缓存")
         assertEquals("t", rows.single().title)
         repo.close()
+    }
+
+    @Test
+    fun `缓存读取期间的取消继续传播且不启动网络刷新`() = runBlocking {
+        val delegate = TestSqlDriverFactory(testRoot)
+        val cancellingFactory = object : SqlDriverFactory {
+            override fun createDriver(schema: SqlSchema<QueryResult.Value<Unit>>, fileName: String): SqlDriver {
+                val real = delegate.createDriver(schema, fileName)
+                return object : SqlDriver by real {
+                    override fun <R> executeQuery(
+                        identifier: Int?,
+                        sql: String,
+                        mapper: (SqlCursor) -> QueryResult<R>,
+                        parameters: Int,
+                        binders: ((SqlPreparedStatement) -> Unit)?,
+                    ): QueryResult<R> {
+                        if (sql.contains("FROM glanceillustpersist", ignoreCase = true)) {
+                            throw CancellationException("widget cache lookup cancelled")
+                        }
+                        return real.executeQuery(identifier, sql, mapper, parameters, binders)
+                    }
+                }
+            }
+
+            override fun resolveDatabaseFileName(database: LocalDatabase): String = delegate.resolveDatabaseFileName(database)
+
+            override fun closeDriver(driver: SqlDriver) = delegate.closeDriver(driver)
+        }
+        var remoteRequests = 0
+        val repo = WidgetRepository(
+            driverFactory = cancellingFactory,
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                remoteRequests++
+                listOf(fetchedIllust(id = 99L, title = "Must Not Fetch"))
+            },
+        )
+        try {
+            assertFailsWith<CancellationException> {
+                repo.getOrFetchWidgetIllust("recom")
+            }
+        } finally {
+            repo.close()
+        }
+        assertEquals(0, remoteRequests, "缓存读取因取消中止后不得把取消吞成缓存未命中再发起网络请求")
     }
 
     private object StubAuthTokenStorage : AuthTokenStorage {

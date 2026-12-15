@@ -46,6 +46,9 @@ class WidgetRepository(
         val type = targetType.ifBlank { "recom" }
         val cached = try {
             glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+        } catch (e: CancellationException) {
+            // 取消必须中止整个刷新，不能当成缓存未命中继续访问网络。
+            throw e
         } catch (e: Exception) {
             // 缓存读失败回退网络拉取，但保留日志便于发现 DB 损坏/权限问题（同文件其余 catch 均有日志）。
             Napier.w("小组件缓存读取失败 type=$type", e)
