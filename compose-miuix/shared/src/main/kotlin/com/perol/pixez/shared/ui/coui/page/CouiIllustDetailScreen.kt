@@ -125,6 +125,7 @@ import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.components.UgoiraPlayer
 import com.perol.pixez.shared.ui.components.buildIllustDetailMoreMenuEntries
 import com.perol.pixez.shared.ui.components.buildIllustShareLink
@@ -158,6 +159,7 @@ import com.perol.pixez.shared.ui.screens.rememberIllustDetailActions
 import com.perol.pixez.shared.ui.screens.rememberSyncedDetailToggle
 import com.perol.pixez.shared.ui.screens.starAfterSaveIfNeeded
 import com.perol.pixez.shared.ui.state.CollapseGesture
+import com.perol.pixez.shared.ui.state.insertBanTag
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
 import com.perol.pixez.shared.ui.utils.formatPixivDate
@@ -715,12 +717,8 @@ private fun CouiIllustDetailSingle(
                                             onTagClick = onTagClick,
                                             onBanTag = { tag ->
                                                 coroutineScope.launch {
-                                                    suspendRunCatchingNonCancel {
-                                                        banRepository.insertBanTag(
-                                                            name = tag.name,
-                                                            translateName = tag.translatedName.orEmpty(),
-                                                        )
-                                                        settings.notifyFilterChanged()
+                                                    banRepository.insertBanTag(tag, settings) { error ->
+                                                        toastSink(actionFailureToast(strings.menuBanTag, error, strings))
                                                     }
                                                 }
                                             },

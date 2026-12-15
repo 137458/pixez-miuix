@@ -59,11 +59,13 @@ import com.perol.pixez.shared.platform.IllustShare
 import com.perol.pixez.shared.platform.PlatformBackHandler
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.state.CollapseGesture
+import com.perol.pixez.shared.ui.state.insertBanTag
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.i18n.AppStrings
@@ -449,12 +451,8 @@ private fun IllustDetailSingleContent(
                         onTagClick = onTagClick,
                         onBanTag = { tag ->
                             coroutineScope.launch {
-                                suspendRunCatchingNonCancel {
-                                    banRepository.insertBanTag(
-                                        name = tag.name,
-                                        translateName = tag.translatedName.orEmpty(),
-                                    )
-                                    settings.notifyFilterChanged()
+                                banRepository.insertBanTag(tag, settings) { error ->
+                                    toastSink(actionFailureToast(strings.menuBanTag, error, strings))
                                 }
                             }
                         },
