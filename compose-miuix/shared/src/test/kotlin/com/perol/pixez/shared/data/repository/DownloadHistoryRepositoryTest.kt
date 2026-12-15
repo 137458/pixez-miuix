@@ -4,7 +4,12 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.task.TaskDatabase
 import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.DownloadTaskHistory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -106,5 +111,37 @@ class DownloadHistoryRepositoryTest {
 
         repository.clearAll()
         assertTrue(repository.getAllTasks().isEmpty())
+    }
+
+    @Test
+    fun `concurrent new task saves keep distinct ids and later terminal writes cover every row`() = runBlocking {
+        val count = 24
+        val saved = withTimeout(5_000L) {
+            coroutineScope {
+                (0 until count).map { i ->
+                    async(Dispatchers.Default) {
+                        repository.saveTask(task(0, "https://pximg/$i.jpg", DownloadStatus.Downloading, marker = i))
+                    }
+                }.awaitAll()
+            }
+        }
+        assertEquals(count, saved.map { it.id }.toSet().size, "并发新建的每页都必须获得唯一行号: ${saved.map { it.id }}")
+        val rows = repository.getAllTasks(limit = count.toLong())
+        assertEquals(count, rows.size, "每页新建历史都必须独立保留，不能被相同行号覆盖")
+        assertEquals(saved.map { it.id }.toSet(), rows.map { it.id }.toSet())
+        assertEquals(saved.associate { it.id to it.title }, rows.associate { it.id to it.title }, "返回的每个新行号必须对应自己的任务字段")
+
+        val finalized = withTimeout(5_000L) {
+            coroutineScope {
+                saved.map { row ->
+                    async(Dispatchers.Default) { repository.saveTask(row.copy(status = DownloadStatus.Failed)) }
+                }.awaitAll()
+            }
+        }
+        assertEquals(count, finalized.map { it.id }.toSet().size)
+        val finalRows = repository.getAllTasks(limit = count.toLong())
+        assertEquals(count, finalRows.size)
+        assertTrue(finalRows.all { it.status == DownloadStatus.Failed }, "按返回行号写入终态必须覆盖所有记录: ${finalRows.groupingBy { it.status }.eachCount()}")
+        assertEquals(saved.map { it.id }.toSet(), finalRows.map { it.id }.toSet())
     }
 }

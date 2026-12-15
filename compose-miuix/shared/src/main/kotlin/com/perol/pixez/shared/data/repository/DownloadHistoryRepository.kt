@@ -8,6 +8,8 @@ import com.perol.pixez.shared.data.model.DownloadTask
 import com.perol.pixez.shared.data.model.DownloadTaskHistory
 import com.perol.pixez.shared.data.model.Illust
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,33 +52,25 @@ class DownloadHistoryRepository(
     private val queries = TaskDatabase(driver).taskQueries
 
     /**
+     * 所有整行写入串行执行。新建分支的 INSERT 与 last_insert_rowid 必须属于同一不可交错临界区；
+     * 多页并发保存时共享连接的 JDBC 驱动可能让两页读到同一个最近行号，后续终态回写就会覆盖同一行并遗留 Downloading。
+     */
+    private val writeMutex = Mutex()
+
+    /**
      * 保存或更新一条下载任务历史。
      *
      * 新任务传入 id <= 0 时会在事务中插入并取 [last_insert_rowid][lastInsertRowId]；
      * 已有任务传入 id 时会覆盖整行。
      *
      * 不依赖 [remoteUrl] 反查 ID，因此允许同一 URL 产生多条历史记录（重复下载）。
+     * 同一仓库实例的并发新建与整行更新在 [writeMutex] 内串行，保证返回的每个新 ID 独占自己的持久化记录。
      */
     suspend fun saveTask(task: DownloadTaskHistory): DownloadTaskHistory = withContext(Dispatchers.IO) {
-        if (task.id > 0) {
-            queries.insertOrReplace(
-                id = task.id,
-                title = task.title,
-                user_name = task.userName,
-                url = task.remoteUrl,
-                sanity_level = task.sanityLevel?.toLong(),
-                illust_id = task.illustId,
-                user_id = task.userId,
-                status = task.status.toDbValue(),
-                file_name = task.fileName,
-                medium = task.medium,
-            )
-            task
-        } else {
-            var newId = 0L
-            queries.transaction {
+        writeMutex.withLock {
+            if (task.id > 0) {
                 queries.insertOrReplace(
-                    id = null,
+                    id = task.id,
                     title = task.title,
                     user_name = task.userName,
                     url = task.remoteUrl,
@@ -87,9 +81,26 @@ class DownloadHistoryRepository(
                     file_name = task.fileName,
                     medium = task.medium,
                 )
-                newId = queries.lastInsertRowId().executeAsOne()
+                task
+            } else {
+                var newId = 0L
+                queries.transaction {
+                    queries.insertOrReplace(
+                        id = null,
+                        title = task.title,
+                        user_name = task.userName,
+                        url = task.remoteUrl,
+                        sanity_level = task.sanityLevel?.toLong(),
+                        illust_id = task.illustId,
+                        user_id = task.userId,
+                        status = task.status.toDbValue(),
+                        file_name = task.fileName,
+                        medium = task.medium,
+                    )
+                    newId = queries.lastInsertRowId().executeAsOne()
+                }
+                task.copy(id = newId)
             }
-            task.copy(id = newId)
         }
     }
 
