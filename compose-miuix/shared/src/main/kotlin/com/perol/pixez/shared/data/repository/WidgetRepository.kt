@@ -65,29 +65,52 @@ class WidgetRepository(
                     // 先清理同类型旧行再写入，避免每次刷新净增一整页导致库无限膨胀。
                     glanceDatabase.glanceIllustPersistQueries.deleteByType(type)
                     fetchedList.forEach { illust ->
+                        val row = illust.toWidgetCacheRow(type, now)
                         glanceDatabase.glanceIllustPersistQueries.insertOrReplace(
                             id = null,
-                            illust_id = illust.id,
-                            user_id = illust.user.id,
-                            picture_url = illust.imageUrls.medium.ifBlank { illust.imageUrls.large },
-                            title = illust.title,
-                            user_name = illust.user.name,
-                            ctype = type,
-                            original_url = illust.metaSinglePage?.originalImageUrl
-                                ?: illust.metaPages.firstOrNull()?.imageUrls?.original.orEmpty(),
-                            large_url = illust.imageUrls.large,
-                            ctime = now,
+                            illust_id = row.illust_id,
+                            user_id = row.user_id,
+                            picture_url = row.picture_url,
+                            title = row.title,
+                            user_name = row.user_name,
+                            ctype = row.ctype,
+                            original_url = row.original_url,
+                            large_url = row.large_url,
+                            ctime = row.ctime,
                         )
                     }
                 }
             }
-            saveResult.exceptionOrNull()?.let { error ->
-                Napier.w("Failed to save widget illusts to db: ${error.message}", tag = "WidgetRepository")
+            if (saveResult.isFailure) {
+                saveResult.exceptionOrNull()?.let { error ->
+                    Napier.w("Failed to save widget illusts to db: ${error.message}", tag = "WidgetRepository")
+                }
+                return@withContext fetchedList.first().toWidgetCacheRow(type, now)
             }
-            return@withContext glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+            val persisted = suspendRunCatchingNonCancel {
+                glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+            }.onFailure { error ->
+                Napier.w("Failed to read back widget illusts: ${error.message}", tag = "WidgetRepository")
+            }.getOrNull()
+            return@withContext persisted ?: fetchedList.first().toWidgetCacheRow(type, now)
         }
         null
     }
+
+    private fun Illust.toWidgetCacheRow(type: String, ctime: Long): Glanceillustpersist =
+        Glanceillustpersist(
+            id = 0L,
+            illust_id = id,
+            user_id = user.id,
+            picture_url = imageUrls.medium.ifBlank { imageUrls.large },
+            title = title,
+            user_name = user.name,
+            ctype = type,
+            original_url = metaSinglePage?.originalImageUrl
+                ?: metaPages.firstOrNull()?.imageUrls?.original.orEmpty(),
+            large_url = imageUrls.large,
+            ctime = ctime,
+        )
 
     /**
      * 判断缓存行是否已超过有效期（[CACHE_EXPIRY_MILLIS]，默认 24 小时）。

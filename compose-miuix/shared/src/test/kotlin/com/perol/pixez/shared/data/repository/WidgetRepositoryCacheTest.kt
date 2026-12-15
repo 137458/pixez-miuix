@@ -6,6 +6,11 @@ import com.perol.pixez.shared.data.local.LocalDatabases
 import com.perol.pixez.shared.data.local.account.Account
 import com.perol.pixez.shared.data.local.glanceillustpersist.GlanceIllustPersistDatabase
 import com.perol.pixez.shared.data.model.AccountResponse
+import com.perol.pixez.shared.data.model.Illust
+import com.perol.pixez.shared.data.model.IllustProfileImageUrls
+import com.perol.pixez.shared.data.model.IllustUser
+import com.perol.pixez.shared.data.model.ImageUrls
+import com.perol.pixez.shared.data.model.MetaSinglePage
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.network.AuthTokenStorage
 import com.perol.pixez.shared.testutil.InMemorySettings
@@ -149,6 +154,116 @@ class WidgetRepositoryCacheTest {
         repo.getOrFetchWidgetIllust("recom")
 
         assertSame(StubAuthTokenStorage, capturedStorage)
+    }
+
+    private fun fetchedIllust(
+        id: Long = 99L,
+        title: String = "Fresh Widget",
+        userName: String = "Fresh Artist",
+    ): Illust = Illust(
+        id = id,
+        title = title,
+        type = "illust",
+        imageUrls = ImageUrls(
+            squareMedium = "https://example.com/sq_$id.jpg",
+            medium = "https://example.com/medium_$id.jpg",
+            large = "https://example.com/large_$id.jpg",
+        ),
+        caption = "fresh caption",
+        restrict = 0,
+        user = IllustUser(
+            id = 7L,
+            name = userName,
+            account = "fresh_artist",
+            profileImageUrls = IllustProfileImageUrls(medium = "https://example.com/avatar.jpg"),
+        ),
+        tags = emptyList(),
+        tools = emptyList(),
+        createDate = "2026-12-01T00:00:00+09:00",
+        pageCount = 1,
+        width = 1000,
+        height = 1000,
+        sanityLevel = 2,
+        xRestrict = 0,
+        metaSinglePage = MetaSinglePage(originalImageUrl = "https://example.com/original_$id.jpg"),
+        metaPages = emptyList(),
+        totalView = 0,
+        totalBookmarks = 0,
+        isBookmarked = false,
+        visible = true,
+        isMuted = false,
+        illustAIType = 0,
+    )
+
+    @Test
+    fun `过期缓存的成功刷新会整体替换同类型行并返回新数据`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val db = openDb()
+        insertRow(db, id = null, illustId = 11L, ctype = "recom", ctime = now - 48 * 60 * 60 * 1000)
+        insertRow(db, id = null, illustId = 22L, ctype = "rank", ctime = now - 48 * 60 * 60 * 1000)
+        db.close()
+        val fresh = fetchedIllust(id = 99L, title = "Fresh Persisted", userName = "Artist Fresh")
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ -> listOf(fresh) },
+        )
+        val result = repo.getOrFetchWidgetIllust("recom")
+
+        assertEquals(99L, result?.illust_id, "刷新后应返回新写入的最新缓存行")
+        assertEquals("Fresh Persisted", result?.title)
+        assertEquals("Artist Fresh", result?.user_name)
+        assertEquals("recom", result?.ctype)
+        assertEquals("https://example.com/medium_99.jpg", result?.picture_url)
+        assertEquals("https://example.com/original_99.jpg", result?.original_url)
+        assertEquals("https://example.com/large_99.jpg", result?.large_url)
+
+        val verify = openDb()
+        val recomRows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+        val rankRows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("rank").executeAsList()
+        verify.close()
+        assertEquals(listOf(99L), recomRows.map { it.illust_id }, "刷新成功应清理同类型过期行并只保留新页")
+        assertEquals(listOf(22L), rankRows.map { it.illust_id }, "其他推荐类型的缓存不得被清理")
+        repo.close()
+    }
+
+    @Test
+    fun `缓存写入失败时返回本次拉取的数据并保留原缓存`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val db = openDb()
+        insertRow(db, id = null, illustId = 42L, ctype = "recom", ctime = now - 48 * 60 * 60 * 1000)
+        db.execute(
+            null,
+            "CREATE TRIGGER reject_widget_cache_insert BEFORE INSERT ON glanceillustpersist " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated widget storage failure'); END",
+            0,
+            null,
+        )
+        db.close()
+        val fresh = fetchedIllust(id = 99L, title = "Fresh In Memory", userName = "Memory Artist")
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ -> listOf(fresh) },
+        )
+        val result = repo.getOrFetchWidgetIllust("recom")
+
+        assertEquals(99L, result?.illust_id, "持久化失败必须回退返回本次网络拉取的数据，而不是过期旧行")
+        assertEquals("Fresh In Memory", result?.title)
+        assertEquals("Memory Artist", result?.user_name)
+        assertEquals("recom", result?.ctype)
+        assertEquals("https://example.com/medium_99.jpg", result?.picture_url)
+        assertEquals("https://example.com/original_99.jpg", result?.original_url)
+        assertEquals("https://example.com/large_99.jpg", result?.large_url)
+
+        val verify = openDb()
+        val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+        verify.close()
+        assertEquals(listOf(42L), rows.map { it.illust_id }, "写入事务失败后应完整保留原有缓存")
+        assertEquals("t", rows.single().title)
+        repo.close()
     }
 
     private object StubAuthTokenStorage : AuthTokenStorage {
