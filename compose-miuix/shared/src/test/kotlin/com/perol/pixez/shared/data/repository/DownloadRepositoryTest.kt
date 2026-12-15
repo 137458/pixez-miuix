@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -1516,6 +1517,114 @@ class DownloadRepositoryTest {
         } finally {
             releaseResponse.complete(Unit)
             client.close()
+        }
+    }
+
+    @Test
+    fun `多页批量下载期间调高并发上限应立即放行等待中的下一页`() = runBlocking {
+        settingsRepo.maxRunningTask = 1
+        val firstStarted = CompletableDeferred<Unit>()
+        val nextStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val payload = byteArrayOf(40, 41, 42, 43)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    when {
+                        request.url.encodedPath.endsWith("/batch_raise_p0.jpg") -> {
+                            firstStarted.complete(Unit)
+                            releaseFirst.await()
+                        }
+                        request.url.encodedPath.endsWith("/batch_raise_p1.jpg") -> nextStarted.complete(Unit)
+                        else -> error("unexpected request path: ${request.url.encodedPath}")
+                    }
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val pages = listOf("batch_raise_p0.jpg", "batch_raise_p1.jpg").map { file ->
+            val url = "https://i.pximg.net/$file"
+            MetaPage(imageUrls = MetaPageImageUrls(squareMedium = url, medium = url, large = url, original = url))
+        }
+        val illust = createDummyIllust(id = 777410L, title = "Batch Raise").copy(pageCount = 2, metaPages = pages)
+        client.use {
+            val batch = async { repo.downloadAllPages(illust) }
+            var nextStartedBeforeRelease = false
+            try {
+                withTimeout(5_000) { firstStarted.await() }
+                delay(100)
+                settingsRepo.maxRunningTask = 2
+                nextStartedBeforeRelease = withTimeoutOrNull(2_000) { nextStarted.await() } != null
+            } finally {
+                releaseFirst.complete(Unit)
+            }
+            val tasks = withTimeout(5_000) { batch.await() }
+            assertEquals(listOf(DownloadStatus.Success, DownloadStatus.Success), tasks.map { it.status }, "等待页最终都应保存成功")
+            assertTrue(nextStartedBeforeRelease, "调高并发上限后等待中的批量页面必须立即开始，实际 tasks=${tasks.map { it.status }}")
+        }
+    }
+
+    @Test
+    fun `多页批量下载期间提高多个名额应同时放行全部等待页`() = runBlocking {
+        settingsRepo.maxRunningTask = 2
+        val entered = java.util.concurrent.atomic.AtomicInteger(0)
+        val laterEntered = java.util.concurrent.atomic.AtomicInteger(0)
+        val releaseA = CompletableDeferred<Unit>()
+        val releaseB = CompletableDeferred<Unit>()
+        val payload = byteArrayOf(50, 51, 52)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    val ticket = entered.incrementAndGet()
+                    when (ticket) {
+                        1 -> releaseA.await()
+                        2 -> releaseB.await()
+                        else -> laterEntered.incrementAndGet()
+                    }
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val pages = (0 until 4).map { index ->
+            val url = "https://i.pximg.net/batch_raise_multi_p$index.jpg"
+            MetaPage(imageUrls = MetaPageImageUrls(squareMedium = url, medium = url, large = url, original = url))
+        }
+        val illust = createDummyIllust(id = 777411L, title = "Batch Raise Multiple").copy(pageCount = 4, metaPages = pages)
+        client.use {
+            val batch = async { repo.downloadAllPages(illust) }
+            var laterStartedBeforeRelease = 0
+            try {
+                withTimeout(5_000) { while (entered.get() < 2) yield() }
+                settingsRepo.maxRunningTask = 4
+                withTimeoutOrNull(2_000) { while (laterEntered.get() < 2) yield() }
+                laterStartedBeforeRelease = laterEntered.get()
+            } finally {
+                releaseA.complete(Unit)
+                releaseB.complete(Unit)
+            }
+            val tasks = withTimeout(5_000) { batch.await() }
+            assertEquals(List(4) { DownloadStatus.Success }, tasks.map { it.status }, "四个页面最终都应保存成功")
+            assertEquals(2, laterStartedBeforeRelease, "新增的两个并发名额必须同时放行等待在批量门控中的页面")
         }
     }
 }

@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -230,7 +229,11 @@ class DownloadRepository(
         val aggregate = total > 1
         // 页级扇出与 IO 级门控共用 [SettingsRepository.maxRunningTask] 这一个来源；
         // 不再接受调用方自带的并发参数，避免两套上限互相覆盖导致设置项形同虚设。
-        val semaphore = Semaphore(coerceParallelTasks(settingsRepository.maxRunningTask))
+        // 页级额度也必须随设置版本动态重读，不能用启动时固定额度的信号量挡住已调高的全局名额。
+        val pageGate = DynamicConcurrencyGate(
+            limitProvider = { coerceParallelTasks(settingsRepository.maxRunningTask) },
+            capacityVersion = settingsRepository.changeVersion,
+        )
         val progressMutex = Mutex()
         var completedCount = 0
 
@@ -242,7 +245,7 @@ class DownloadRepository(
             }
             val deferredTasks = (0 until total).map { pageIndex ->
                 async {
-                    val outcome = semaphore.withPermit {
+                    val outcome = pageGate.withPermit {
                         downloadPage(illust, pageIndex)
                     }
                     progressMutex.withLock {
