@@ -7,6 +7,8 @@ import coil3.compose.LocalPlatformContext
 import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.repository.BanRepository
+import com.perol.pixez.shared.data.repository.DownloadRepository
+import com.perol.pixez.shared.data.repository.IllustRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.network.SauceNaoEndpoints
 import com.perol.pixez.shared.platform.IllustClipboard
@@ -167,17 +169,13 @@ internal fun rememberIllustQuickActions(
         onDownload = {
             onDismiss()
             coroutineScope.launch {
-                val succeeded = suspendRunCatchingNonCancel {
-                    if (AppConstants.IllustType.isUgoira(illust.type)) {
-                        saveUgoiraIllust(
-                            illust = illust,
-                            illustRepository = illustRepository,
-                            downloadRepository = downloadRepository,
-                        ).isSuccess
-                    } else {
-                        downloadRepository.download(illust, pageIndex = 0).status == DownloadStatus.Success
-                    }
-                }.getOrDefault(false)
+                val succeeded = downloadIllustFromQuickAction(
+                    illust = illust,
+                    illustRepository = illustRepository,
+                    downloadRepository = downloadRepository,
+                ) { error ->
+                    toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+                }
                 if (succeeded) {
                     starAfterSaveIfNeeded(
                         illustId = illust.id,
@@ -304,6 +302,37 @@ internal suspend fun banIllustFromQuickAction(
         onSuccess = { true },
         onFailure = { error ->
             Napier.e("快捷屏蔽作品失败 illustId=$illustId", error, tag = "IllustActionMenu")
+            onFailure(error)
+            false
+        },
+    )
+}
+
+/**
+ * 快捷菜单下载作品：普通作品返回任务是否成功，动图保存结果失败时还原异常。
+ * 普通异常交给页面反馈，取消继续传播；返回 false 时调用方不执行保存后自动收藏。
+ */
+internal suspend fun downloadIllustFromQuickAction(
+    illust: Illust,
+    illustRepository: IllustRepository,
+    downloadRepository: DownloadRepository,
+    onFailure: (Throwable) -> Unit = {},
+): Boolean {
+    return suspendRunCatchingNonCancel {
+        if (AppConstants.IllustType.isUgoira(illust.type)) {
+            saveUgoiraIllust(
+                illust = illust,
+                illustRepository = illustRepository,
+                downloadRepository = downloadRepository,
+            ).getOrThrow()
+            true
+        } else {
+            downloadRepository.download(illust, pageIndex = 0).status == DownloadStatus.Success
+        }
+    }.fold(
+        onSuccess = { it },
+        onFailure = { error ->
+            Napier.e("快捷下载作品失败 illustId=${illust.id}", error, tag = "IllustActionMenu")
             onFailure(error)
             false
         },
