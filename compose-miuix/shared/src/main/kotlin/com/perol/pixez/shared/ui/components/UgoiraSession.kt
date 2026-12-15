@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okio.FileSystem
 import okio.Path
 import okio.buffer
@@ -168,8 +170,17 @@ internal object UgoiraSessionCache {
     private const val MAX_ENTRIES = 2
     private val map = LinkedHashMap<Long, UgoiraReadySession>()
 
+    /** 按作品 ID 分区串行在途加载：同作品只允许一个下载/解包流程，不同分区仍可并行。 */
+    private val loadLocks = Array(LOAD_LOCK_STRIPES) { Mutex() }
+
     @Synchronized
     fun get(illustId: Long): UgoiraReadySession? = map[illustId]
+
+    /** 串行化同一作品分区的加载并在锁内二次检查缓存，避免复用共享临时路径或派生多个会话。 */
+    suspend fun <T> withLoadLock(illustId: Long, block: suspend () -> T): T {
+        val stripe = if (illustId < 0L) (illustId and Long.MAX_VALUE) else illustId
+        return loadLocks[(stripe % LOAD_LOCK_STRIPES).toInt()].withLock { block() }
+    }
 
     @Synchronized
     fun put(illustId: Long, session: UgoiraReadySession) {
@@ -187,6 +198,8 @@ internal object UgoiraSessionCache {
         map.clear()
     }
 
+    private const val LOAD_LOCK_STRIPES = 32
+
     private fun UgoiraReadySession.deleteFiles() {
         provider.release()
         tempZipPath?.let { runCatching { FileSystem.SYSTEM.delete(it) } }
@@ -199,6 +212,8 @@ internal object UgoiraSessionCache {
  *
  * 内嵌播放器与全屏查看器共用这一条流水线：命中缓存直接返回，
  * 否则依次拉取元数据、下载 zip、落盘、解包写帧、预热首帧，最后入缓存。
+ * 同作品的并发未命中会等待首个在途加载并在完成后复用同一会话，避免共用临时路径的重复下载与解包；
+ * 等待者可独立取消，首个加载失败或取消会释放锁并清理临时文件，后续等待者取得锁后重新尝试。
  *
  * @param illustId 作品 ID。
  * @param illustRepository 用于获取元数据与 zip。
@@ -212,7 +227,23 @@ internal suspend fun loadUgoiraSession(
     onProgress: ((UgoiraLoadProgress) -> Unit)? = null,
 ): UgoiraReadySession? {
     UgoiraSessionCache.get(illustId)?.let { return it }
+    // 等待同作品的既存加载时仍可被取消，不持有临时文件；首个调用结束（成功或失败）后重新检查缓存。
+    return UgoiraSessionCache.withLoadLock(illustId) {
+        UgoiraSessionCache.get(illustId) ?: loadUgoiraSessionLocked(
+            illustId = illustId,
+            illustRepository = illustRepository,
+            onStage = onStage,
+            onProgress = onProgress,
+        )
+    }
+}
 
+private suspend fun loadUgoiraSessionLocked(
+    illustId: Long,
+    illustRepository: IllustRepository,
+    onStage: (ugoiraStage: UgoiraLoadStage) -> Unit,
+    onProgress: ((UgoiraLoadProgress) -> Unit)? = null,
+): UgoiraReadySession? {
     onStage(UgoiraLoadStage.LoadingMetadata)
     onProgress?.invoke(UgoiraLoadProgress(UgoiraLoadStage.LoadingMetadata, stageProgress = null, overallProgress = null))
     val metadataResponse = illustRepository.getUgoiraMetadata(illustId)
