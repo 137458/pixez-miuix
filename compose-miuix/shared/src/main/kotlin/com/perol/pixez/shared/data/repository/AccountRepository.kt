@@ -5,6 +5,7 @@ import com.perol.pixez.shared.data.local.account.Account
 import com.perol.pixez.shared.data.model.Account as OAuthAccount
 import com.perol.pixez.shared.data.model.AccountEditResponse
 import com.perol.pixez.shared.data.model.AccountPersist
+import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.network.AuthExpiredEvent
 import com.perol.pixez.shared.network.AuthExpirySignal
 import com.perol.pixez.shared.network.AuthTokenStorage
@@ -86,13 +87,32 @@ class AccountRepository(
     fun cachedCurrentAccount(): AccountPersist? = cachedAccount
 
     /**
+     * 从存储刷新当前账号快照，并在登录资格发生变化时通知界面、作废会话缓存。
+     *
+     * 请求层刷新失败后的凭据清理会直接改底层存储，再以失效信号通知根层；各页面仍订阅登录事件，
+     * 仅在账号切换/登录等仓库命令中发射会遗漏这类由外部存储变化引起的登录态转换。
+     * 调用方必须已持有账号提交屏障。首次同步只建立基线，不对尚未订阅的界面补发事件。
+     */
+    private suspend fun refreshCachedAccountSnapshot(): AccountPersist? {
+        val previous = cachedAccount
+        val wasInitialized = hasCachedAccount
+        val latest = tokenStorage.getCurrentAccount()?.toPersist()
+        val loginStateChanged = wasInitialized && previous.isLoggedIn != latest.isLoggedIn
+        if (loginStateChanged) {
+            // 先清理旧账号作用域数据，再发布新快照及事件；调用方的提交屏障保证整段不可被取消打断。
+            sessionCache.invalidateAll()
+        }
+        cachedAccount = latest
+        hasCachedAccount = true
+        if (loginStateChanged) _loginEventFlow.tryEmit(Unit)
+        return latest
+    }
+
+    /**
      * 当前已登录账号，未登录返回 null。
      */
     suspend fun currentAccount(): AccountPersist? = withAccountCommit {
-        tokenStorage.getCurrentAccount()?.toPersist().also {
-            cachedAccount = it
-            hasCachedAccount = true
-        }
+        refreshCachedAccountSnapshot()
     }
 
     private suspend fun notifyRestoreRejected(previous: Account) = withAccountCommit {
@@ -277,8 +297,7 @@ class AccountRepository(
      */
     suspend fun getAllAccounts(): List<AccountPersist> = withAccountCommit {
         val accounts = tokenStorage.getAllAccounts().map { it.toPersist() }
-        cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
-        hasCachedAccount = true
+        refreshCachedAccountSnapshot()
         accounts
     }
 
@@ -360,8 +379,7 @@ class AccountRepository(
                     mail_address = if (!newMailAddress.isNullOrBlank()) newMailAddress else account.mail_address,
                 )
             }
-            cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
-            hasCachedAccount = true
+            refreshCachedAccountSnapshot()
         }
     }
 }

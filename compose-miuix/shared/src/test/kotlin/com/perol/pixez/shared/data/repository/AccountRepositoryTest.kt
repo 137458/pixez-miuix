@@ -785,4 +785,56 @@ class AccountRepositoryTest {
         assertEquals(true, repository.hasCachedAccount)
         assertNull(repository.cachedCurrentAccount())
     }
+
+    @Test
+    fun `运行期软失效清空 access 后读取当前账号必须发出登录事件并作废会话缓存`() = runBlocking {
+        storage.rows.add(rowFixture("61"))
+        storage.activeUserId = "61"
+        assertEquals(true, repository.currentAccount()?.hasCredentials, "失效前当前账号应已缓存为已登录")
+        var invalidations = 0
+        sessionCache.register { invalidations++ }
+
+        // TokenRefreshPlugin 收到 OAuth 拒绝后只清 access，保留 refresh 供下次启动恢复。
+        storage.expireAccessToken("61")
+        val loginEvent = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.loginEventFlow.collect { loginEvent.complete(Unit) }
+        }
+        try {
+            val latest = repository.currentAccount()
+            assertEquals("", latest?.accessToken, "已清空的访问令牌不得继续出现在当前账号快照")
+            assertEquals("rt", latest?.refreshToken, "软失效应保留刷新令牌")
+            assertTrue(awaitEvent(loginEvent), "凭证从可用变为软失效后必须通知已订阅的界面刷新登录态")
+            assertEquals(1, invalidations, "凭证失效后必须作废按账号缓存的数据，避免残留个人内容")
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `运行期硬失效清空全部凭证后读取当前账号必须发出登录事件并作废会话缓存`() = runBlocking {
+        storage.rows.add(rowFixture("62"))
+        storage.activeUserId = "62"
+        assertEquals("at", repository.currentAccount()?.accessToken)
+        var invalidations = 0
+        sessionCache.register { invalidations++ }
+
+        // refresh_token 缺失或被确认吊销时，TokenRefreshPlugin 清空该行全部凭证并保留账号轮廓。
+        storage.invalidateCredentials("62")
+        val loginEvent = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.loginEventFlow.collect { loginEvent.complete(Unit) }
+        }
+        try {
+            val latest = repository.currentAccount()
+            assertEquals(false, latest?.hasCredentials, "全部凭证清空后不得再报告可用登录态")
+            assertEquals("", latest?.refreshToken, "硬失效不得继续暴露刷新令牌")
+            assertEquals("user-62", latest?.name, "失效后仍应保留账号轮廓供界面识别")
+            assertTrue(awaitEvent(loginEvent), "硬失效后必须通知已订阅的界面刷新登录态")
+            assertEquals(1, invalidations, "硬失效后必须作废按账号缓存的数据")
+        } finally {
+            collector.cancel()
+        }
+    }
+
 }
