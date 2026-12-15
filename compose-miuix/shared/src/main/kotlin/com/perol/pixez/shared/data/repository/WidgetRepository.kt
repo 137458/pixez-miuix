@@ -15,6 +15,8 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 
@@ -36,68 +38,82 @@ class WidgetRepository(
     private val glanceDriver = driverFactory.createDriver(LocalDatabases.glanceIllustPersist)
     private val glanceDatabase = GlanceIllustPersistDatabase(glanceDriver)
 
+    /** 同一缓存类型的刷新互斥；不同类型可独立并发，等待中的调用取消不影响正在刷新的调用。 */
+    private val refreshMutexes = HashMap<String, Mutex>()
+    private val refreshMutexesLock = Any()
+
+    private fun refreshMutexFor(type: String): Mutex = synchronized(refreshMutexesLock) {
+        refreshMutexes.getOrPut(type) { Mutex() }
+    }
+
     /**
      * 获取或网络拉取指定推荐类型的插画信息。
      *
      * 缓存命中且未过有效期直接返回最新一行（ctime 倒序）；
      * 过期视为未命中，重新拉取并在写入前清理同类型旧行，避免缓存永不刷新与库无限膨胀。
+     *
+     * 多个小组件或重复广播可能同时请求同一类型：按规范化类型串行并持锁重新检查缓存，
+     * 后到者复用刚落盘的新缓存而不重复拉取或回写旧响应。空结果与普通失败不写入缓存；
+     * 取消或失败都会释放锁，下一个调用者仍可正常重试。
      */
     suspend fun getOrFetchWidgetIllust(targetType: String): Glanceillustpersist? = withContext(Dispatchers.IO) {
         val type = targetType.ifBlank { "recom" }
-        val cached = try {
-            glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
-        } catch (e: CancellationException) {
-            // 取消必须中止整个刷新，不能当成缓存未命中继续访问网络。
-            throw e
-        } catch (e: Exception) {
-            // 缓存读失败回退网络拉取，但保留日志便于发现 DB 损坏/权限问题（同文件其余 catch 均有日志）。
-            Napier.w("小组件缓存读取失败 type=$type", e)
-            null
-        }
-        if (cached != null && !isCacheExpired(cached.ctime)) {
-            return@withContext cached
-        }
+        refreshMutexFor(type).withLock {
+            val cached = try {
+                glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+            } catch (e: CancellationException) {
+                // 取消必须中止整个刷新，不能当成缓存未命中继续访问网络。
+                throw e
+            } catch (e: Exception) {
+                // 缓存读失败回退网络拉取，但保留日志便于发现 DB 损坏/权限问题（同文件其余 catch 均有日志）。
+                Napier.w("小组件缓存读取失败 type=$type", e)
+                null
+            }
+            if (cached != null && !isCacheExpired(cached.ctime)) {
+                return@withLock cached
+            }
 
-        val fetchedList = fetchFromRemote(type)
-        if (fetchedList.isNotEmpty()) {
-            val now = Clock.System.now().toEpochMilliseconds()
-            // 写入失败只记告警、不影响返回内存数据（降级语义与原先 try/catch 一致）；
-            // 用 suspendRunCatchingNonCancel 而非常规 runCatching，避免协程取消被吞成"保存失败"。
-            val saveResult = suspendRunCatchingNonCancel {
-                glanceDatabase.glanceIllustPersistQueries.transaction {
-                    // 先清理同类型旧行再写入，避免每次刷新净增一整页导致库无限膨胀。
-                    glanceDatabase.glanceIllustPersistQueries.deleteByType(type)
-                    fetchedList.forEach { illust ->
-                        val row = illust.toWidgetCacheRow(type, now)
-                        glanceDatabase.glanceIllustPersistQueries.insertOrReplace(
-                            id = null,
-                            illust_id = row.illust_id,
-                            user_id = row.user_id,
-                            picture_url = row.picture_url,
-                            title = row.title,
-                            user_name = row.user_name,
-                            ctype = row.ctype,
-                            original_url = row.original_url,
-                            large_url = row.large_url,
-                            ctime = row.ctime,
-                        )
+            val fetchedList = fetchFromRemote(type)
+            if (fetchedList.isNotEmpty()) {
+                val now = Clock.System.now().toEpochMilliseconds()
+                // 写入失败只记告警、不影响返回内存数据（降级语义与原先 try/catch 一致）；
+                // 用 suspendRunCatchingNonCancel 而非常规 runCatching，避免协程取消被吞成"保存失败"。
+                val saveResult = suspendRunCatchingNonCancel {
+                    glanceDatabase.glanceIllustPersistQueries.transaction {
+                        // 先清理同类型旧行再写入，避免每次刷新净增一整页导致库无限膨胀。
+                        glanceDatabase.glanceIllustPersistQueries.deleteByType(type)
+                        fetchedList.forEach { illust ->
+                            val row = illust.toWidgetCacheRow(type, now)
+                            glanceDatabase.glanceIllustPersistQueries.insertOrReplace(
+                                id = null,
+                                illust_id = row.illust_id,
+                                user_id = row.user_id,
+                                picture_url = row.picture_url,
+                                title = row.title,
+                                user_name = row.user_name,
+                                ctype = row.ctype,
+                                original_url = row.original_url,
+                                large_url = row.large_url,
+                                ctime = row.ctime,
+                            )
+                        }
                     }
                 }
-            }
-            if (saveResult.isFailure) {
-                saveResult.exceptionOrNull()?.let { error ->
-                    Napier.w("Failed to save widget illusts to db: ${error.message}", tag = "WidgetRepository")
+                if (saveResult.isFailure) {
+                    saveResult.exceptionOrNull()?.let { error ->
+                        Napier.w("Failed to save widget illusts to db: ${error.message}", tag = "WidgetRepository")
+                    }
+                    return@withLock fetchedList.first().toWidgetCacheRow(type, now)
                 }
-                return@withContext fetchedList.first().toWidgetCacheRow(type, now)
+                val persisted = suspendRunCatchingNonCancel {
+                    glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+                }.onFailure { error ->
+                    Napier.w("Failed to read back widget illusts: ${error.message}", tag = "WidgetRepository")
+                }.getOrNull()
+                return@withLock persisted ?: fetchedList.first().toWidgetCacheRow(type, now)
             }
-            val persisted = suspendRunCatchingNonCancel {
-                glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
-            }.onFailure { error ->
-                Napier.w("Failed to read back widget illusts: ${error.message}", tag = "WidgetRepository")
-            }.getOrNull()
-            return@withContext persisted ?: fetchedList.first().toWidgetCacheRow(type, now)
+            null
         }
-        null
     }
 
     private fun Illust.toWidgetCacheRow(type: String, ctime: Long): Glanceillustpersist =

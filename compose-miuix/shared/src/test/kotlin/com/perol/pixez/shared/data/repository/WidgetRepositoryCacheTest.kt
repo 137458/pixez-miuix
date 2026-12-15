@@ -23,8 +23,18 @@ import com.perol.pixez.shared.network.AuthTokenStorage
 import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.testutil.TestSqlDriverFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import org.junit.After
 import org.junit.Before
@@ -317,6 +327,249 @@ class WidgetRepositoryCacheTest {
             repo.close()
         }
         assertEquals(0, remoteRequests, "缓存读取因取消中止后不得把取消吞成缓存未命中再发起网络请求")
+    }
+
+    @Test
+    fun `同类型并发刷新只发起一次拉取且所有等待者得到同一新结果`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val db = openDb()
+        insertRow(db, id = null, illustId = 42L, ctype = "recom", ctime = now - 48 * 60 * 60 * 1000)
+        db.close()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val fetchCalls = AtomicInteger()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                when (fetchCalls.incrementAndGet()) {
+                    1 -> {
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                        listOf(fetchedIllust(id = 99L, title = "First refresh"))
+                    }
+                    else -> {
+                        secondStarted.complete(Unit)
+                        listOf(fetchedIllust(id = 100L, title = "Second response"))
+                    }
+                }
+            },
+        )
+        try {
+            val first = async { repo.getOrFetchWidgetIllust("") }
+            withTimeout(5_000) { firstStarted.await() }
+            val second = async { repo.getOrFetchWidgetIllust("recom") }
+            val secondFetchedWhileFirstWasRunning = withTimeoutOrNull(500) { secondStarted.await() } != null
+            releaseFirst.complete(Unit)
+            val results = withTimeout(5_000) { listOf(first.await(), second.await()) }
+            assertFalse(secondFetchedWhileFirstWasRunning, "首个同类型刷新尚未结束时，后续刷新不应并行重复拉取网络")
+            assertEquals(1, fetchCalls.get(), "共享同一轮刷新结果，而不是让后完成的拉取覆盖前一轮")
+            assertEquals(listOf(99L, 99L), results.map { it?.illust_id }, "空白类型和 recom 是同一缓存类型，等待者应得到首轮写入的新结果")
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+            verify.close()
+            assertEquals(listOf(99L), rows.map { it.illust_id }, "持久缓存必须与两个调用者收到的结果一致")
+            assertEquals("First refresh", rows.single().title)
+        } finally {
+            releaseFirst.complete(Unit)
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `进行中刷新返回空列表时等待者继续拉取并替换过期缓存`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val db = openDb()
+        insertRow(db, id = null, illustId = 42L, ctype = "recom", ctime = now - 48 * 60 * 60 * 1000)
+        db.close()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val fetchCalls = AtomicInteger()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                if (fetchCalls.incrementAndGet() == 1) {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    emptyList()
+                } else {
+                    listOf(fetchedIllust(id = 100L, title = "Retry after empty"))
+                }
+            },
+        )
+        try {
+            val first = async { repo.getOrFetchWidgetIllust("recom") }
+            withTimeout(5_000) { firstStarted.await() }
+            val second = async { repo.getOrFetchWidgetIllust("recom") }
+            releaseFirst.complete(Unit)
+            assertNull(withTimeout(5_000) { first.await() }, "首轮空结果不伪造缓存命中")
+            val secondResult = withTimeout(5_000) { second.await() }
+            assertEquals(2, fetchCalls.get(), "空结果没有刷新缓存，后续等待者必须自行拉取，不能被永久合并为 null")
+            assertEquals(100L, secondResult?.illust_id)
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+            verify.close()
+            assertEquals(listOf(100L), rows.map { it.illust_id })
+            assertEquals("Retry after empty", rows.single().title)
+        } finally {
+            releaseFirst.complete(Unit)
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `进行中刷新失败后等待者仍可重试成功并持久化`() = runBlocking {
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val fetchCalls = AtomicInteger()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                if (fetchCalls.incrementAndGet() == 1) {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    throw java.io.IOException("simulated widget network failure")
+                } else {
+                    listOf(fetchedIllust(id = 200L, title = "Retry after failure"))
+                }
+            },
+        )
+        try {
+            val first = async { repo.getOrFetchWidgetIllust("recom") }
+            withTimeout(5_000) { firstStarted.await() }
+            val second = async { repo.getOrFetchWidgetIllust("recom") }
+            releaseFirst.complete(Unit)
+            assertNull(withTimeout(5_000) { first.await() }, "拉取失败沿用返回 null 的可重试契约")
+            val secondResult = withTimeout(5_000) { second.await() }
+            assertEquals(2, fetchCalls.get(), "失败不得被合并缓存，也不能永久锁住后续刷新")
+            assertEquals(200L, secondResult?.illust_id)
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+            verify.close()
+            assertEquals(listOf(200L), rows.map { it.illust_id })
+            assertEquals("Retry after failure", rows.single().title)
+        } finally {
+            releaseFirst.complete(Unit)
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `首轮刷新被取消后等待的同类型刷新继续执行并恢复界面数据`() = runBlocking {
+        val firstStarted = CompletableDeferred<Unit>()
+        val fetchCalls = AtomicInteger()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                if (fetchCalls.incrementAndGet() == 1) {
+                    firstStarted.complete(Unit)
+                    awaitCancellation()
+                } else {
+                    listOf(fetchedIllust(id = 300L, title = "After leader cancellation"))
+                }
+            },
+        )
+        try {
+            val first = launch { assertFailsWith<CancellationException> { repo.getOrFetchWidgetIllust("recom") } }
+            withTimeout(5_000) { firstStarted.await() }
+            val second = async { repo.getOrFetchWidgetIllust("recom") }
+            first.cancelAndJoin()
+            assertTrue(first.isCancelled)
+            val secondResult = withTimeout(5_000) { second.await() }
+            assertEquals(2, fetchCalls.get(), "被取消的首轮没有结果，等待者应成为新的拉取者")
+            assertEquals(300L, secondResult?.illust_id)
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+            verify.close()
+            assertEquals(listOf(300L), rows.map { it.illust_id })
+        } finally {
+            firstStarted.complete(Unit)
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `取消正在等待的同类型刷新不会中断首轮下载或写入`() = runBlocking {
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val fetchCalls = AtomicInteger()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                if (fetchCalls.incrementAndGet() == 1) {
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    listOf(fetchedIllust(id = 400L, title = "Leader remains valid"))
+                } else {
+                    listOf(fetchedIllust(id = 401L, title = "Cancelled waiter must not fetch"))
+                }
+            },
+        )
+        try {
+            val first = async { repo.getOrFetchWidgetIllust("recom") }
+            withTimeout(5_000) { firstStarted.await() }
+            val waiter = launch { repo.getOrFetchWidgetIllust("recom") }
+            withTimeout(5_000) { waiter.cancelAndJoin() }
+            assertTrue(waiter.isCancelled)
+            releaseFirst.complete(Unit)
+            assertEquals(400L, withTimeout(5_000) { first.await() }?.illust_id)
+            assertEquals(1, fetchCalls.get(), "取消等待者不得自行启动第二次拉取或影响首轮")
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectByType("recom").executeAsList()
+            verify.close()
+            assertEquals(listOf(400L), rows.map { it.illust_id })
+            assertEquals("Leader remains valid", rows.single().title)
+        } finally {
+            releaseFirst.complete(Unit)
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `不同类型的小组件刷新互不阻塞并分别持久化`() = runBlocking {
+        val recomStarted = CompletableDeferred<Unit>()
+        val releaseRecom = CompletableDeferred<Unit>()
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = SettingsRepository(InMemorySettings()),
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { type, _ ->
+                if (type == "recom") {
+                    recomStarted.complete(Unit)
+                    releaseRecom.await()
+                    listOf(fetchedIllust(id = 500L, title = "Recommend"))
+                } else {
+                    listOf(fetchedIllust(id = 600L, title = "Ranking"))
+                }
+            },
+        )
+        try {
+            val recom = async { repo.getOrFetchWidgetIllust("recom") }
+            withTimeout(5_000) { recomStarted.await() }
+            val ranking = async { repo.getOrFetchWidgetIllust("rank") }
+            assertEquals(600L, withTimeout(2_000) { ranking.await() }?.illust_id, "不同缓存类型的刷新不应被串行网络等待阻塞")
+            assertFalse(recom.isCompleted, "排名先完成不应使仍在等待网络推荐的刷新被取消或伪造结果")
+            releaseRecom.complete(Unit)
+            assertEquals(500L, withTimeout(5_000) { recom.await() }?.illust_id)
+            val verify = openDb()
+            val rows = GlanceIllustPersistDatabase(verify).glanceIllustPersistQueries.selectAll().executeAsList()
+            verify.close()
+            assertEquals(600L to "rank", rows.first { it.illust_id == 600L }.let { it.illust_id to it.ctype })
+            assertEquals(500L to "recom", rows.first { it.illust_id == 500L }.let { it.illust_id to it.ctype })
+        } finally {
+            releaseRecom.complete(Unit)
+            repo.close()
+        }
     }
 
     private object StubAuthTokenStorage : AuthTokenStorage {
