@@ -3,6 +3,7 @@ package com.perol.pixez.shared.platform
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -154,17 +155,38 @@ class AppUpdateDownloader(
     private var generation = 0L
     private var job: Job? = null
 
+    /** 串行清理已完成包的旧文件删除任务；新下载与恢复必须先等待它，避免删掉同路径的新文件。 */
+    private var pendingCleanup: Job? = null
+
+    /** 进程重启后的磁盘恢复；新下载开始前取消并等待它，避免旧校验删除同路径的新包。 */
+    private var restoreJob: Job? = null
+
+    /** 调用方须持有 [stateLock]；删除仍在应用级 scope 执行，不阻塞调用线程。 */
+    private fun enqueueCleanupLocked(path: String): Job {
+        val previous = pendingCleanup
+        return scope.launch {
+            previous?.join()
+            deleteFile(path)
+        }.also { pendingCleanup = it }
+    }
+
     /** 开始下载 [asset]；同一资产已在下载中直接返回，避免连点重复建任务。 */
     fun start(asset: UpdateAsset) {
         val token: Long
-        var fileToDelete: String? = null
+        var restoreToCancel: Job? = null
+        var cleanupBeforeDownload: Job? = null
         synchronized(stateLock) {
             val current = _state.value
             if (current is UpdateDownloadState.Downloading && current.target == asset.identity) return
             job?.cancel()
-            // 切换到另一个版本：旧版本的完成包不能继续留在缓存里等待被误安装。
-            if (current is UpdateDownloadState.Done && current.target != asset.identity) {
-                fileToDelete = current.filePath
+            restoreToCancel = restoreJob
+            restoreToCancel?.cancel()
+            restoreJob = null
+            // 切换到另一个版本：旧版本的完成包必须清理；与新包同名时须等删除完成再写入。
+            cleanupBeforeDownload = if (current is UpdateDownloadState.Done && current.target != asset.identity) {
+                enqueueCleanupLocked(current.filePath)
+            } else {
+                pendingCleanup
             }
             token = ++generation
             _state.value = UpdateDownloadState.Downloading(
@@ -175,9 +197,12 @@ class AppUpdateDownloader(
             )
             updateDownloadForegroundStart()
         }
-        // 删除旧完成包是磁盘 IO，不能压在调用线程（UI 事件回调）上。
-        fileToDelete?.let { stale -> scope.launch { deleteFile(stale) } }
+        val restoredInOldJob = restoreToCancel
+        val cleanupToAwait = cleanupBeforeDownload
         val launched = scope.launch {
+            // 两任务都可能操作缓存目录；旧校验未结束或清理未完成前，新包不得开始落盘。
+            restoredInOldJob?.join()
+            cleanupToAwait?.join()
             var lastReportAt = 0L
             var lastBytes = 0L
             var speedBytesPerSec = 0L
@@ -272,8 +297,8 @@ class AppUpdateDownloader(
      */
     fun syncTarget(asset: UpdateAsset?) {
         val identity = asset?.identity
-        var fileToDelete: String? = null
-        var restoreToken: Long? = null
+        var cleanupBeforeRestore: Job? = null
+        var scheduledRestore: Job? = null
         synchronized(stateLock) {
             when (val current = _state.value) {
                 UpdateDownloadState.Idle -> Unit
@@ -288,7 +313,7 @@ class AppUpdateDownloader(
                 }
                 is UpdateDownloadState.Done -> {
                     if (current.target != identity) {
-                        fileToDelete = current.filePath
+                        cleanupBeforeRestore = enqueueCleanupLocked(current.filePath)
                         generation++
                         _state.value = UpdateDownloadState.Idle
                     }
@@ -301,14 +326,23 @@ class AppUpdateDownloader(
                 }
             }
             if (asset != null && _state.value == UpdateDownloadState.Idle) {
-                restoreToken = generation
+                val previousRestore = restoreJob
+                previousRestore?.cancel()
+                val token = ++generation
+                val cleanup = cleanupBeforeRestore ?: pendingCleanup
+                scheduledRestore = scope.launch(start = CoroutineStart.LAZY) {
+                    previousRestore?.join()
+                    cleanup?.join()
+                    restoreCompletedFile(asset, token)
+                }.also { restoreJob = it }
+            } else if (asset == null && restoreJob != null) {
+                // 保留已取消的引用，下一次 start 仍 join 它，等待不可中断的文件删除真正退出。
+                generation++
+                restoreJob?.cancel()
             }
         }
-        fileToDelete?.let { stale -> scope.launch { deleteFile(stale) } }
-        val token = restoreToken
-        if (asset != null && token != null) {
-            scope.launch { restoreCompletedFile(asset, token) }
-        }
+        // LAZY 让任务先发布到状态锁内；并发 start/cancel 可在它开始前撤销，无需撤销窗口。
+        scheduledRestore?.start()
     }
 
     /**
@@ -354,16 +388,14 @@ class AppUpdateDownloader(
 
     /** 安装失败后清掉不可用包并回到 Idle，让用户可以直接重新下载。 */
     fun discardCompletedAfterInstallFailure(asset: UpdateAsset?) {
-        val fileToDelete: String
         synchronized(stateLock) {
             val done = _state.value as? UpdateDownloadState.Done ?: return
             if (asset == null || done.target != asset.identity) return
-            fileToDelete = done.filePath
             generation++
             _state.value = UpdateDownloadState.Idle
+            // 安装失败后的清理同样走应用级后台队列，避免阻塞点击线程，并由后续下载/恢复等待。
+            enqueueCleanupLocked(done.filePath)
         }
-        // 安装失败后的清理同样走后台，避免阻塞点击安装的调用线程。
-        scope.launch { deleteFile(fileToDelete) }
     }
 
     /** 取消下载并丢弃半成品，状态回到 [UpdateDownloadState.Idle]。 */
@@ -372,6 +404,7 @@ class AppUpdateDownloader(
             generation++
             job?.cancel()
             job = null
+            restoreJob?.cancel()
             updateDownloadForegroundStop()
             _state.value = UpdateDownloadState.Idle
         }
