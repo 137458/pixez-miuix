@@ -21,6 +21,7 @@ import com.perol.pixez.shared.ui.components.saveUgoiraIllust
 import com.perol.pixez.shared.ui.components.toLocalizedDownloadError
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -151,8 +152,13 @@ internal fun rememberIllustDetailActions(
                         }
                         if (settings?.followAfterStar == true) {
                             coroutineScope.launch {
-                                suspendRunCatchingNonCancel {
-                                    bookmarkRepository.followUser(targetIllust.user.id)
+                                followAfterStarIfNeeded(
+                                    userId = targetIllust.user.id,
+                                    settings = settings,
+                                    bookmarkRepository = bookmarkRepository,
+                                ) { error ->
+                                    Napier.e("收藏后自动关注失败 userId=${targetIllust.user.id}", error, tag = "IllustDetailActions")
+                                    onToast(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
                                 }
                             }
                         }
@@ -340,4 +346,17 @@ internal suspend fun starAfterSaveIfNeeded(
     }.onSuccess {
         onBookmarked()
     }
+}
+
+/** 收藏成功后按设置自动关注画师；取消继续传播，失败通过回调交给页面反馈。 */
+internal suspend fun followAfterStarIfNeeded(
+    userId: Long,
+    settings: SettingsRepository?,
+    bookmarkRepository: BookmarkRepository?,
+    onFailure: (Throwable) -> Unit = {},
+) {
+    if (settings?.followAfterStar != true || bookmarkRepository == null) return
+    // 收藏已经成功；关注失败通过回调向用户报告，取消由 suspendRunCatchingNonCancel 继续传播。
+    suspendRunCatchingNonCancel { bookmarkRepository.followUser(userId) }
+        .onFailure(onFailure)
 }
