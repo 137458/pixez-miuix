@@ -4,13 +4,17 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.LocalDatabases
 import com.perol.pixez.shared.data.local.SqlDelightAuthTokenStorage
 import com.perol.pixez.shared.data.local.account.AccountDatabase
+import com.perol.pixez.shared.data.cache.SessionCache
 import com.perol.pixez.shared.data.local.createDriver
+import com.perol.pixez.shared.data.repository.AccountRepository
 import com.perol.pixez.shared.data.model.AccountResponse
 import com.perol.pixez.shared.data.model.OAuthProfileImageUrls
 import com.perol.pixez.shared.data.model.OAuthUser
 import com.perol.pixez.shared.platform.TokenCipherDefaults
+import com.perol.pixez.shared.network.DefaultOAuthClient
 import com.perol.pixez.shared.platform.TokenCipherException
 import com.perol.pixez.shared.testutil.TestSqlDriverFactory
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -387,5 +391,54 @@ class AuthTokenStorageTest {
         assertEquals("at-34", current?.access_token, "同步列表结果不得误清其他正常账号的当前缓存")
         assertEquals("rt-34", current?.refresh_token)
         assertEquals("pwd-34", current?.password)
+    }
+
+    @Test
+    fun `账号仓库列出已清理凭据后不再向界面暴露旧当前快照`() = runBlocking {
+        var keyAvailable = true
+        val statefulStorage = SqlDelightAuthTokenStorage(
+            driver = driver,
+            getActiveUserId = { persistedActiveUserId },
+            setActiveUserId = { persistedActiveUserId = it },
+            encryptFn = ::testEncrypt,
+            decryptFn = { cipher ->
+                if (!keyAvailable && cipher.startsWith(TokenCipherDefaults.TOKEN_ENCRYPTION_PREFIX)) {
+                    throw TokenCipherException(TokenCipherException.STAGE_DECRYPT, "simulated runtime key loss")
+                }
+                testDecrypt(cipher)
+            },
+        )
+        val oauthHttp = HttpClient()
+        val accountHttp = HttpClient()
+        try {
+            val repository = AccountRepository(
+                oAuthClient = DefaultOAuthClient(oauthHttp),
+                tokenStorage = statefulStorage,
+                accountClient = accountHttp,
+                sessionCache = SessionCache(),
+            )
+            statefulStorage.saveAccount(
+                response("86", accessToken = "access-before-clear", refreshToken = "refresh-before-clear"),
+                password = "pwd-86",
+            )
+            assertEquals("access-before-clear", repository.currentAccount()?.accessToken, "已登录时读取当前账号应同步仓库快照")
+            assertEquals("access-before-clear", repository.cachedCurrentAccount()?.accessToken)
+
+            keyAvailable = false
+            val listed = repository.getAllAccounts()
+            assertEquals("", listed.single().accessToken, "账号列表应返回清理后的空访问令牌")
+            assertEquals("", listed.single().refreshToken, "账号列表应返回清理后的空刷新令牌")
+
+            val cached = repository.cachedCurrentAccount()
+            assertEquals("", cached?.accessToken, "列表触发凭据清理后仓库缓存的当前访问令牌也必须失效")
+            assertEquals("", cached?.refreshToken, "列表触发凭据清理后仓库缓存的当前刷新令牌也必须失效")
+            assertEquals(false, cached?.hasCredentials, "清理后的仓库快照不得再被界面视为已登录")
+            assertEquals("86", cached?.userId)
+            assertEquals("user-86", cached?.name, "失效令牌时仍应保留账号轮廓")
+            assertEquals(true, repository.hasCachedAccount)
+        } finally {
+            oauthHttp.close()
+            accountHttp.close()
+        }
     }
 }

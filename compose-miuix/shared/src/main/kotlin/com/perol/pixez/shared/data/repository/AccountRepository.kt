@@ -271,9 +271,16 @@ class AccountRepository(
 
     /**
      * 获取本地所有已登录账号列表。
+     *
+     * 读取列表可能触发底层清理已无法解密的凭据，因此与账号身份变更共用提交屏障，
+     * 并在完成后从存储刷新当前账号快照，避免缓存继续向界面暴露已失效的令牌。
      */
-    suspend fun getAllAccounts(): List<AccountPersist> =
-        tokenStorage.getAllAccounts().map { it.toPersist() }
+    suspend fun getAllAccounts(): List<AccountPersist> = withAccountCommit {
+        val accounts = tokenStorage.getAllAccounts().map { it.toPersist() }
+        cachedAccount = tokenStorage.getCurrentAccount()?.toPersist()
+        hasCachedAccount = true
+        accounts
+    }
 
     /**
      * 切换当前活跃账号。
