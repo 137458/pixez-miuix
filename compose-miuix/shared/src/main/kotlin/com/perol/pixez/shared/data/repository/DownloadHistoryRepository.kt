@@ -61,15 +61,16 @@ class DownloadHistoryRepository(
      * 保存或更新一条下载任务历史。
      *
      * 新任务传入 id <= 0 时会在事务中插入并取 [last_insert_rowid][lastInsertRowId]；
-     * 已有任务传入 id 时会覆盖整行。
+     * 已有任务传入正 id 时只覆盖现存行，不存在的行不会被重新创建。
      *
      * 不依赖 [remoteUrl] 反查 ID，因此允许同一 URL 产生多条历史记录（重复下载）。
      * 同一仓库实例的并发新建与整行更新在 [writeMutex] 内串行，保证返回的每个新 ID 独占自己的持久化记录。
+     * 已有 ID 只更新仍存在的行：历史被删除或清空后，在途任务的迟到终态不得把它重新插入。
      */
     suspend fun saveTask(task: DownloadTaskHistory): DownloadTaskHistory = withContext(Dispatchers.IO) {
         writeMutex.withLock {
             if (task.id > 0) {
-                queries.insertOrReplace(
+                queries.updateById(
                     id = task.id,
                     title = task.title,
                     user_name = task.userName,

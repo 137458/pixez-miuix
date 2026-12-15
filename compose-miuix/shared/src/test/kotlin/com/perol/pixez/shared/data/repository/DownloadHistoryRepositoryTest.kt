@@ -144,4 +144,55 @@ class DownloadHistoryRepositoryTest {
         assertTrue(finalRows.all { it.status == DownloadStatus.Failed }, "按返回行号写入终态必须覆盖所有记录: ${finalRows.groupingBy { it.status }.eachCount()}")
         assertEquals(saved.map { it.id }.toSet(), finalRows.map { it.id }.toSet())
     }
+
+    @Test
+    fun `删除下载中任务后迟到的成功终态不得重建历史`() = runBlocking {
+        val first = repository.saveTask(task(0, "https://pximg/deleted.jpg", DownloadStatus.Downloading, marker = 41))
+        repository.deleteTask(first.id)
+
+        val finalized = repository.saveTask(first.copy(status = DownloadStatus.Success))
+
+        assertEquals(first.id, finalized.id)
+        assertTrue(
+            repository.getAllTasks().isEmpty(),
+            "删除后的任务即使稍后保存成功也不得重新出现在历史中: ${repository.getAllTasks().map { it.id to it.status }}",
+        )
+    }
+
+    @Test
+    fun `清空历史后在途任务的成功或失败回写均不得复活且新任务仍可创建`() = runBlocking {
+        val completing = repository.saveTask(task(0, "https://pximg/cleared-success.jpg", DownloadStatus.Downloading, marker = 51))
+        val failing = repository.saveTask(task(0, "https://pximg/cleared-failed.jpg", DownloadStatus.Downloading, marker = 52))
+        repository.clearAll()
+
+        repository.saveTask(completing.copy(status = DownloadStatus.Success))
+        repository.saveTask(failing.copy(status = DownloadStatus.Failed))
+        assertTrue(
+            repository.getAllTasks().isEmpty(),
+            "清空后在途任务的终态只能更新现存行，不能复活旧记录: ${repository.getAllTasks().map { it.id to it.status }}",
+        )
+
+        val fresh = repository.saveTask(task(0, "https://pximg/fresh.jpg", DownloadStatus.Downloading, marker = 53))
+        assertTrue(fresh.id > 0)
+        repository.saveTask(fresh.copy(status = DownloadStatus.Success))
+        val remaining = repository.getAllTasks()
+        assertEquals(listOf(fresh.id), remaining.map { it.id }, "清空后的新任务应正常分配独立行号并更新终态")
+        assertEquals(DownloadStatus.Success, remaining.single().status)
+        assertEquals("title-53", remaining.single().title)
+    }
+
+    @Test
+    fun `删除一条任务后另一条任务的失败回写只更新现存行`() = runBlocking {
+        val deleted = repository.saveTask(task(0, "https://pximg/deleted-sibling.jpg", DownloadStatus.Downloading, marker = 61))
+        val survivor = repository.saveTask(task(0, "https://pximg/survivor.jpg", DownloadStatus.Downloading, marker = 62))
+        repository.deleteTask(deleted.id)
+
+        repository.saveTask(survivor.copy(status = DownloadStatus.Failed, title = "updated-survivor"))
+
+        val rows = repository.getAllTasks()
+        assertEquals(listOf(survivor.id), rows.map { it.id }, "只有仍存在的相邻任务可被更新，已删除行不得复活或挤掉其它记录")
+        assertEquals(DownloadStatus.Failed, rows.single().status)
+        assertEquals("updated-survivor", rows.single().title)
+        assertEquals("file-62.jpg", rows.single().fileName)
+    }
 }

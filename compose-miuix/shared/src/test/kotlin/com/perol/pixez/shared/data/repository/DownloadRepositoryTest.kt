@@ -1081,6 +1081,12 @@ class DownloadRepositoryTest {
                 "BEGIN SELECT RAISE(ABORT, 'simulated completed history write failure'); END",
             0,
         )
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_task_success_update BEFORE UPDATE OF status ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated completed history update failure'); END",
+            0,
+        )
         val payload = byteArrayOf(17, 23, 42, 99)
         val client = HttpClient(MockEngine) {
             engine {
@@ -1123,6 +1129,12 @@ class DownloadRepositoryTest {
             null,
             "CREATE TRIGGER reject_retry_success BEFORE INSERT ON task WHEN NEW.status = 2 " +
                 "BEGIN SELECT RAISE(ABORT, 'simulated retry history write failure'); END",
+            0,
+        )
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_retry_success_update BEFORE UPDATE OF status ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated retry history update failure'); END",
             0,
         )
         val firstPayload = byteArrayOf(31, 41, 59)
@@ -1174,6 +1186,7 @@ class DownloadRepositoryTest {
             assertEquals(DownloadStatus.Downloading, afterFailure.status, "回写失败不能将已保存文件误记为 Failed")
 
             driver.execute(null, "DROP TRIGGER reject_retry_success", 0)
+            driver.execute(null, "DROP TRIGGER reject_retry_success_update", 0)
             val secondTask = repo.retry(original)
             assertEquals(DownloadStatus.Success, secondTask.status, "历史恢复后必须仍可重试同一记录")
             assertEquals(2, requests.get(), "历史回写失败后不能残留重试占用")
@@ -1454,6 +1467,56 @@ class DownloadRepositoryTest {
         deleteTempLeftovers(leftovers)
         assertTrue(leftovers.isEmpty(), "取消发生在历史创建阶段也不得残留下载临时文件，实际=$leftovers")
         assertFalse(networkStarted.isCompleted, "取消后不得再发起原图网络请求")
+    }
+
+    @Test
+    fun `删除在途下载历史后保存仍完成且成功终态不得把记录重新插回列表`() = runBlocking {
+        val requestStarted = CompletableDeferred<Unit>()
+        val releaseResponse = CompletableDeferred<Unit>()
+        val payload = byteArrayOf(14, 15, 92, 65, 35)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    assertTrue(request.url.encodedPath.endsWith("/delete_inflight_history.jpg"))
+                    requestStarted.complete(Unit)
+                    releaseResponse.await()
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val illust = illustWithUrl("https://i.pximg.net/delete_inflight_history.jpg").copy(id = 888301L, title = "Delete in-flight history")
+        try {
+            val pending = async { repo.download(illust, pageIndex = 0) }
+            withTimeout(5_000) { requestStarted.await() }
+            val active = historyRepo.getAllTasks().single { it.illustId == 888301L }
+            assertEquals(DownloadStatus.Downloading, active.status)
+
+            historyRepo.deleteTask(active.id)
+            assertTrue(historyRepo.getAllTasks().none { it.id == active.id }, "删除后列表应立即不再包含活动记录")
+            releaseResponse.complete(Unit)
+            val result = withTimeout(5_000) { pending.await() }
+            assertEquals(DownloadStatus.Success, result.status, "在途保存应正常完成，迟到终态不得改变已经返回的下载结果")
+            val saved = tempDir.walkTopDown().filter { it.isFile && it.name == "888301_p0.jpg" }.firstOrNull()
+                ?: fail("在途保存完成后文件应已实际落盘")
+            assertContentEquals(payload, saved.readBytes())
+            assertTrue(
+                historyRepo.getAllTasks().none { it.id == active.id || it.illustId == 888301L },
+                "用户已删除的在途历史不得被随后成功的终态重新插回: ${historyRepo.getAllTasks().map { it.id to it.status }}",
+            )
+        } finally {
+            releaseResponse.complete(Unit)
+            client.close()
+        }
     }
 }
 
