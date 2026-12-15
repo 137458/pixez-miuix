@@ -48,6 +48,7 @@ class UserRepository(
         type: String = "illust",
         nextUrl: String? = null,
     ): UserIllusts = networkCall("获取用户作品失败 userId=$userId type=$type") {
+        val cacheGeneration = illustCache.generation()
         val response: UserIllusts = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v1/user/illusts") {
                 parameter("filter", "for_android")
@@ -55,7 +56,7 @@ class UserRepository(
                 parameter("type", type)
             }.body()
         }
-        illustCache.putAll(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 
@@ -71,6 +72,7 @@ class UserRepository(
         restrict: String = "public",
         nextUrl: String? = null,
     ): UserIllusts = networkCall("获取用户收藏失败 userId=$userId restrict=$restrict") {
+        val cacheGeneration = illustCache.generation()
         val response: UserIllusts = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v1/user/bookmarks/illust") {
                 parameter("filter", "for_android")
@@ -78,7 +80,7 @@ class UserRepository(
                 parameter("restrict", restrict)
             }.body()
         }
-        illustCache.putAll(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 

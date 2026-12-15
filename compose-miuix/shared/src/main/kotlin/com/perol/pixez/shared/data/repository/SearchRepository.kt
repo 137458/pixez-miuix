@@ -42,6 +42,7 @@ class SearchRepository(
         endDate: String? = null,
         nextUrl: String? = null,
     ): Search = networkCall("搜索插画失败 word=$word") {
+        val cacheGeneration = illustCache.generation()
         val response: Search = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v1/search/illust") {
                 parameter("filter", "for_android")
@@ -54,7 +55,7 @@ class SearchRepository(
                 endDate?.let { parameter("end_date", it.toPixivDateFormat()) }
             }.body()
         }
-        illustCache.putAll(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 

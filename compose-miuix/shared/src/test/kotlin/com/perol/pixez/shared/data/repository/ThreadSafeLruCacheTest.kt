@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -143,5 +144,27 @@ class ThreadSafeLruCacheTest {
 
         val finalSnapshot = cache.snapshot()
         assertTrue(finalSnapshot.size <= 50, "Snapshot size must never exceed maxCapacity")
+    }
+
+    @Test
+    fun staleConditionalSingleAndBatchWritesCannotMutateOrEvictCurrentContents() = runBlocking {
+        val cache = ThreadSafeLruCache<Int, String>(maxCapacity = 2)
+        val expired = cache.generation()
+        cache.put(1, "old-session")
+        cache.clear()
+        val current = cache.generation()
+        assertTrue(current > expired)
+        cache.put(2, "new-session")
+
+        assertFalse(cache.putIfGeneration(expired, 3, "late-single"))
+        assertFalse(cache.putAllIfGeneration(expired, listOf(4 to "late-a", 5 to "late-b")))
+        assertEquals(mapOf(2 to "new-session"), cache.snapshot(), "过期写入不得覆盖或挤掉新会话缓存")
+        assertNull(cache.get(3))
+
+        assertTrue(cache.putIfGeneration(current, 3, "fresh"))
+        assertEquals(mapOf(2 to "new-session", 3 to "fresh"), cache.snapshot())
+        assertTrue(cache.putAllIfGeneration(current, listOf(3 to "replaced", 4 to "newest")))
+        assertEquals(mapOf(3 to "replaced", 4 to "newest"), cache.snapshot(), "有效代次仍保持 LRU 容量与淘汰顺序")
+        assertNull(cache.get(2))
     }
 }

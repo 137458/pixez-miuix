@@ -82,6 +82,7 @@ class PixivisionRepository(
             }
         }
         return networkCall("获取 Spotlight 失败 category=$category") {
+            val cacheGeneration = spotlightArticlesCache.generation()
             val isNovelCategory = category.equals("novel", ignoreCase = true) || category.equals("novels", ignoreCase = true)
             val response: SpotlightResponse = if (isNovelCategory) {
                 if (nextUrl != null && nextUrl.isNotBlank()) {
@@ -111,7 +112,7 @@ class PixivisionRepository(
             }
 
             if (nextUrl == null) {
-                spotlightArticlesCache.put(spotlightCacheKey(category), response)
+                spotlightArticlesCache.putIfGeneration(cacheGeneration, spotlightCacheKey(category), response)
             }
             response
         }
@@ -141,6 +142,7 @@ class PixivisionRepository(
             }
         }
         return networkCall("获取 Spotlight 特辑详情失败 url=$articleUrl") {
+            val cacheGeneration = spotlightDetailCache.generation()
             val response: String = webClient.get(TrustedUrlPolicy.spotlightUrl(articleUrl)) {
                 headers {
                     append("Referer", PixivHosts.REFERER_PIXIVISION_ZH)
@@ -149,7 +151,7 @@ class PixivisionRepository(
                 }
             }.bodyAsText()
             val detail = PixivisionParser.parse(response, articleUrl)
-            spotlightDetailCache.put(articleUrl, detail)
+            spotlightDetailCache.putIfGeneration(cacheGeneration, articleUrl, detail)
             detail
         }
     }

@@ -14,6 +14,7 @@ class ThreadSafeLruCache<K, V>(val maxCapacity: Int) {
 
     private val lock = Any()
     private val map = LinkedHashMap<K, V>()
+    private var generation = 0L
 
     /**
      * 读取指定 [key] 对应的值。若存在则将其标记为最近访问并返回；不存在返回 null。
@@ -70,9 +71,48 @@ class ThreadSafeLruCache<K, V>(val maxCapacity: Int) {
     }
 
     /**
-     * 清空缓存。
+     * 读取当前会话代次。调用方若要把在途响应回填共享缓存，须在发出请求前读取，
+     * 并在响应返回后用 [putIfGeneration] / [putAllIfGeneration] 条件提交。
      */
-    suspend fun clear() = synchronized(lock) {
+    fun generation(): Long = synchronized(lock) { generation }
+
+    /**
+     * 仅当共享缓存自 [expectedGeneration] 以来未被清空时，同步写入单个键值。
+     *
+     * 检查与写入处于同一把锁内：账号失效前发出的响应不能覆盖失效后的新会话缓存。
+     * 返回 false 表示代次已过期、本次写入被丢弃，不改变当前缓存。
+     */
+    fun putIfGeneration(expectedGeneration: Long, key: K, value: V): Boolean = synchronized(lock) {
+        if (expectedGeneration != generation) return false
+        map.remove(key)
+        map[key] = value
+        evictIfNeeded()
+        true
+    }
+
+    /**
+     * 仅当共享缓存自 [expectedGeneration] 以来未被清空时，同步批量写入。
+     * 代次不匹配时不进行部分写入，返回 false。
+     */
+    fun putAllIfGeneration(expectedGeneration: Long, entries: Iterable<Pair<K, V>>): Boolean =
+        synchronized(lock) {
+            if (expectedGeneration != generation) return false
+            for ((key, value) in entries) {
+                map.remove(key)
+                map[key] = value
+            }
+            evictIfNeeded()
+            true
+        }
+
+    /**
+     * 清空缓存并递增代次，使此前捕获代次的在途写入全部失效。
+     */
+    suspend fun clear() = clearNow()
+
+    /** 同步清空并递增代次，供需要与外部状态一并原子失效的调用方使用。 */
+    fun clearNow() = synchronized(lock) {
+        generation++
         map.clear()
     }
 

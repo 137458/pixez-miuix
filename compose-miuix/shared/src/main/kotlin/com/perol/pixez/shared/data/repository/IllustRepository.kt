@@ -71,15 +71,23 @@ class IllustRepository(
     private val walkthroughMutex = Mutex()
 
     /**
+     * 保护推荐/匿名推荐响应快照与共享 LRU 的会话代次检查。
+     * 锁顺序固定为 cacheStateLock → LRU 内部锁；失效时在同一个临界区清空两者。
+     */
+    private val cacheStateLock = Any()
+
+    /**
      * 清空全部内存缓存（高-5 缓存清理缺失修复）：推荐/匿名推荐响应与插画 LRU 一并失效；
      * Spotlight 列表与详情 LRU 随中-7 拆分迁至 [PixivisionRepository.clearMemoryCache]，
      * 跨页恢复快照自本版本起由 UI 层恢复缓存承载（ui/state IllustFeedRestore / RankingFeedRestore），
      * 不再归仓库管理。生产接入点为账号身份变化（AccountRepository.logout / switchAccount）。
      */
     suspend fun clearMemoryCache() {
-        cachedRecommendedResponse = null
-        cachedWalkthroughResponse = null
-        illustCache.clear()
+        synchronized(cacheStateLock) {
+            cachedRecommendedResponse = null
+            cachedWalkthroughResponse = null
+            illustCache.clearNow()
+        }
     }
 
     /**
@@ -110,13 +118,14 @@ class IllustRepository(
         forceRefresh: Boolean = false,
     ): Recommend = networkCall("获取推荐插画失败") {
         if (!nextUrl.isNullOrBlank()) {
+            val cacheGeneration = illustCache.generation()
             val response: Recommend = apiClient.pagedRequest(nextUrl) {
                 apiClient.get("/v1/illust/recommended") {
                     parameter("filter", "for_ios")
                     parameter("include_ranking_label", "true")
                 }.body()
             }
-            cacheIllusts(response.illusts)
+            illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
             return@networkCall response
         }
         firstPageCached(
@@ -151,10 +160,11 @@ class IllustRepository(
         forceRefresh: Boolean = false,
     ): Walkthrough = networkCall("获取匿名推荐插画失败") {
         if (!nextUrl.isNullOrBlank()) {
+            val cacheGeneration = illustCache.generation()
             val response: Walkthrough = apiClient.pagedRequest(nextUrl) {
                 apiClient.get("/v1/walkthrough/illusts").body()
             }
-            cacheIllusts(response.illusts)
+            illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
             return@networkCall response
         }
         firstPageCached(
@@ -184,9 +194,12 @@ class IllustRepository(
      * [forceRefresh] 为 true 时跳过读缓存但仍持锁请求并覆盖缓存；缓存命中时不发请求。
      *
      * @param readCache 读取当前缓存快照
-     * @param writeCache 回填缓存快照
+     * @param writeCache 回填缓存快照（与 LRU 在同一会话代次校验内）
      * @param fetch 首屏请求
      * @param illustsOf 从响应中取出插画列表，用于写入插画 LRU
+     *
+     * 代次在请求前捕获：账号失效清空缓存后，此前发出的迟到响应仍返回给原调用者，
+     * 但不能覆盖新会话的响应快照，也不得回填插画 LRU。
      */
     private suspend fun <T : Any> firstPageCached(
         forceRefresh: Boolean,
@@ -197,16 +210,22 @@ class IllustRepository(
         illustsOf: (T) -> List<Illust>,
     ): T {
         if (!forceRefresh) {
-            readCache()?.let { return it }
+            // 命中读取也须与失效互斥：读到旧快照后不能越过已完成的账号切换再把旧数据交出去。
+            synchronized(cacheStateLock) { readCache() }?.let { return it }
         }
         return mutex.withLock {
-            val cached = if (forceRefresh) null else readCache()
+            val cached = if (forceRefresh) null else synchronized(cacheStateLock) { readCache() }
             if (cached != null) {
                 cached
             } else {
+                val cacheGeneration = synchronized(cacheStateLock) { illustCache.generation() }
                 val response = fetch()
-                cacheIllusts(illustsOf(response))
-                writeCache(response)
+                val illusts = illustsOf(response)
+                synchronized(cacheStateLock) {
+                    if (illustCache.putAllIfGeneration(cacheGeneration, illusts)) {
+                        writeCache(response)
+                    }
+                }
                 response
             }
         }
@@ -224,6 +243,7 @@ class IllustRepository(
         date: String? = null,
         nextUrl: String? = null,
     ): Ranking = networkCall("获取排行榜失败 mode=$mode") {
+        val cacheGeneration = illustCache.generation()
         val response: Ranking = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v1/illust/ranking") {
                 parameter("filter", "for_android")
@@ -233,7 +253,7 @@ class IllustRepository(
                 }
             }.body()
         }
-        cacheIllusts(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 
@@ -253,12 +273,13 @@ class IllustRepository(
         restrict: String = "all",
         nextUrl: String? = null,
     ): FollowIllusts = networkCall("获取关注插画失败 restrict=$restrict") {
+        val cacheGeneration = illustCache.generation()
         val response: FollowIllusts = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v2/illust/follow") {
                 parameter("restrict", restrict)
             }.body()
         }
-        cacheIllusts(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 
@@ -273,11 +294,13 @@ class IllustRepository(
      */
     suspend fun getIllustDetail(illustId: Long): Illust =
         networkCall("获取作品详情失败 illustId=$illustId") {
+            // 响应回填共享 LRU 必须属于发请求时的会话；旧结果仍原样返回调用者。
+            val cacheGeneration = illustCache.generation()
             val response: IllustDetailResponse = apiClient.get("/v1/illust/detail") {
                 parameter("filter", "for_android")
                 parameter("illust_id", illustId)
             }.body()
-            cacheIllust(response.illust)
+            illustCache.putIfGeneration(cacheGeneration, response.illust)
             response.illust
         }
 
@@ -401,13 +424,14 @@ class IllustRepository(
         illustId: Long,
         nextUrl: String? = null,
     ): Recommend = networkCall("获取相关作品失败 illustId=$illustId") {
+        val cacheGeneration = illustCache.generation()
         val response: Recommend = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v2/illust/related") {
                 parameter("filter", "for_android")
                 parameter("illust_id", illustId)
             }.body()
         }
-        cacheIllusts(response.illusts)
+        illustCache.putAllIfGeneration(cacheGeneration, response.illusts)
         response
     }
 
@@ -424,12 +448,13 @@ class IllustRepository(
         seriesId: Long,
         nextUrl: String? = null,
     ): IllustSeriesWithIdModel = networkCall("获取系列详情失败 seriesId=$seriesId") {
+        val cacheGeneration = illustCache.generation()
         val response: IllustSeriesWithIdModel = apiClient.pagedRequest(nextUrl) {
             apiClient.get("/v1/illust/series") {
                 parameter("illust_series_id", seriesId)
             }.body()
         }
-        response.illusts?.let { cacheIllusts(it) }
+        response.illusts?.let { illustCache.putAllIfGeneration(cacheGeneration, it) }
         response
     }
 
