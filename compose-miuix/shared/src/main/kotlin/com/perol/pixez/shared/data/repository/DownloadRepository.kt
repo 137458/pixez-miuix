@@ -34,10 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -102,9 +99,10 @@ class DownloadRepository(
      * 实例级动态并发门控：跨所有并发 download / downloadAllPages / retry 调用共享
      * [SettingsRepository.maxRunningTask] 上限，避免多次批量下载叠乘放大并发数。
      */
-    private val downloadGate = DynamicConcurrencyGate {
-        coerceParallelTasks(settingsRepository.maxRunningTask)
-    }
+    private val downloadGate = DynamicConcurrencyGate(
+        limitProvider = { coerceParallelTasks(settingsRepository.maxRunningTask) },
+        capacityVersion = settingsRepository.changeVersion,
+    )
 
     private fun notifyTaskChanged() {
         _taskEventFlow.tryEmit(Unit)
@@ -570,40 +568,6 @@ class DownloadRepository(
         val path = runCatching { Url(url).encodedPath }.getOrDefault("")
         val ext = path.substringAfterLast('.', "").lowercase()
         return if (ext in SUPPORTED_EXTENSIONS) ext else "jpg"
-    }
-
-    /** 实例级动态并发门控，支持运行期调整并发上限。 */
-    private class DynamicConcurrencyGate(
-        private val limitProvider: () -> Int,
-    ) {
-        private val lock = Mutex()
-        private var activeCount = 0
-        private val waiters = Channel<Unit>(Channel.UNLIMITED)
-
-        suspend fun <T> withPermit(block: suspend () -> T): T {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val acquired = lock.withLock {
-                    val limit = limitProvider().coerceAtLeast(1)
-                    if (activeCount < limit) {
-                        activeCount++
-                        true
-                    } else {
-                        false
-                    }
-                }
-                if (acquired) break
-                waiters.receive()
-            }
-            return try {
-                block()
-            } finally {
-                lock.withLock {
-                    if (activeCount > 0) activeCount--
-                }
-                waiters.trySend(Unit)
-            }
-        }
     }
 
     companion object {

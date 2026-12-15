@@ -30,12 +30,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -678,5 +680,63 @@ class DownloadRepositoryTest {
         assertEquals(DownloadStatus.Success, tasks[0].status)
         assertEquals(DownloadStatus.Failed, tasks[1].status)
         assertEquals(DownloadStatus.Success, tasks[2].status)
+    }
+
+    @Test
+    fun `提高最大并发任务数后等待中的下载立即开始`() = runBlocking {
+        settingsRepo.maxRunningTask = 1
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val raisingClient = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath.endsWith("raise_concurrency_first.jpg")) {
+                        firstStarted.complete(Unit)
+                        releaseFirst.await()
+                    } else {
+                        secondStarted.complete(Unit)
+                    }
+                    val bytes = byteArrayOf(5, 6, 7)
+                    respond(
+                        content = ByteReadChannel(bytes),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = raisingClient,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val firstIllust = illustWithUrl("https://i.pximg.net/raise_concurrency_first.jpg").copy(id = 777010L)
+        val secondIllust = illustWithUrl("https://i.pximg.net/raise_concurrency_second.jpg").copy(id = 777011L)
+        raisingClient.use {
+            val first = launch { repo.download(firstIllust, pageIndex = 0) }
+            try {
+                withTimeout(5_000) { firstStarted.await() }
+                val second = launch { repo.download(secondIllust, pageIndex = 0) }
+                try {
+                    delay(100)
+                    val beforeRaise = withTimeoutOrNull(200) { secondStarted.await() }
+                    assertEquals(null, beforeRaise, "上限为 1 且首个任务未结束时，第二个下载必须等待")
+
+                    settingsRepo.maxRunningTask = 2
+                    val startedAfterRaise = withTimeoutOrNull(2_000) { secondStarted.await() }
+                    assertTrue(startedAfterRaise != null, "调高并发上限后，等待中的下载必须在新上限生效时立即开始")
+                } finally {
+                    releaseFirst.complete(Unit)
+                    second.join()
+                }
+            } finally {
+                releaseFirst.complete(Unit)
+                first.join()
+            }
+        }
+        assertEquals(DownloadStatus.Success, historyRepo.getAllTasks().first { it.illustId == 777010L }.status)
+        assertEquals(DownloadStatus.Success, historyRepo.getAllTasks().first { it.illustId == 777011L }.status)
     }
 }
