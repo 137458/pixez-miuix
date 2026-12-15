@@ -54,6 +54,9 @@ import com.perol.pixez.shared.network.PixivHosts
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
+import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
+import com.perol.pixez.shared.ui.state.GuideAccountCheck
+import com.perol.pixez.shared.ui.state.checkGuideAccount
 import com.perol.pixez.shared.ui.coui.core.CouiCompactScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiItemSummary
 import com.perol.pixez.shared.ui.coui.core.CouiItemTitle
@@ -353,18 +356,11 @@ private fun CouiGuideWelcomeStep(
 ) {
     val strings = LocalStrings.current
     val scheme = CouiTheme.colorScheme
-    var currentAccount by remember { mutableStateOf<AccountPersist?>(null) }
-    var isCheckingAccount by remember { mutableStateOf(true) }
+    var accountCheck by remember { mutableStateOf<GuideAccountCheck>(GuideAccountCheck.Checking) }
+    var accountCheckAttempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        suspendRunCatchingNonCancel {
-            accountRepository.currentAccount()
-        }.onSuccess {
-            currentAccount = it
-            isCheckingAccount = false
-        }.onFailure {
-            isCheckingAccount = false
-        }
+    LaunchedEffect(accountCheckAttempt) {
+        accountCheck = checkGuideAccount(accountRepository)
     }
 
     LazyColumn(
@@ -388,7 +384,8 @@ private fun CouiGuideWelcomeStep(
 
         item(key = "coui_guide_account") {
             CouiSettingsGroup(title = strings.settingSectionAccount) {
-                val current = currentAccount
+                val check = accountCheck
+                val current = (check as? GuideAccountCheck.Loaded)?.account
                 when {
                     current != null && current.hasCredentials -> Column(
                         modifier = Modifier
@@ -417,7 +414,7 @@ private fun CouiGuideWelcomeStep(
                         )
                     }
 
-                    !isCheckingAccount -> Column(
+                    check is GuideAccountCheck.Loaded -> Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
@@ -445,6 +442,34 @@ private fun CouiGuideWelcomeStep(
                             onClick = onFinish,
                             modifier = Modifier.padding(top = 6.dp),
                             filled = false,
+                        )
+                    }
+
+                    check is GuideAccountCheck.Failed -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = strings.loadFailed,
+                            kind = CouiTextKind.ItemTitle,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = PixivApiErrorFormatter.format(check.error, strings),
+                            kind = CouiTextKind.ItemSummary,
+                            color = scheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        CouiTextButton(
+                            text = strings.retry,
+                            onClick = {
+                                accountCheck = GuideAccountCheck.Checking
+                                accountCheckAttempt++
+                            },
+                            modifier = Modifier.padding(top = 14.dp),
                         )
                     }
                 }

@@ -53,6 +53,9 @@ import com.perol.pixez.shared.data.repository.AccountRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
+import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
+import com.perol.pixez.shared.ui.state.GuideAccountCheck
+import com.perol.pixez.shared.ui.state.checkGuideAccount
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.SquircleShape
 import com.perol.pixez.shared.ui.i18n.LANGUAGE_OPTIONS
@@ -397,18 +400,11 @@ private fun GuideWelcomeStep(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
-    var currentAccount by remember { mutableStateOf<AccountPersist?>(null) }
-    var isCheckingAccount by remember { mutableStateOf(true) }
+    var accountCheck by remember { mutableStateOf<GuideAccountCheck>(GuideAccountCheck.Checking) }
+    var accountCheckAttempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        suspendRunCatchingNonCancel {
-            accountRepository.currentAccount()
-        }.onSuccess {
-            currentAccount = it
-            isCheckingAccount = false
-        }.onFailure {
-            isCheckingAccount = false
-        }
+    LaunchedEffect(accountCheckAttempt) {
+        accountCheck = checkGuideAccount(accountRepository)
     }
 
     Box(
@@ -460,7 +456,8 @@ private fun GuideWelcomeStep(
             // 账号状态卡片
             item {
                 SmallTitle(text = strings.settingSectionAccount)
-                val current = currentAccount
+                val check = accountCheck
+                val current = (check as? GuideAccountCheck.Loaded)?.account
                 if (current != null && current.hasCredentials) {
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -492,7 +489,7 @@ private fun GuideWelcomeStep(
                             )
                         }
                     }
-                } else if (!isCheckingAccount) {
+                } else if (check is GuideAccountCheck.Loaded) {
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     ) {
@@ -528,6 +525,42 @@ private fun GuideWelcomeStep(
                                 text = strings.guideGuestExplore,
                                 onClick = onFinish,
                             )
+                        }
+                    }
+                } else if (check is GuideAccountCheck.Failed) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = strings.loadFailed,
+                                style = MiuixTheme.textStyles.title4,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = PixivApiErrorFormatter.format(check.error, strings),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Button(
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                onClick = {
+                                    accountCheck = GuideAccountCheck.Checking
+                                    accountCheckAttempt++
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(strings.retry)
+                            }
                         }
                     }
                 }
