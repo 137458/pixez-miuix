@@ -1,5 +1,8 @@
 package com.perol.pixez.shared.data.repository
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.task.TaskDatabase
 import com.perol.pixez.shared.data.model.DownloadStatus
@@ -29,6 +32,7 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -46,6 +50,8 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import kotlin.test.assertEquals
@@ -1380,6 +1386,74 @@ class DownloadRepositoryTest {
         val recorded = historyRepo.getAllTasks().single { it.illustId == 777306L }
         assertEquals(original.id, recorded.id)
         assertEquals(DownloadStatus.Failed, recorded.status)
+    }
+
+    @Test
+    fun `新建历史已执行时取消下载仍释放占用并把提交的记录标为Failed`() = runBlocking {
+        val inserted = CountDownLatch(1)
+        val allowInsertReturn = CountDownLatch(1)
+        val gatedDriver = object : SqlDriver by driver {
+            override fun execute(
+                identifier: Int?,
+                sql: String,
+                parameters: Int,
+                binders: ((SqlPreparedStatement) -> Unit)?,
+            ): QueryResult<Long> {
+                val result = driver.execute(identifier, sql, parameters, binders)
+                if (sql.contains("INSERT OR REPLACE INTO task", ignoreCase = true)) {
+                    inserted.countDown()
+                    check(allowInsertReturn.await(5, TimeUnit.SECONDS)) { "等待释放新建事务超时" }
+                }
+                return result
+            }
+        }
+        val gatedHistory = DownloadHistoryRepository(gatedDriver)
+        val networkStarted = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    networkStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val gatedRepo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = gatedHistory,
+            settingsRepository = settingsRepo,
+        )
+        val illust = illustWithUrl("https://i.pximg.net/cancel_during_history.jpg").copy(id = 777401L)
+        val observed = CompletableDeferred<Throwable?>()
+        val job = launch(Dispatchers.Default) {
+            try {
+                gatedRepo.download(illust, pageIndex = 0)
+                observed.complete(null)
+            } catch (failure: Throwable) {
+                observed.complete(failure)
+            }
+        }
+        try {
+            withTimeout(5_000L) {
+                client.use {
+                    assertTrue(inserted.await(5, TimeUnit.SECONDS), "新任务必须先实际执行历史 INSERT")
+                    job.cancel()
+                    allowInsertReturn.countDown()
+                    val failure = observed.await()
+                    assertTrue(failure is CancellationException, "取消必须原样传播，实际=$failure")
+                }
+            }
+        } finally {
+            allowInsertReturn.countDown()
+            job.cancelAndJoin()
+        }
+        val recorded = historyRepo.getAllTasks().filter { it.illustId == 777401L }
+        assertEquals(1, recorded.size, "取消前已提交的一行历史不得丢失或被重复插入")
+        assertEquals(DownloadStatus.Failed, recorded.single().status, "新建记录已执行后取消仍必须结束为 Failed")
+        val leftovers = tempFileLeftovers()
+        deleteTempLeftovers(leftovers)
+        assertTrue(leftovers.isEmpty(), "取消发生在历史创建阶段也不得残留下载临时文件，实际=$leftovers")
+        assertFalse(networkStarted.isCompleted, "取消后不得再发起原图网络请求")
     }
 }
 

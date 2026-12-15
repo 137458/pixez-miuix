@@ -568,7 +568,11 @@ class DownloadRepository(
                     .onSuccess { writtenId -> if (writtenId != null && writtenId > 0) historyId = writtenId }
                     .onFailure { Napier.e("回写下载历史失败 historyId=${history.id}", it) }
             } else {
-                historyRepository?.saveTask(startedHistory)?.let { historyId = it.id }
+                // 新行一旦提交，取消也可能在返回值送达前截断协程；在安全区取得并保存行号，
+                // 后续取消/失败才能把这条 Downloading 记录结束为 Failed，而不是留下无主记录。
+                withContext(NonCancellable) {
+                    historyRepository?.saveTask(startedHistory)?.let { historyId = it.id }
+                }
             }
             notifyTaskChanged()
 
