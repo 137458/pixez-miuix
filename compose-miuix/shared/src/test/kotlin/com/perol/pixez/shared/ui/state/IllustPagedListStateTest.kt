@@ -903,4 +903,123 @@ class IllustPagedListStateTest {
         assertEquals(listOf(801L), state.filteredIllusts?.map { it.id })
         assertEquals("cursor-d", state.nextUrl)
     }
+
+    @Test
+    fun refilterFailureDiscardsStaleVisibleResultsAndAllowsFreshRetry() = runTest {
+        val source = FakeIllustSource()
+        var failRefilter = false
+        var version = 0
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (failRefilter) throw IllegalStateException("simulated ban reload failure")
+                raw.filterNot { it.id % 2L == 0L }
+            },
+            filterVersionProvider = { version },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(901), illust(902)), "cursor-old")
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst())
+        assertEquals(listOf(901L), state.filteredIllusts?.map { it.id })
+        val generationBefore = state.generation
+
+        failRefilter = true
+        version = 1
+        val refiltered = runCatching { state.refilterIfChanged() }.getOrNull()
+        assertEquals(false, refiltered, "重过滤存储失败必须返回 false 交给外层恢复，不能逃逸到调用方")
+        assertEquals(generationBefore + 1, state.generation, "失效的列表必须作废在途工作")
+        assertNull(state.rawIllusts)
+        assertNull(state.filteredIllusts, "旧过滤结果不得在设置变化后继续展示")
+        assertNull(state.nextUrl)
+        assertFalse(state.isRefreshing)
+        assertFalse(state.isLoadingMore)
+        assertEquals("simulated ban reload failure", state.initialError?.message)
+
+        failRefilter = false
+        source.pages[null] = IllustPagedPage(listOf(illust(903), illust(904), illust(905)), "cursor-new")
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst(), "故障恢复后必须能重新加载而不是卡住")
+        assertEquals(listOf(903L, 905L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-new", state.nextUrl)
+        assertNull(state.initialError)
+        assertEquals(listOf<String?>(null, null), source.calls)
+    }
+
+    @Test
+    fun restoredUnfilteredSnapshotIsNotExposedWhenInitialRefilterFails() = runTest {
+        val source = FakeIllustSource()
+        var failRefilter = true
+        val version = 4
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (failRefilter) throw IllegalStateException("restored snapshot filter unavailable")
+                raw.filterNot { it.id % 2L == 0L }
+            },
+            filterVersionProvider = { version },
+        )
+        state.restore(listOf(illust(921), illust(922)), "cursor-restored")
+        val generationBefore = state.generation
+
+        val refiltered = runCatching { state.refilterIfChanged() }.getOrNull()
+        assertEquals(false, refiltered, "恢复快照的首次强制重过滤失败不得露出未过滤原始列表")
+        assertEquals(generationBefore + 1, state.generation)
+        assertNull(state.rawIllusts)
+        assertNull(state.filteredIllusts)
+        assertNull(state.nextUrl)
+        assertEquals("restored snapshot filter unavailable", state.initialError?.message)
+
+        failRefilter = false
+        source.pages[null] = IllustPagedPage(listOf(illust(923), illust(924)), "cursor-fresh")
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst())
+        assertEquals(listOf(923L, 924L), state.rawIllusts?.map { it.id }, "旧恢复快照不得在失败后混入新结果")
+        assertEquals(listOf(923L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-fresh", state.nextUrl)
+        assertEquals(listOf<String?>(null), source.calls)
+    }
+
+    @Test
+    fun cancellationDuringRefilterPreservesVisibleListAndAllowsLaterFiltering() = runTest {
+        val source = FakeIllustSource()
+        val filterStarted = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        var holdFilter = false
+        var hideOdd = false
+        var version = 0
+        val state = IllustPagedListState(
+            fetch = source::fetch,
+            filter = { raw ->
+                if (holdFilter) {
+                    filterStarted.complete(Unit)
+                    gate.await()
+                }
+                if (hideOdd) raw.filterNot { it.id == 931L }
+                else raw.filterNot { it.id % 2L == 0L }
+            },
+            filterVersionProvider = { version },
+        )
+        source.pages[null] = IllustPagedPage(listOf(illust(931), illust(932)), "cursor-stable")
+        assertEquals(PagedLoadOutcome.Written, state.loadFirst())
+        assertEquals(listOf(931L), state.filteredIllusts?.map { it.id })
+
+        version = 1
+        holdFilter = true
+        val refilterJob = launch { state.refilterIfChanged() }
+        runCurrent()
+        assertTrue(filterStarted.isCompleted)
+        refilterJob.cancel()
+        refilterJob.join()
+
+        assertTrue(refilterJob.isCancelled)
+        assertEquals(listOf(931L, 932L), state.rawIllusts?.map { it.id })
+        assertEquals(listOf(931L), state.filteredIllusts?.map { it.id })
+        assertEquals("cursor-stable", state.nextUrl)
+        assertNull(state.initialError, "取消不能被误报为过滤存储失败")
+
+        holdFilter = false
+        hideOdd = true
+        assertTrue(state.refilterIfChanged())
+        assertEquals(listOf(931L, 932L), state.rawIllusts?.map { it.id })
+        assertEquals(listOf(932L), state.filteredIllusts?.map { it.id }, "取消不得阻止后续按新设置重新过滤")
+        assertNull(state.initialError)
+        assertEquals(listOf<String?>(null), source.calls)
+    }
 }

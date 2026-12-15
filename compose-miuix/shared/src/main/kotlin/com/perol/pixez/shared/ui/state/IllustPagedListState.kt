@@ -207,10 +207,20 @@ class IllustPagedListState(
 
     /**
      * 过滤版本号变化时对原始列表本地重过滤（零网络成本）。
+     * 过滤存储失败时按失败关闭处理：作废可能未反映新规则的列表并写入 [initialError]，
+     * 返回 false 交给外层现有重试流程重新加载；取消继续传播。
      * @return true 表示已重过滤；无原始数据或版本未变时返回 false。
      */
     suspend fun refilterIfChanged(): Boolean =
-        filterable.refilterIfChanged(filterVersionProvider())
+        try {
+            filterable.refilterIfChanged(filterVersionProvider())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            reset()
+            initialError = error
+            false
+        }
 
     /**
      * 跨页恢复（高-5）：快照按 ID 经仓库 illustsCache 回查得到的原始列表恢复，
