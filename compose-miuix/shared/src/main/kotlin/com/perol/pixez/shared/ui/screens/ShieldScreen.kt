@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.background
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.rememberShieldBansState
 
 /**
  * 删除目标：标签、画师或作品。
@@ -96,12 +97,7 @@ fun ShieldScreen(
     var showAI by remember { mutableStateOf<Boolean?>(null) }
     var isUpdatingAI by remember { mutableStateOf(false) }
 
-    // 屏蔽列表：标签、画师、作品。
-    var banTags by remember { mutableStateOf<List<BanRepository.BanTag>>(emptyList()) }
-    var banUsers by remember { mutableStateOf<List<BanRepository.BanUser>>(emptyList()) }
-    var banIllusts by remember { mutableStateOf<List<BanRepository.BanIllust>>(emptyList()) }
-    // 初始加载态与分组操作加载态。
-    var isLoading by remember { mutableStateOf(false) }
+    // 分组操作加载态；三张屏蔽列表及读取加载态由共享状态维护。
     var isAddingTag by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
 
@@ -119,35 +115,9 @@ fun ShieldScreen(
     val toastSink = LocalToastSink.current
 
     val strings = LocalStrings.current
-
-    /**
-     * 加载全量屏蔽数据（标签、画师、作品）。
-     */
-    fun loadAll() {
-        coroutineScope.launch {
-            isLoading = true
-            try {
-                suspendRunCatchingNonCancel {
-                    val tags = banRepository.getAllBanTags()
-                    val users = banRepository.getAllBanUsers()
-                    val illusts = banRepository.getAllBanIllusts()
-                    Triple(tags, users, illusts)
-                }.onSuccess { (tags, users, illusts) ->
-                    banTags = tags.sortedBy { it.name.lowercase() }
-                    banUsers = users.sortedBy { it.name.lowercase() }
-                    banIllusts = illusts.sortedBy { it.name.lowercase() }
-                }.onFailure { e ->
-                    Napier.e("加载屏蔽数据失败", e)
-                    toastSink(ToastData(PixivApiErrorFormatter.format(e, strings), ToastType.Error))
-                }
-            } finally {
-                isLoading = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        loadAll()
+    val shieldState = rememberShieldBansState(banRepository) { error ->
+        Napier.e("加载屏蔽数据失败", error)
+        toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
     }
 
     LaunchedEffect(Unit) {
@@ -279,12 +249,12 @@ fun ShieldScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = strings.banTagCount.format(banTags.size),
+                            text = strings.banTagCount.format(shieldState.banTags.size),
                             style = MiuixTheme.textStyles.body2,
                         )
                         IconButton(
                             onClick = { showAddDialog = true },
-                            enabled = !isLoading && !isAddingTag,
+                            enabled = !shieldState.isLoading && !isAddingTag,
                         ) {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
@@ -293,7 +263,7 @@ fun ShieldScreen(
                         }
                     }
                     ChipFlowRow(
-                        items = banTags,
+                        items = shieldState.banTags,
                         label = { it.name },
                         onClick = {
                             deleteTarget = DeleteTarget.Tag(it)
@@ -308,14 +278,14 @@ fun ShieldScreen(
                 SmallTitle(text = strings.author)
                 top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Text(
-                        text = strings.banUserCount.format(banUsers.size),
+                        text = strings.banUserCount.format(shieldState.banUsers.size),
                         style = MiuixTheme.textStyles.body2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                     ChipFlowRow(
-                        items = banUsers,
+                        items = shieldState.banUsers,
                         label = { it.name },
                         onClick = {
                             deleteTarget = DeleteTarget.User(it)
@@ -330,14 +300,14 @@ fun ShieldScreen(
                 SmallTitle(text = strings.shieldSectionBannedWorks)
                 top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     Text(
-                        text = strings.banIllustCount.format(banIllusts.size),
+                        text = strings.banIllustCount.format(shieldState.banIllusts.size),
                         style = MiuixTheme.textStyles.body2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                     ChipFlowRow(
-                        items = banIllusts,
+                        items = shieldState.banIllusts,
                         label = { it.name },
                         onClick = {
                             deleteTarget = DeleteTarget.Illust(it)
@@ -365,7 +335,7 @@ fun ShieldScreen(
                         }.onSuccess {
                             settingsRepository.notifyFilterChanged()
                             showAddDialog = false
-                            loadAll()
+                            shieldState.refresh()
                         }.onFailure { e ->
                             Napier.e("添加屏蔽标签失败", e)
                             toastSink(actionFailureToast(strings.btnAdd, e, strings))
@@ -408,7 +378,7 @@ fun ShieldScreen(
                         }
                         result.onSuccess {
                             settingsRepository.notifyFilterChanged()
-                            loadAll()
+                            shieldState.refresh()
                         }.onFailure { e ->
                             Napier.e("删除屏蔽项失败", e)
                             toastSink(actionFailureToast(strings.btnDelete, e, strings))

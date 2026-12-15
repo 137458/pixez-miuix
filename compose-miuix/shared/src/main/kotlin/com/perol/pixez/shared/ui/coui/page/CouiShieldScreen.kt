@@ -41,6 +41,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
 import com.perol.pixez.shared.ui.coui.core.CouiToggleRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.state.rememberShieldBansState
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUserRepository
@@ -65,7 +66,7 @@ private sealed class CouiShieldDeleteTarget {
  * 这类复合头行是纯排版块，无对应行原语。COUI 库没有胶囊按钮与输入控件，添加按钮继续走
  * [CouiTextButton]，弹窗输入框继续走 CouiTextInput。
  *
- * 数据接线不动：屏蔽项仍由 BanRepository 全量读取后按 name 小写排序，增删后统一 loadAll()
+ * 数据接线不动：屏蔽项仍由 BanRepository 全量读取后按 name 小写排序，增删后统一刷新共享状态
  * 刷新，失败经 Napier 记录并用 PixivApiErrorFormatter / actionFailureToast 转成错误提示；
  * AI 显示设置走 UserRepository，作为本页内的两个单选项就地读写。
  */
@@ -91,43 +92,15 @@ internal fun CouiShieldScreen(
     var showAI by remember { mutableStateOf<Boolean?>(null) }
     var isUpdatingAI by remember { mutableStateOf(false) }
 
-    var banTags by remember { mutableStateOf<List<BanRepository.BanTag>>(emptyList()) }
-    var banUsers by remember { mutableStateOf<List<BanRepository.BanUser>>(emptyList()) }
-    var banIllusts by remember { mutableStateOf<List<BanRepository.BanIllust>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    val shieldState = rememberShieldBansState(banRepository) { error ->
+        Napier.e("加载屏蔽数据失败", error)
+        toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
+    }
     var isAddingTag by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<CouiShieldDeleteTarget?>(null) }
-
-    /** 加载全量屏蔽数据（标签、画师、作品）。 */
-    fun loadAll() {
-        coroutineScope.launch {
-            isLoading = true
-            try {
-                suspendRunCatchingNonCancel {
-                    val tags = banRepository.getAllBanTags()
-                    val users = banRepository.getAllBanUsers()
-                    val illusts = banRepository.getAllBanIllusts()
-                    Triple(tags, users, illusts)
-                }.onSuccess { (tags, users, illusts) ->
-                    banTags = tags.sortedBy { it.name.lowercase() }
-                    banUsers = users.sortedBy { it.name.lowercase() }
-                    banIllusts = illusts.sortedBy { it.name.lowercase() }
-                }.onFailure { e ->
-                    Napier.e("加载屏蔽数据失败", e)
-                    toastSink(ToastData(PixivApiErrorFormatter.format(e, strings), ToastType.Error))
-                }
-            } finally {
-                isLoading = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        loadAll()
-    }
 
     LaunchedEffect(Unit) {
         val account = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
@@ -245,20 +218,20 @@ internal fun CouiShieldScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = strings.banTagCount.format(banTags.size),
+                        text = strings.banTagCount.format(shieldState.banTags.size),
                         kind = CouiTextKind.ItemSummary,
                         color = CouiTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     CouiTextButton(
                         text = strings.btnAdd,
-                        enabled = !isLoading && !isAddingTag,
+                        enabled = !shieldState.isLoading && !isAddingTag,
                         filled = false,
                         onClick = { showAddDialog = true },
                     )
                 }
                 CouiShieldChips(
-                    items = banTags,
+                    items = shieldState.banTags,
                     label = { it.name },
                     onClick = { deleteTarget = CouiShieldDeleteTarget.Tag(it) },
                 )
@@ -269,13 +242,13 @@ internal fun CouiShieldScreen(
         item(key = "coui_shield_users", contentType = "section") {
             CouiSettingSection(title = strings.author) {
                 Text(
-                    text = strings.banUserCount.format(banUsers.size),
+                    text = strings.banUserCount.format(shieldState.banUsers.size),
                     kind = CouiTextKind.ItemSummary,
                     color = CouiTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
                 CouiShieldChips(
-                    items = banUsers,
+                    items = shieldState.banUsers,
                     label = { it.name },
                     onClick = { deleteTarget = CouiShieldDeleteTarget.User(it) },
                 )
@@ -286,13 +259,13 @@ internal fun CouiShieldScreen(
         item(key = "coui_shield_illusts", contentType = "section") {
             CouiSettingSection(title = strings.shieldSectionBannedWorks) {
                 Text(
-                    text = strings.banIllustCount.format(banIllusts.size),
+                    text = strings.banIllustCount.format(shieldState.banIllusts.size),
                     kind = CouiTextKind.ItemSummary,
                     color = CouiTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
                 CouiShieldChips(
-                    items = banIllusts,
+                    items = shieldState.banIllusts,
                     label = { it.name },
                     onClick = { deleteTarget = CouiShieldDeleteTarget.Illust(it) },
                 )
@@ -313,7 +286,7 @@ internal fun CouiShieldScreen(
                         }.onSuccess {
                             settingsRepository.notifyFilterChanged()
                             showAddDialog = false
-                            loadAll()
+                            shieldState.refresh()
                         }.onFailure { e ->
                             Napier.e("添加屏蔽标签失败", e)
                             toastSink(actionFailureToast(strings.btnAdd, e, strings))
@@ -363,7 +336,7 @@ internal fun CouiShieldScreen(
                                 }
                             }.onSuccess {
                                 settingsRepository.notifyFilterChanged()
-                                loadAll()
+                                shieldState.refresh()
                             }.onFailure { e ->
                                 Napier.e("删除屏蔽项失败", e)
                                 toastSink(actionFailureToast(strings.btnDelete, e, strings))
