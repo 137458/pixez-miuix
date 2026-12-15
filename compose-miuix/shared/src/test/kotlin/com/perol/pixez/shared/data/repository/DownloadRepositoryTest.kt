@@ -739,4 +739,244 @@ class DownloadRepositoryTest {
         assertEquals(DownloadStatus.Success, historyRepo.getAllTasks().first { it.illustId == 777010L }.status)
         assertEquals(DownloadStatus.Success, historyRepo.getAllTasks().first { it.illustId == 777011L }.status)
     }
+    @Test
+    fun `同一历史记录并发重试只执行一次下载`() = runBlocking {
+        val requestCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    requestCount.incrementAndGet()
+                    firstStarted.complete(Unit)
+                    releaseFirst.await()
+                    val bytes = byteArrayOf(1, 2, 3)
+                    respond(
+                        content = ByteReadChannel(bytes),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 777020L,
+                pageIndex = 0,
+                title = "Duplicate Retry Target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/duplicate_retry.jpg",
+                fileName = "777020_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        client.use {
+            val first = async { repo.retry(original) }
+            try {
+                withTimeout(5_000) { firstStarted.await() }
+                val duplicate = async { runCatching { repo.retry(original) } }
+                try {
+                    val duplicateResult = withTimeoutOrNull(1_000) { duplicate.await() }
+                    assertTrue(
+                        duplicateResult != null,
+                        "同一记录重试进行中，重复调用应立即被拒绝；实际请求数=${requestCount.get()}",
+                    )
+                    assertTrue(
+                        duplicateResult.exceptionOrNull() is IllegalStateException,
+                        "重复重试应返回明确的 IllegalStateException，实际=$duplicateResult",
+                    )
+                    assertEquals(1, requestCount.get(), "重复重试不得发起第二个网络请求")
+                    releaseFirst.complete(Unit)
+                    assertEquals(DownloadStatus.Success, first.await().status)
+                } finally {
+                    releaseFirst.complete(Unit)
+                    duplicate.join()
+                }
+            } finally {
+                releaseFirst.complete(Unit)
+                first.join()
+            }
+        }
+        val history = historyRepo.getAllTasks()
+        assertEquals(1, history.size, "并发重试不得新增或删除历史记录")
+        assertEquals(original.id, history.single().id)
+        assertEquals(DownloadStatus.Success, history.single().status)
+    }
+
+    @Test
+    fun `并发重试不同历史记录互不阻塞`() = runBlocking {
+        settingsRepo.maxRunningTask = 2
+        val firstStarted = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val releaseBoth = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    val isFirst = request.url.encodedPath.endsWith("parallel_retry_first.jpg")
+                    if (isFirst) firstStarted.complete(Unit) else secondStarted.complete(Unit)
+                    releaseBoth.await()
+                    val bytes = if (isFirst) byteArrayOf(11, 12) else byteArrayOf(21, 22, 23)
+                    respond(
+                        content = ByteReadChannel(bytes),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        fun failedRecord(illustId: Long, name: String) = DownloadTaskHistory(
+            id = 0,
+            illustId = illustId,
+            pageIndex = 0,
+            title = name,
+            userName = "ArtistA",
+            remoteUrl = "https://i.pximg.net/$name.jpg",
+            fileName = "$illustId" + "_p0.jpg",
+            status = DownloadStatus.Failed,
+        )
+        val firstOriginal = historyRepo.saveTask(failedRecord(777021L, "parallel_retry_first"))
+        val secondOriginal = historyRepo.saveTask(failedRecord(777022L, "parallel_retry_second"))
+        client.use {
+            val first = async { repo.retry(firstOriginal) }
+            val second = async { repo.retry(secondOriginal) }
+            try {
+                withTimeout(5_000) {
+                    firstStarted.await()
+                    secondStarted.await()
+                }
+                releaseBoth.complete(Unit)
+                assertEquals(DownloadStatus.Success, first.await().status)
+                assertEquals(DownloadStatus.Success, second.await().status)
+            } finally {
+                releaseBoth.complete(Unit)
+                first.join()
+                second.join()
+            }
+        }
+        val rows = historyRepo.getAllTasks().associateBy { it.id }
+        assertEquals(setOf(firstOriginal.id, secondOriginal.id), rows.keys)
+        assertTrue(rows.values.all { it.status == DownloadStatus.Success }, "不同记录的重试应各自成功")
+        assertEquals("777021_p0.jpg", rows.getValue(firstOriginal.id).fileName)
+        assertEquals("777022_p0.jpg", rows.getValue(secondOriginal.id).fileName)
+    }
+
+    @Test
+    fun `取消重试后同一历史记录可再次重试`() = runBlocking {
+        val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+        val firstStarted = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    if (attempts.incrementAndGet() == 1) {
+                        firstStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+                    val bytes = byteArrayOf(4, 5, 6)
+                    respond(
+                        content = ByteReadChannel(bytes),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 777023L,
+                pageIndex = 0,
+                title = "Retry After Cancellation",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/retry_after_cancel.jpg",
+                fileName = "777023_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        client.use {
+            withTimeout(5_000) {
+                val job = launch { assertFailsWith<CancellationException> { repo.retry(original) } }
+                firstStarted.await()
+                job.cancelAndJoin()
+                assertTrue(job.isCancelled, "取消失败后必须清理该记录的重试占用")
+            }
+            assertEquals(DownloadStatus.Failed, historyRepo.getAllTasks().single().status)
+            val retried = withTimeout(5_000) { repo.retry(original) }
+            assertEquals(DownloadStatus.Success, retried.status)
+        }
+        assertEquals(2, attempts.get(), "取消后再次重试必须真正发起请求，而不是被旧占用拒绝")
+        val rows = historyRepo.getAllTasks()
+        assertEquals(1, rows.size)
+        assertEquals(original.id, rows.single().id)
+        assertEquals(DownloadStatus.Success, rows.single().status)
+    }
+
+    @Test
+    fun `重试失败后同一历史记录可再次重试`() = runBlocking {
+        val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler { _ ->
+                    if (attempts.incrementAndGet() == 1) {
+                        respond("missing", HttpStatusCode.NotFound)
+                    } else {
+                        val bytes = byteArrayOf(7, 8)
+                        respond(
+                            content = ByteReadChannel(bytes),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentLength, bytes.size.toString()),
+                        )
+                    }
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val original = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 777024L,
+                pageIndex = 0,
+                title = "Retry After Failure",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/retry_after_failure.jpg",
+                fileName = "777024_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        client.use {
+            val failed = runCatching { repo.retry(original) }
+            assertTrue(failed.isFailure, "首次 HTTP 404 必须导致重试失败")
+            assertEquals(DownloadStatus.Failed, historyRepo.getAllTasks().single().status)
+            val retried = withTimeout(5_000) { repo.retry(original) }
+            assertEquals(DownloadStatus.Success, retried.status)
+        }
+        assertEquals(2, attempts.get(), "失败后再次重试必须真正发起请求，而不是被旧占用拒绝")
+        val rows = historyRepo.getAllTasks()
+        assertEquals(1, rows.size)
+        assertEquals(original.id, rows.single().id)
+        assertEquals(DownloadStatus.Success, rows.single().status)
+    }
 }

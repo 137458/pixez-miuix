@@ -49,6 +49,7 @@ import okio.SYSTEM
 import com.perol.pixez.shared.platform.getAppCacheDirectory
 import io.ktor.client.request.prepareGet
 import io.ktor.http.Url
+import java.util.concurrent.ConcurrentHashMap
 
 /** 用户未自定义命名模板时的默认文件名格式。 */
 private const val DEFAULT_NAME_FORMAT = "{illust_id}_p{part}"
@@ -103,6 +104,9 @@ class DownloadRepository(
         limitProvider = { coerceParallelTasks(settingsRepository.maxRunningTask) },
         capacityVersion = settingsRepository.changeVersion,
     )
+
+    /** 正在进行中的历史记录重试；同一记录不可并发重试，终态或取消后释放。 */
+    private val activeRetryIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     private fun notifyTaskChanged() {
         _taskEventFlow.tryEmit(Unit)
@@ -230,35 +234,41 @@ class DownloadRepository(
         // 重试必须对应已持久化的历史记录；ID 不合法时 saveTask 会插入新行，导致重复历史。
         require(history.id > 0) { "重试必须基于已持久化的历史记录" }
         historyRepository ?: throw IllegalStateException("重试功能需要数据库依赖")
+        val retryId = history.id
+        check(activeRetryIds.add(retryId)) { "该下载历史记录正在重试中: id=$retryId" }
 
-        val (subDir, customBasePath) = resolveSubDirAndBasePath(
-            userName = history.userName,
-            userId = history.userId,
-            sanityLevel = history.sanityLevel,
-        )
+        return try {
+            val (subDir, customBasePath) = resolveSubDirAndBasePath(
+                userName = history.userName,
+                userId = history.userId,
+                sanityLevel = history.sanityLevel,
+            )
 
-        return runTask(
-            history = history,
-            errorCode = AppErrorKind.DOWNLOAD_FAILED.code,
-            // 重试与首次下载同样占用保活（大文件重试不再裸跑），但不额外发通知，保持原有静默语义。
-            keepAlive = true,
-            notifyProgress = false,
-            notifyFinishedResult = false,
-            throwOnFailure = true,
-            startWriteTolerant = true,
-        ) {
-            val tempPath = downloadToTempFile(history.remoteUrl, prefix = "dl_retry_${history.illustId}_${history.pageIndex}_")
-            try {
-                routedSaver.saveFromTempFile(
-                    FileNamePolicy.requireSafeBaseName(history.fileName),
-                    tempPath,
-                    subDir = subDir,
-                    customBasePath = customBasePath,
-                ).also { Napier.d("重试下载完成 path=$it") }
-            } finally {
-                deleteTempFileQuietly(tempPath)
-            }
-        }.task
+            runTask(
+                history = history,
+                errorCode = AppErrorKind.DOWNLOAD_FAILED.code,
+                // 重试与首次下载同样占用保活（大文件重试不再裸跑），但不额外发通知，保持原有静默语义。
+                keepAlive = true,
+                notifyProgress = false,
+                notifyFinishedResult = false,
+                throwOnFailure = true,
+                startWriteTolerant = true,
+            ) {
+                val tempPath = downloadToTempFile(history.remoteUrl, prefix = "dl_retry_${history.illustId}_${history.pageIndex}_")
+                try {
+                    routedSaver.saveFromTempFile(
+                        FileNamePolicy.requireSafeBaseName(history.fileName),
+                        tempPath,
+                        subDir = subDir,
+                        customBasePath = customBasePath,
+                    ).also { Napier.d("重试下载完成 path=$it") }
+                } finally {
+                    deleteTempFileQuietly(tempPath)
+                }
+            }.task
+        } finally {
+            activeRetryIds.remove(retryId)
+        }
     }
 
     /**
