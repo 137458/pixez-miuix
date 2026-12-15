@@ -6,7 +6,12 @@ import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.IllustProfileImageUrls
 import com.perol.pixez.shared.data.model.IllustUser
 import com.perol.pixez.shared.data.model.ImageUrls
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -163,5 +168,25 @@ class HistoryRepositoryTest {
         assertEquals(88L, withNulls.userId)
         assertEquals(null, withNulls.title, "导入数据的空标题应原样保留为 null")
         assertEquals(1234567890L, withNulls.time)
+    }
+
+    @Test
+    fun `并发浏览同一作品时浏览历史保持单条并记录最新时间`() = runBlocking {
+        val count = 24
+        val target = illust(42L)
+        val failures = withTimeout(5_000L) {
+            coroutineScope {
+                (1..count).map {
+                    async(Dispatchers.Default) {
+                        runCatching { repository.insert(target) }.exceptionOrNull()
+                    }
+                }.awaitAll()
+            }
+        }.filterNotNull()
+        val items = repository.getAll(limit = 100L)
+        assertTrue(failures.isEmpty(), "并发浏览不应失败: $failures")
+        assertEquals(1, items.size, "同一作品的并发去重插入不得产生重复历史，实际=${items.map { it.id to it.illustId }}，错误=$failures")
+        assertEquals(42L, items.single().illustId)
+        assertEquals(count.toLong(), items.single().id, "并发重复写入应保留最后一次自增主键")
     }
 }

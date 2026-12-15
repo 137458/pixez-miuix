@@ -4,6 +4,8 @@ import app.cash.sqldelight.db.SqlDriver
 import com.perol.pixez.shared.data.local.illustpersist.IllustPersistDatabase
 import com.perol.pixez.shared.data.local.illustpersist.Illustpersist
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,23 +23,31 @@ class HistoryRepository(
     private val queries = IllustPersistDatabase(driver).illustPersistQueries
 
     /**
+     * 浏览、删除、清空与导入共用同一写锁：删除旧行和插入新行必须作为一个完整去重操作串行执行，
+     * 否则同一作品的并发写入会在各自的删除之后重复插入，留下多条历史。
+     */
+    private val writeMutex = Mutex()
+
+    /**
      * 写入一条插画浏览历史。
      * 若该作品已存在历史记录，则更新其时间并前置到最新位置。
      */
     suspend fun insert(illust: Illust) = withContext(Dispatchers.IO) {
         // medium 恒非空，历史封面统一用该尺寸，与列表卡片保持同一档位。
         val pictureUrl = illust.imageUrls.medium
-        val now = nowMillis()
-        queries.transaction {
-            queries.deleteByIllustId(illust.id)
-            queries.insertHistory(
-                illust_id = illust.id,
-                user_id = illust.user.id,
-                picture_url = pictureUrl,
-                title = illust.title,
-                user_name = illust.user.name,
-                time = now,
-            )
+        writeMutex.withLock {
+            val now = nowMillis()
+            queries.transaction {
+                queries.deleteByIllustId(illust.id)
+                queries.insertHistory(
+                    illust_id = illust.id,
+                    user_id = illust.user.id,
+                    picture_url = pictureUrl,
+                    title = illust.title,
+                    user_name = illust.user.name,
+                    time = now,
+                )
+            }
         }
     }
 
@@ -59,7 +69,7 @@ class HistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun deleteById(id: Long) = withContext(Dispatchers.IO) {
-        queries.deleteById(id)
+        writeMutex.withLock { queries.deleteById(id) }
     }
 
     /**
@@ -68,7 +78,7 @@ class HistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        queries.deleteAll()
+        writeMutex.withLock { queries.deleteAll() }
     }
 
     /**
@@ -78,18 +88,20 @@ class HistoryRepository(
      * 操作在 [Dispatchers.IO] 中执行并在事务内完成。
      */
     suspend fun replaceAll(items: List<HistoryItem>) = withContext(Dispatchers.IO) {
-        queries.transaction {
-            queries.deleteAll()
-            items.forEach { item ->
-                queries.insertOrReplace(
-                    id = item.id,
-                    illust_id = item.illustId,
-                    user_id = item.userId,
-                    picture_url = item.pictureUrl,
-                    title = item.title,
-                    user_name = item.userName,
-                    time = item.time,
-                )
+        writeMutex.withLock {
+            queries.transaction {
+                queries.deleteAll()
+                items.forEach { item ->
+                    queries.insertOrReplace(
+                        id = item.id,
+                        illust_id = item.illustId,
+                        user_id = item.userId,
+                        picture_url = item.pictureUrl,
+                        title = item.title,
+                        user_name = item.userName,
+                        time = item.time,
+                    )
+                }
             }
         }
     }

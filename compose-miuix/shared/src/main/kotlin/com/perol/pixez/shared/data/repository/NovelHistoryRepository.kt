@@ -5,6 +5,8 @@ import com.perol.pixez.shared.data.local.novelpersist.NovelPersistDatabase
 import com.perol.pixez.shared.data.local.novelpersist.Novelpersist
 import com.perol.pixez.shared.data.model.Novel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.serialization.SerialName
@@ -23,21 +25,30 @@ class NovelHistoryRepository(
     private val queries = NovelPersistDatabase(driver).novelPersistQueries
 
     /**
+     * 小说浏览、删除、清空/导入与阅读进度写入串行执行。
+     * 同一小说的浏览记录由“删除旧行 + 插入新行”去重；若无锁，并发阅读入口会各自删除后分别插入，最终留下多条同小说历史。
+     * 写锁只覆盖本地短事务，读查询仍按单条 SQL 原子执行。
+     */
+    private val writeMutex = Mutex()
+
+    /**
      * 写入一条小说浏览历史。
      * 若该小说已存在历史记录，则更新其时间并前置到最新位置。
      */
     suspend fun insert(novel: Novel) = withContext(Dispatchers.IO) {
-        val now = nowMillis()
-        queries.transaction {
-            queries.deleteByNovelId(novel.id)
-            queries.insertHistory(
-                novel_id = novel.id,
-                user_id = novel.user.id,
-                picture_url = novel.imageUrls.squareMedium,
-                title = novel.title,
-                user_name = novel.user.name,
-                time = now,
-            )
+        writeMutex.withLock {
+            val now = nowMillis()
+            queries.transaction {
+                queries.deleteByNovelId(novel.id)
+                queries.insertHistory(
+                    novel_id = novel.id,
+                    user_id = novel.user.id,
+                    picture_url = novel.imageUrls.squareMedium,
+                    title = novel.title,
+                    user_name = novel.user.name,
+                    time = now,
+                )
+            }
         }
     }
 
@@ -59,7 +70,7 @@ class NovelHistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun deleteById(id: Long) = withContext(Dispatchers.IO) {
-        queries.deleteById(id)
+        writeMutex.withLock { queries.deleteById(id) }
     }
 
     /**
@@ -68,7 +79,7 @@ class NovelHistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        queries.deleteAll()
+        writeMutex.withLock { queries.deleteAll() }
     }
 
     /**
@@ -90,31 +101,33 @@ class NovelHistoryRepository(
      * 操作在 [Dispatchers.IO] 中执行并在事务内完成。
      */
     suspend fun replaceAll(items: List<NovelHistoryItem>) = withContext(Dispatchers.IO) {
-        queries.transaction {
-            queries.deleteAll()
-            items.forEach { item ->
-                val importedId = item.id
-                if (importedId == null || importedId <= 0L) {
-                    // 无 id 的导入交给 AUTOINCREMENT 生成主键：写成 id = 0 会让多条无 id 记录
-                    // 在 INSERT OR REPLACE 下互相覆盖，最终只剩最后一条。
-                    queries.insertHistory(
-                        novel_id = item.novelId,
-                        user_id = item.userId,
-                        picture_url = item.pictureUrl,
-                        title = item.title,
-                        user_name = item.userName,
-                        time = item.time,
-                    )
-                } else {
-                    queries.insertOrReplace(
-                        id = importedId,
-                        novel_id = item.novelId,
-                        user_id = item.userId,
-                        picture_url = item.pictureUrl,
-                        title = item.title,
-                        user_name = item.userName,
-                        time = item.time,
-                    )
+        writeMutex.withLock {
+            queries.transaction {
+                queries.deleteAll()
+                items.forEach { item ->
+                    val importedId = item.id
+                    if (importedId == null || importedId <= 0L) {
+                        // 无 id 的导入交给 AUTOINCREMENT 生成主键：写成 id = 0 会让多条无 id 记录
+                        // 在 INSERT OR REPLACE 下互相覆盖，最终只剩最后一条。
+                        queries.insertHistory(
+                            novel_id = item.novelId,
+                            user_id = item.userId,
+                            picture_url = item.pictureUrl,
+                            title = item.title,
+                            user_name = item.userName,
+                            time = item.time,
+                        )
+                    } else {
+                        queries.insertOrReplace(
+                            id = importedId,
+                            novel_id = item.novelId,
+                            user_id = item.userId,
+                            picture_url = item.pictureUrl,
+                            title = item.title,
+                            user_name = item.userName,
+                            time = item.time,
+                        )
+                    }
                 }
             }
         }
@@ -127,12 +140,14 @@ class NovelHistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun saveReadingProgress(novelId: Long, blockIndex: Int, blockOffset: Int) = withContext(Dispatchers.IO) {
-        queries.insertReadingProgress(
-            novel_id = novelId,
-            block_index = blockIndex.toLong(),
-            block_offset = blockOffset.toLong(),
-            updated_at = nowMillis(),
-        )
+        writeMutex.withLock {
+            queries.insertReadingProgress(
+                novel_id = novelId,
+                block_index = blockIndex.toLong(),
+                block_offset = blockOffset.toLong(),
+                updated_at = nowMillis(),
+            )
+        }
     }
 
     /**
@@ -157,7 +172,7 @@ class NovelHistoryRepository(
      * 数据库操作在 [Dispatchers.IO] 中执行，调用方无需自行切换调度器。
      */
     suspend fun clearReadingProgress(novelId: Long) = withContext(Dispatchers.IO) {
-        queries.deleteReadingProgress(novelId)
+        writeMutex.withLock { queries.deleteReadingProgress(novelId) }
     }
 
     /**

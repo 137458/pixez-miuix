@@ -6,7 +6,12 @@ import com.perol.pixez.shared.data.model.Novel
 import com.perol.pixez.shared.data.model.NovelImageUrls
 import com.perol.pixez.shared.data.model.NovelProfileImageUrls
 import com.perol.pixez.shared.data.model.NovelUser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -233,5 +238,25 @@ class NovelHistoryRepositoryTest {
         assertEquals(listOf(2L, 12L, 11L), desc.map { it.novelId }, "最新浏览应排在最前")
         // 导出查询（getAll 升序）仍返回全部记录
         assertEquals(3, repository.getAll().size)
+    }
+
+    @Test
+    fun `并发浏览同一小说时浏览历史保持单条并保留最后一次主键`() = runBlocking {
+        val count = 24
+        val target = novel(42L)
+        val failures = withTimeout(5_000L) {
+            coroutineScope {
+                (1..count).map {
+                    async(Dispatchers.Default) {
+                        runCatching { repository.insert(target) }.exceptionOrNull()
+                    }
+                }.awaitAll()
+            }
+        }.filterNotNull()
+        val items = repository.getAllDesc(limit = 100L)
+        assertTrue(failures.isEmpty(), "并发浏览小说不应失败: $failures")
+        assertEquals(1, items.size, "同一小说的并发去重插入不得产生重复历史，实际=${items.map { it.id to it.novelId }}，错误=$failures")
+        assertEquals(42L, items.single().novelId)
+        assertEquals(count.toLong(), items.single().id, "并发去重成功后应保留最后一次自增主键")
     }
 }
