@@ -72,6 +72,7 @@ import com.perol.pixez.shared.ui.navigation.animation.TransitionTargetKind
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
 import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
+import com.perol.pixez.shared.ui.state.NovelReadingProgressRestore
 import com.perol.pixez.shared.ui.state.NovelReadingProgressWriter
 import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.utils.openSafeUrl
@@ -425,16 +426,24 @@ fun NovelViewerScreen(
                         )
                     }
                     LaunchedEffect(novelId) {
-                        val saved = suspendRunCatchingNonCancel {
+                        val restoreResult = progressWriter.restoreSavedProgress {
                             novelHistoryRepository.getReadingProgress(novelId)
-                        }.getOrNull()
-                        if (saved != null) {
-                            suspendRunCatchingNonCancel {
-                                listState.scrollToItem(saved.blockIndex, saved.blockOffset)
+                        }
+                        when (restoreResult) {
+                            is NovelReadingProgressRestore.Loaded -> {
+                                restoreResult.progress?.let { saved ->
+                                    suspendRunCatchingNonCancel {
+                                        listState.scrollToItem(saved.blockIndex, saved.blockOffset)
+                                    }
+                                }
+                                progressWriter.markRestored()
+                                progressRestored = true
+                            }
+                            is NovelReadingProgressRestore.Failed -> {
+                                // 不定位、不开放自动保存：保留已存旧位置，明确告知本次恢复失败。
+                                toastSink(ToastData(strings.loadFailed, ToastType.Error))
                             }
                         }
-                        progressWriter.markRestored()
-                        progressRestored = true
                     }
                     // 页面离场取消防抖协程后，仍在途的旧写入不得覆盖此刻列表的最新位置。
                     DisposableEffect(novelId, listState, progressWriter) {

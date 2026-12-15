@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.novelpersist.NovelPersistDatabase
 import com.perol.pixez.shared.data.repository.NovelHistoryRepository
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,10 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /** 使用真实小说 SQLite 库驱动共享进度落库编排。 */
 class NovelReadingProgressWriterTest {
@@ -117,5 +121,62 @@ class NovelReadingProgressWriterTest {
         val saved = repository.getReadingProgress(77L)
         assertEquals(6, saved?.blockIndex)
         assertEquals(640, saved?.blockOffset)
+    }
+
+    @Test
+    fun `failed progress restore keeps write gate closed and preserves saved position`() = runBlocking {
+        repository.saveReadingProgress(novelId = 51L, blockIndex = 11, blockOffset = 275)
+        val writer = writer(novelId = 51L)
+        val readFailure = IllegalStateException("simulated local reading progress read failure")
+        val outcome = writer.restoreSavedProgress { throw readFailure }
+        // 读取失败不是「没有旧进度」，页面初始位置和离场收尾都不得覆盖已保存值。
+        writer.record(blockIndex = 0, blockOffset = 0)
+        writer.persistDebounced(blockIndex = 0, blockOffset = 0)
+        writer.flush(blockIndex = 0, blockOffset = 0)
+        awaitBackgroundIdle()
+        val saved = repository.getReadingProgress(51L)
+        assertEquals(11, saved?.blockIndex)
+        assertEquals(275, saved?.blockOffset)
+        val failed = assertIs<NovelReadingProgressRestore.Failed>(outcome)
+        assertSame(readFailure, failed.error)
+    }
+
+    @Test
+    fun `successful later restore recovers progress saving with new position`() = runBlocking {
+        repository.saveReadingProgress(novelId = 52L, blockIndex = 9, blockOffset = 210)
+        val writer = writer(novelId = 52L)
+        var failRead = true
+        val failed = writer.restoreSavedProgress {
+            if (failRead) throw IllegalStateException("temporary local read failure")
+            repository.getReadingProgress(52L)
+        }
+        assertIs<NovelReadingProgressRestore.Failed>(failed)
+        failRead = false
+        val loaded = assertIs<NovelReadingProgressRestore.Loaded>(writer.restoreSavedProgress { repository.getReadingProgress(52L) })
+        assertEquals(9, loaded.progress?.blockIndex)
+        assertEquals(210, loaded.progress?.blockOffset)
+        // 页面定位旧位置完成后才放行回写；新阅读位置可以正常覆盖。
+        writer.markRestored()
+        writer.record(blockIndex = 5, blockOffset = 450)
+        writer.persistDebounced(blockIndex = 5, blockOffset = 450)
+        val saved = repository.getReadingProgress(52L)
+        assertEquals(5, saved?.blockIndex)
+        assertEquals(450, saved?.blockOffset)
+        assertNull(repository.getReadingProgress(53L))
+    }
+
+    @Test
+    fun `cancelled progress restore propagates and cannot enable later writes`() = runBlocking {
+        val writer = writer(novelId = 61L)
+        val cancelled = CancellationException("reading progress restore cancelled")
+        val thrown = assertFailsWith<CancellationException> {
+            writer.restoreSavedProgress { throw cancelled }
+        }
+        assertSame(cancelled, thrown)
+        writer.record(blockIndex = 4, blockOffset = 80)
+        writer.persistDebounced(blockIndex = 4, blockOffset = 80)
+        writer.flush(blockIndex = 4, blockOffset = 80)
+        awaitBackgroundIdle()
+        assertNull(repository.getReadingProgress(61L))
     }
 }

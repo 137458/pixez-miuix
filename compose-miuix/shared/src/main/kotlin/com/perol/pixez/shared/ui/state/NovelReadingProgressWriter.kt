@@ -1,11 +1,18 @@
 package com.perol.pixez.shared.ui.state
 
+import com.perol.pixez.shared.data.repository.NovelReadingProgress
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** 旧进度读取结果：失败必须独立于「尚无阅读记录」。 */
+internal sealed interface NovelReadingProgressRestore {
+    data class Loaded(val progress: NovelReadingProgress?) : NovelReadingProgressRestore
+    data class Failed(val error: Throwable) : NovelReadingProgressRestore
+}
 
 /**
  * 小说阅读器进度落库编排，由 MIUIX 与 COUI 共用。
@@ -29,6 +36,22 @@ internal class NovelReadingProgressWriter(
 
     @kotlin.concurrent.Volatile
     private var latestPosition: Position? = null
+
+    /**
+     * 读取旧阅读位置。普通读取失败返回 [NovelReadingProgressRestore.Failed] 并记录日志，
+     * 不得伪装成「无旧记录」或打开回写门闩；取消照常传播。成功返回后由页面先定位列表，
+     * 再显式调用 [markRestored]，避免定位期间离场把初始位置写回数据库。
+     */
+    suspend fun restoreSavedProgress(readProgress: suspend () -> NovelReadingProgress?): NovelReadingProgressRestore {
+        return try {
+            NovelReadingProgressRestore.Loaded(readProgress())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Napier.e("读取小说阅读进度失败 novelId=$novelId", e, tag = "NovelReadingProgress")
+            NovelReadingProgressRestore.Failed(e)
+        }
+    }
 
     /** 本地进度读取完成（无论是否有旧记录）后放行回写。 */
     fun markRestored() {

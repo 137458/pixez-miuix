@@ -80,6 +80,7 @@ import com.perol.pixez.shared.ui.navigation.animation.commentsTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.ui.screens.buildNovelViewerItems
 import com.perol.pixez.shared.ui.screens.NovelViewerItem
+import com.perol.pixez.shared.ui.state.NovelReadingProgressRestore
 import com.perol.pixez.shared.ui.state.NovelReadingProgressWriter
 import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.utils.openSafeUrl
@@ -214,15 +215,23 @@ internal fun CouiNovelViewerScreen(
     val loadedData = (state as? CouiNovelViewState.Success)?.data
     LaunchedEffect(novelId, loadedData) {
         if (loadedData == null) return@LaunchedEffect
-        val progress = suspendRunCatchingNonCancel {
-            novelHistoryRepository.getReadingProgress(novelId)
-        }.getOrNull()
-        if (progress != null && (progress.blockIndex > 0 || progress.blockOffset > 0)) {
-            // 越界索引由 LazyListState 自行收敛到末尾，不会抛异常。
-            listState.scrollToItem(progress.blockIndex, progress.blockOffset)
+        when (val restoreResult = progressWriter.restoreSavedProgress { novelHistoryRepository.getReadingProgress(novelId) }) {
+            is NovelReadingProgressRestore.Loaded -> {
+                val progress = restoreResult.progress
+                if (progress != null && (progress.blockIndex > 0 || progress.blockOffset > 0)) {
+                    // 越界索引由 LazyListState 自行收敛到末尾，不会抛异常。
+                    suspendRunCatchingNonCancel {
+                        listState.scrollToItem(progress.blockIndex, progress.blockOffset)
+                    }
+                }
+                progressWriter.markRestored()
+                progressRestored = true
+            }
+            is NovelReadingProgressRestore.Failed -> {
+                // 读取失败时不得从首项重新开放回写，保留旧记录并反馈恢复失败。
+                toastSink(ToastData(strings.loadFailed, ToastType.Error))
+            }
         }
-        progressWriter.markRestored()
-        progressRestored = true
     }
 
     // 进度回写：恢复完成后监听首可视项，collectLatest 取消未到期的写入即为防抖。
