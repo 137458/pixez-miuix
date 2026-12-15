@@ -51,6 +51,7 @@ import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.ui.components.LocalToastSink
+import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
@@ -61,6 +62,7 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.LocalUpdateRepository
+import com.perol.pixez.shared.ui.state.logoutAccount
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.CancellationException
@@ -144,8 +146,13 @@ internal fun CouiSettingsScreen(
                         coroutineScope.launch {
                             try {
                                 isLoggingOut = true
-                                suspendRunCatchingNonCancel { accountRepository.logout() }
-                                    .onSuccess { currentAccount = null }
+                                logoutAccount(
+                                    accountRepository,
+                                    onLoggedOut = { currentAccount = null },
+                                    onFailure = { error ->
+                                        toastSink(actionFailureToast(strings.logout, error, strings))
+                                    },
+                                )
                             } finally {
                                 isLoggingOut = false
                             }
