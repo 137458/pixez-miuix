@@ -1,75 +1,69 @@
-<img src="../compose-miuix/shared/src/main/res/drawable-nodpi/ic_pixez_logo.png" alt="logo PixEz MIUIX" width="144" height="144" align="right" />
+# PixEz MIUIX
 
-# PixEz MIUIX [![License](https://img.shields.io/badge/License-GPL--3.0-orange.svg?style=flat-square)](../LICENSE)
+<img src="../compose-miuix/shared/src/main/res/drawable-nodpi/ic_pixez_logo.png" alt="Logo PixEz MIUIX" width="112" height="112" align="right" />
 
-Klien pihak ketiga Pixiv untuk ponsel dan tablet Android, mendukung tema antarmuka Xiaomi HyperOS (MIUIX) dan ColorOS (COUI).
+Klien pihak ketiga Pixiv untuk ponsel dan tablet Android, dibangun dengan Kotlin dan Jetpack Compose. Tersedia antarmuka HyperOS (MIUIX) dan ColorOS (COUI). Memerlukan Android 12 (API 31) atau lebih baru.
 
-Aplikasi terhubung ke Pixiv melalui DoH dengan mirror sumber gambar opsional. Mode kompatibilitas memakai DNS-over-HTTPS dengan cadangan DNS sistem, sedangkan mode standar memakai DNS sistem langsung. Aplikasi tidak menyediakan sakelar ECH dan tidak mengubah SNI.
+[中文](../README.md) | [English](README_en.md) | Bahasa Indonesia | [Panduan & FAQ (Mandarin)](FAQ.md) | [Catatan Perubahan (Mandarin)](../CHANGELOG.md) | [Rilis](https://github.com/137458/pixez-miuix/releases)
 
-## Unduh
+## Unduh & Pasang
 
-| OS | Unduhan |
-| :--- | :--- |
-| Android | [`PixEz-MIUIX-v*.apk`](https://github.com/137458/pixez-miuix/releases) |
+1. Buka [GitHub Releases](https://github.com/137458/pixez-miuix/releases) dan unduh APK Android bernama `PixEz-MIUIX-v*.apk`.
+2. Pasang APK di perangkat Android 12 atau lebih baru. Izinkan pemasangan dari aplikasi pengunduh jika diminta Android.
+3. Buka PixEz MIUIX dan masuk melalui otorisasi Pixiv, atau gunakan kolom kredensial pada halaman masuk.
 
-Rilis saat ini: `0.9.111.1-miuix`. Membutuhkan Android 12 (API 31) atau lebih baru untuk ponsel dan tablet.
+Android adalah satu-satunya platform yang dipelihara. Paket desktop pada rilis lama tidak menunjukkan dukungan desktop saat ini. Catatan rilis menjelaskan paket yang telah diterbitkan; kode sumber juga dapat memuat perubahan dalam bagian Belum Dirilis (`未发布`) pada [catatan perubahan](../CHANGELOG.md).
+
+## Fitur
+
+- **Dua antarmuka**: pilih HyperOS atau ColorOS, gunakan tema terang/gelap dan warna dinamis, sesuaikan tata letak, serta gunakan kisi adaptif di ponsel dan tablet. Tersedia 13 bahasa antarmuka, termasuk bahasa Persia dengan tata letak RTL.
+- **Jelajah karya**: rekomendasi, pencarian, peringkat, feed akun yang diikuti, profil seniman, daftar pantauan serial manga, komentar, artikel Pixivision, dan pencarian gambar terbalik melalui SauceNAO. Daftar mendukung penyegaran dan pemuatan halaman berikutnya.
+- **Penampil karya**: ilustrasi dan manga multihalaman, penampil layar penuh dengan pembesaran, serta pemutaran Ugoira dengan kecepatan yang dapat diatur.
+- **Pembaca novel**: pencarian dan bookmark, ilustrasi tersemat, serta penyimpanan posisi baca.
+- **Bookmark dan filter**: tag bookmark, pemblokiran tag/seniman/karya, penutup NSFW, filter AI, serta otomatisasi bookmark dan unduhan opsional.
+- **Unduhan**: gambar asli dan arsip ZIP Ugoira, percobaan ulang tugas gagal, penyimpanan ke galeri sistem atau folder pilihan, serta nama berkas yang dapat diatur. Mendukung 1 hingga 6 tugas bersamaan, dengan bawaan 2. Batas setiap unduhan adalah 256 MiB.
+- **Akun dan pengaturan**: beberapa akun, otorisasi Pixiv, mode jaringan kompatibilitas dan standar, serta impor/ekspor sebagian data lokal.
+- **Integrasi sistem**: widget layar utama, ubin pencarian di Pengaturan Cepat, pembaruan dalam aplikasi, serta transisi kartu sistem pada perangkat yang mendukung.
+
+Mode kompatibilitas memakai DNS-over-HTTPS (DoH), sedangkan mode standar memakai DNS sistem; sumber gambar juga dapat diatur. Ketersediaan bergantung pada lingkungan jaringan. Lihat [panduan jaringan (Mandarin)](FAQ.md#网络连接) untuk pengaturan dan pemecahan masalah.
 
 ## Pratinjau
 
-| ![Pratinjau halaman rekomendasi dan peringkat](./preview/2.jpg) | ![Pratinjau halaman detail karya](./preview/1.jpg) |
+| Jelajah | Detail Karya |
 | :---: | :---: |
+| <img src="preview/2.jpg" alt="Pratinjau jelajah" width="320" /> | <img src="preview/1.jpg" alt="Pratinjau detail karya" width="320" /> |
 
-## Tentang Repositori Ini
+## Penggunaan
 
-PixEz MIUIX adalah versi tulis-ulang PixEz, klien pihak ketiga Pixiv. `shared/src/main/kotlin` memuat 421 berkas Kotlin, termasuk 89 berkas `*Screen.kt` (mencakup tema HyperOS dan ColorOS). Tumpukan utamanya: Kotlin 2.4.10, Jetpack Compose BOM 2026.08.01, MIUIX 0.9.5-rc06, COUI 17.0.1-alpha1, Ktor 3.1.2, SQLDelight 2.0.2, Coil 3.6.3, dan Decompose 3.3.0. Proyek memakai `compileSdk` 36 dan `minSdk` 31.
+Gunakan navigasi utama untuk membuka rekomendasi, pencarian, peringkat, feed, dan Pixivision. ColorOS menyediakan tombol pencarian terpisah. Buka karya untuk melihat halaman, menambahkan bookmark, menyimpan, atau mengunjungi profil senimannya.
 
-Komponen utama:
+Pengaturan mengelompokkan tema/bahasa/tata letak, unduhan, filter konten, dan jaringan. [Panduan penggunaan](FAQ.md) memuat jalur menu dalam bahasa Mandarin, perilaku unduhan, dan cakupan cadangan data.
 
-- Navigasi Decompose dan pengamanan tombol kembali di penampil layar penuh.
-- Ktor Client: login OAuth2 PKCE, pembaruan token otomatis dengan pencobaan ulang permintaan asli, dan dukungan multi-akun.
-- SQLDelight untuk basis data lokal; Coil 3 untuk pemuatan gambar.
-- Jaringan: resolusi DoH dengan cadangan DNS sistem dan pemutus sirkuit lima menit. Sumber gambar dapat memakai host bawaan, host mirror, atau host kustom.
-- Bilah bawah mengapung dengan lima tab: Rekomendasi, Pencarian, Peringkat, Feed, dan Spotlight (tema ColorOS memisahkan Pencarian ke tombol kanan). Tema HyperOS memakai bilah atas dan bawah bergaya kaca dari MIUIX serta ikon Symbol. Geser bilah bawah untuk berpindah tab. Di Android 12, bilah bawah memakai latar buram tanpa efek kaca.
-- Profil seniman mendukung header yang dapat dilipat dengan bilah tab menempel di kedua tema; opsi berfrekuensi rendah diringkas di Pengaturan Lainnya.
-- Novel: pencarian dalam aplikasi, penjelajahan detail, dan pembaca dengan rendering teks kaya (ilustrasi tersemat, penanda bab, dan tautan halaman); bookmark, riwayat bacaan, dan komentar.
-- Feed mengikuti menyertakan daftar pantauan serial manga; serial dapat dipantau atau batal dipantau langsung dari halaman serial.
-- Daftar mendukung tarik-turun untuk menyegarkan dan memuat lebih banyak konten secara otomatis saat mencapai dasar daftar.
-- URL API, gambar, Pixivision, dan aset rilis divalidasi terhadap daftar host tepercaya sebelum permintaan dikirim.
-- Transisi kartu tingkat sistem mendukung empat protokol (ITGSA, ColorOS, OriginOS OneShot, HyperOS) termasuk kartu di tepi layar dan dapat dimatikan; kegagalan kembali ke transisi dalam aplikasi.
-- Unduhan: batas 256 MB per tugas, konkurensi 1 sampai 6 dengan bawaan 2. Simpan ke galeri sistem (MediaStore) atau folder pilihan pengguna (SAF). Nama berkas memakai templat atau skrip JavaScript.
-- Dialog tag favorit: daftar tag tidak kosong membuka pemilihan berganda, dan tag terpilih ikut dikirim bersama permintaan favorit.
+Laporkan masalah melalui [GitHub Issues](https://github.com/137458/pixez-miuix/issues) atau [surel](mailto:PxezFeedBack@outlook.com). Sertakan versi aplikasi, versi Android, model perangkat, langkah reproduksi, dan pesan kesalahan. Hapus kredensial serta informasi pribadi dari lampiran.
 
-## Kontribusi
+## Pengembangan
 
-Terima kasih kepada semua kontributor proyek ini:
+Proyek Android Gradle berada di `compose-miuix/`. Baca [aturan proyek](../AGENTS.md#development-rules) dan [Build and Test](../AGENTS.md#build-and-test) untuk prasyarat, perintah Wrapper sesuai platform, penandatanganan, serta batas verifikasi.
 
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/137458"><img src="https://avatars.githubusercontent.com/u/138956834?v=4" width="100px;" alt=""/><br /><sub><b>137458 (Rosemary)</b></sub></a><br /><a href="https://github.com/137458/pixez-miuix/commits?author=137458" title="Code & UI">Kode &amp; UI</a></td>
-    <td align="center"><a href="https://github.com/Notsfsssf"><img src="https://avatars3.githubusercontent.com/u/16934707?v=4" width="100px;" alt=""/><br /><sub><b>Perol_Notsfsssf</b></sub></a><br /><a href="https://github.com/Notsfsssf/pixez-flutter/commits?author=Notsfsssf" title="Code">Kode</a></td>
-    <td align="center"><a href="https://xyx.moe"><img src="https://avatars3.githubusercontent.com/u/9017470?v=4" width="100px;" alt=""/><br /><sub><b>Skimige</b></sub></a><br /><a href="https://github.com/Skimige" title="Documentation">Dokumentasi</a></td>
-    <td align="center"><a href="https://github.com/TragicLifeHu"><img src="https://avatars3.githubusercontent.com/u/16817202?v=4" width="100px;" alt=""/><br /><sub><b>Tragic Life</b></sub></a><br /><a href="#translation-TragicLifeHu" title="Translation">Terjemahan (zh_TW)</a></td>
-    <td align="center"><a href="http://ivtune.net"><img src="https://avatars0.githubusercontent.com/u/54385201?v=4" width="100px;" alt=""/><br /><sub><b>karin722</b></sub></a><br /><a href="#translation-karin722" title="Translation">Terjemahan (ja)</a></td>
-    <td align="center"><a href="http://archman.fun"><img src="https://avatars0.githubusercontent.com/u/68731023?v=4" width="100px;" alt=""/><br /><sub><b>Romani-Archman</b></sub></a><br /><a href="#documentation-Romani-Archman" title="Documentation">Dokumentasi</a></td>
-    <td align="center"><a href="https://github.com/itzXian"><img src="https://avatars1.githubusercontent.com/u/34748039?v=4" width="100px;" alt=""/><br /><sub><b>Xian</b></sub></a><br /><a href="#translation-itzXian" title="Translation">Terjemahan (en_US)</a></td>
-    <td align="center"><a href="https://github.com/ReikiAigawara"><img src="https://avatars1.githubusercontent.com/u/66962815?v=4" width="100px;" alt=""/><br /><sub><b>Reiki Aigawara</b></sub></a><br /><a href="#translation-ReikiAigawara" title="Translation">Terjemahan (id_ID)</a></td>
-  </tr>
-</table>
+## Kontributor & Terima Kasih
 
-Kontribusi kode, antarmuka, dan terjemahan diterima melalui Pull Request.
+Kontribusi kode, antarmuka, dan terjemahan diterima melalui pull request. Ikuti aturan proyek dan jalankan pemeriksaan yang sesuai.
 
-## Komunikasi
+| Kontributor | Kontribusi |
+| :--- | :--- |
+| [137458 (Rosemary)](https://github.com/137458) | Kode dan antarmuka |
+| [Perol_Notsfsssf](https://github.com/Notsfsssf) | Kode PixEz asli |
+| [Skimige](https://xyx.moe) | Dokumentasi |
+| [Tragic Life](https://github.com/TragicLifeHu) | Terjemahan Mandarin Tradisional |
+| [karin722](http://ivtune.net) | Terjemahan Jepang |
+| [Romani-Archman](http://archman.fun) | Dokumentasi |
+| [Xian](https://github.com/itzXian) | Terjemahan Inggris |
+| [Reiki Aigawara](https://github.com/ReikiAigawara) | Terjemahan Indonesia |
 
-Panduan penggunaan dan FAQ tersedia [di sini (bahasa Mandarin)](./FAQ.md).
+Terima kasih kepada [pixez-flutter](https://github.com/Notsfsssf/pixez-flutter) untuk klien PixEz asli, [MIUIX](https://github.com/compose-miuix-ui/miuix) untuk komponen Compose bergaya HyperOS, dan [COUI](https://github.com/itoseo/coui-kit) untuk komponen bergaya ColorOS.
 
-Umpan balik melalui surel: [PxezFeedBack@outlook.com](mailto:PxezFeedBack@outlook.com).
+## Klien Tidak Resmi & Lisensi
 
-## Penafian
+PixEz MIUIX adalah proyek independen yang tidak berafiliasi dengan atau didukung oleh pixiv Inc. Karya dan konten lainnya tetap menjadi milik pemegang hak masing-masing. Hormati hak pembuat dan ketentuan Pixiv saat mengakses atau menyimpan konten.
 
-1. **Klien tidak resmi**: PixEz MIUIX adalah klien pihak ketiga open-source untuk Pixiv yang dikembangkan oleh pengembang independen dan komunitas open-source untuk tujuan pembelajaran, riset, dan penggunaan pribadi. Proyek ini tidak berafiliasi dengan, didukung oleh, atau terkait dengan pixiv Inc.
-2. **Hak cipta dan kekayaan intelektual**: Semua ilustrasi, manga, novel, ugoira, artikel Pixivision, dan konten terkait dalam aplikasi ini adalah hak milik pembuat aslinya dan pixiv Inc. Konten yang diakses atau diunduh hanya ditujukan untuk apresiasi pribadi non-komersial. Penggunaan komersial dan distribusi ulang tanpa izin dilarang.
-3. **Kepatuhan hukum**: Fitur jaringan disediakan semata-mata untuk riset konektivitas. Pengguna bertanggung jawab penuh untuk mematuhi hukum setempat dan Ketentuan Layanan Pixiv. Pengembang dan kontributor tidak bertanggung jawab atas segala penyalahgunaan aplikasi ini.
-
-## Lisensi
-
-Proyek ini menggunakan lisensi [GPL-3.0](../LICENSE).
+Kode sumber menggunakan lisensi [GPL-3.0](../LICENSE).

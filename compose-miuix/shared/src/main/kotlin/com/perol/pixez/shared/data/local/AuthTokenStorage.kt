@@ -241,7 +241,7 @@ class SqlDelightAuthTokenStorage(
      * 读取、transform、写入整个流程串行化，避免并发操作导致的数据覆盖或丢失。
      *
      * 锁边界约束：[transform] 在 Mutex 内被串行调用，其中严禁执行网络请求或任何挂起的
-     * 外部 IO（项目约定见 CONTEXT.md：「网络请求不得在 token storage 的 Mutex 内执行」）。
+     * 外部 IO。
      * [transform] 长时间挂起会阻塞所有账号读写，与锁外的 token 刷新网络往返相互等待即构成
      * 死锁入口；[transform] 只应做纯内存变换后立即返回。
      *

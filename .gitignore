@@ -14,7 +14,11 @@
 .zcode/
 .zcodeignore
 .qoder/
+
+# Local installers: release/archive/android and release/archive/windows
 release/
+
+# Local miscellaneous files and certificates
 misc/
 msic
 *.pfx
@@ -30,10 +34,14 @@ Python/
 local.properties
 **/local.properties
 
-# Internal documentation, PRDs, research notes and planning (Rule: strictly keep out of git)
+# Local documentation: docs/local holds maintained engineering notes;
+# docs/research and docs/coui-research hold historical snapshots.
+# Internal documents, PRDs, research and planning must stay out of git.
 compose-miuix/docs/
 docs/
 research/
+
+# Keep legacy root document names ignored to prevent accidental reintroduction.
 *TODO.md
 *Spec.md
 CONTEXT.md

@@ -35,7 +35,7 @@ interface AuthTokenStorage {
      * 按 [userId] 指定账号更新 access_token / refresh_token（token 刷新专用）。
      *
      * 不变量：token 刷新只能经本方法回写——刷新结果只写回发起刷新的账号，
-     * 防止刷新网络往返期间切换活跃账号导致的跨账号凭证污染（CONTEXT.md §2）。
+     * 防止刷新网络往返期间切换活跃账号导致的跨账号凭证污染。
      */
     suspend fun updateTokensForUser(userId: String, accessToken: String, refreshToken: String)
 
