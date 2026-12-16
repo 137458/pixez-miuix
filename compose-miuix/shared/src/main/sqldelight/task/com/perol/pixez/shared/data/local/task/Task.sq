@@ -80,3 +80,12 @@ markInterrupted:
 UPDATE task
 SET status = 3
 WHERE status = 1;
+
+selectInterruptedIds:
+SELECT id FROM task
+WHERE status = 1;
+
+markInterruptedById:
+UPDATE task
+SET status = 3
+WHERE id = ? AND status = 1;

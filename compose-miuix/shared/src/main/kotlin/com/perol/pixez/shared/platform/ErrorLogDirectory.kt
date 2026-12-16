@@ -13,6 +13,13 @@ fun errorLogDirectory(): String? =
         ?.let { context -> File(context.filesDir, "logs").absolutePath }
 
 /**
+ * Durable private directory for download completion records.
+ */
+fun downloadCompletionJournalDirectory(): File? =
+    BrowserLauncherContext.applicationContext
+        ?.let { context -> File(context.filesDir, "download-completion-journal") }
+
+/**
  * 安装错误级日志 Antilog（仅 W/E 级、红线脱敏、滚动 5MB×3）到 Napier；
  * 不可用（[errorLogDirectory] 返回 null）时为空操作。
  *

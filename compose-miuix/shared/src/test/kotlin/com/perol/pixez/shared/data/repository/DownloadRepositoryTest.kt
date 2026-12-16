@@ -19,6 +19,7 @@ import com.perol.pixez.shared.network.AppErrorKind
 import com.perol.pixez.shared.platform.DownloadNotificationSink
 import com.perol.pixez.shared.platform.DownloadNotifier
 import com.perol.pixez.shared.platform.getAppCacheDirectory
+import com.perol.pixez.shared.recoverInterruptedDownloadTasks
 import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.testutil.TempDirIllustSaver
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
@@ -1120,6 +1121,125 @@ class DownloadRepositoryTest {
             assertEquals(888101L, history.illustId)
             assertTrue(tempFileLeftovers().isEmpty(), "成功后不得残留下载临时文件")
         } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `成功历史暂时无法写入时启动对账恢复成功状态`() = runBlocking {
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_task_success BEFORE INSERT ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated completed history write failure'); END",
+            0,
+        )
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_task_success_update BEFORE UPDATE OF status ON task WHEN NEW.status = 2 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated completed history update failure'); END",
+            0,
+        )
+        val payload = byteArrayOf(13, 29, 47, 83)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val journalDirectory = File(tempDir, "download-completion-journal")
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            completionJournal = DownloadCompletionJournal(journalDirectory),
+            startupRecovery = CompletableDeferred(Unit),
+        )
+
+        try {
+            val task = repo.download(
+                illustWithUrl("https://i.pximg.net/history_recovery.jpg").copy(id = 888103L),
+                pageIndex = 0,
+            )
+            assertEquals(DownloadStatus.Success, task.status)
+            val saved = tempDir.walkTopDown()
+                .filter { it.isFile && it.name == "888103_p0.jpg" }
+                .firstOrNull()
+                ?: fail("成功结果必须对应已落盘的作品文件")
+            assertContentEquals(
+                payload,
+                saved.readBytes(),
+                "成功结果必须对应已落盘的作品文件",
+            )
+            assertEquals(DownloadStatus.Downloading, historyRepo.getAllTasks(10).single().status)
+            assertEquals(1, journalDirectory.listFiles()?.count { it.name.endsWith(".completion") } ?: 0)
+
+            driver.execute(null, "DROP TRIGGER reject_task_success", 0)
+            driver.execute(null, "DROP TRIGGER reject_task_success_update", 0)
+            recoverInterruptedDownloadTasks(
+                driver = driver,
+                historyRepository = historyRepo,
+                completionJournal = DownloadCompletionJournal(journalDirectory),
+            )
+
+            assertEquals(
+                DownloadStatus.Success,
+                historyRepo.getAllTasks(10).single().status,
+                "启动恢复应重放已落盘的成功结果，而不是将其误标为 Failed",
+            )
+            assertTrue(journalDirectory.listFiles().orEmpty().isEmpty(), "成功历史回写后应清理已消费日志")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `启动恢复未完成时新下载等待且不创建中断历史`() = runBlocking {
+        val recoveryReady = CompletableDeferred<Unit>()
+        val requestStarted = CompletableDeferred<Unit>()
+        val payload = byteArrayOf(5, 12, 21)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    requestStarted.complete(Unit)
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            completionJournal = null,
+            startupRecovery = recoveryReady,
+        )
+        val download = async {
+            repo.download(
+                illustWithUrl("https://i.pximg.net/startup_gate.jpg").copy(id = 888104L),
+                pageIndex = 0,
+            )
+        }
+
+        try {
+            assertEquals(null, withTimeoutOrNull(100) { requestStarted.await() })
+            assertTrue(historyRepo.getAllTasks(10).isEmpty(), "恢复结束前不得写入会被对账误伤的新任务")
+
+            recoveryReady.complete(Unit)
+
+            assertEquals(DownloadStatus.Success, withTimeout(5_000) { download.await() }.status)
+            assertTrue(requestStarted.isCompleted, "恢复结束后下载应正常开始")
+        } finally {
+            recoveryReady.complete(Unit)
             client.close()
         }
     }

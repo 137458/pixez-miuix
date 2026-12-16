@@ -12,6 +12,7 @@ import com.perol.pixez.shared.data.repository.AccountRepository
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.data.repository.BoardRepository
 import com.perol.pixez.shared.data.repository.BookmarkRepository
+import com.perol.pixez.shared.data.repository.DownloadCompletionJournal
 import com.perol.pixez.shared.data.repository.DownloadHistoryRepository
 import com.perol.pixez.shared.data.repository.DownloadRepository
 import com.perol.pixez.shared.data.repository.HistoryRepository
@@ -37,16 +38,20 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import com.perol.pixez.shared.network.createUpdateCheckClient
 import com.perol.pixez.shared.platform.AppUpdateDownloader
+import com.perol.pixez.shared.platform.downloadCompletionJournalDirectory
 import com.perol.pixez.shared.platform.installErrorLogAntilog
 import com.perol.pixez.shared.platform.languageCodeForNum
 import com.perol.pixez.shared.platform.isDebugBuild
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 应用级依赖容器。
@@ -200,6 +205,11 @@ class AppDependencies(
      * 应用级协程作用域：更新包下载必须活过弹窗与页面，因此挂在这里而不是 Compose scope。
      */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val downloadRecoveryReady = CompletableDeferred<Unit>()
+    private val downloadRecoveryStarted = AtomicBoolean(false)
+    private val downloadCompletionJournal by lazy {
+        DownloadCompletionJournal(downloadCompletionJournalDirectory())
+    }
 
     /**
      * 进程级更新下载器：弹窗与更新设置页共享同一份状态，关闭弹窗或退到后台都不中止。
@@ -362,6 +372,8 @@ class AppDependencies(
             saver = IllustSaver(),
             historyRepository = downloadHistoryRepository,
             settingsRepository = settingsRepository,
+            completionJournal = downloadCompletionJournal,
+            startupRecovery = downloadRecoveryReady,
         )
     }
 
@@ -375,15 +387,28 @@ class AppDependencies(
     /**
      * 应用启动预热：在后台异步对账中断的下载任务，再预热常用网络连接与 TLS 握手。
      *
-     * 对账放在最前面：上次进程被杀时残留的 Downloading 行必须先落到失败终态，
-     * 否则历史列表会永久显示「下载中」且无法重试。对账失败只记日志，不影响预热。
+     * 先重放已落盘文件对应的成功历史，再处理遗留 Downloading 行。下载入口会等这一步完成，
+     * 避免恢复过程把本进程新启动的下载误标为失败。
      */
     fun warmupAsync(scope: kotlinx.coroutines.CoroutineScope) {
-        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { reconcileInterruptedDownloadTasks(taskDriver) }
-                .onFailure { Napier.w("启动对账中断的下载任务失败", it) }
-            httpClient.warmup()
+        if (downloadRecoveryStarted.compareAndSet(false, true)) {
+            appScope.launch {
+                try {
+                    recoverInterruptedDownloadTasks(
+                        driver = taskDriver,
+                        historyRepository = downloadHistoryRepository,
+                        completionJournal = downloadCompletionJournal,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Napier.w("启动恢复下载历史失败；保留日志并跳过中断任务失败对账", e)
+                } finally {
+                    downloadRecoveryReady.complete(Unit)
+                }
+            }
         }
+        scope.launch(Dispatchers.Default) { httpClient.warmup() }
     }
 
     /**
@@ -391,6 +416,7 @@ class AppDependencies(
      */
     fun close() {
         runCatching { appScope.cancel() }
+        downloadRecoveryReady.complete(Unit)
         closeIfInitialized(httpClientLazy) { it.close() }
         closeIfInitialized(updateCheckClientLazy) { it.close() }
         closeIfInitialized(boardHttpClientLazy) { it.close() }
@@ -421,4 +447,36 @@ class AppDependencies(
  */
 internal fun reconcileInterruptedDownloadTasks(driver: SqlDriver) {
     TaskDatabase(driver).taskQueries.markInterrupted()
+}
+
+internal suspend fun recoverInterruptedDownloadTasks(
+    driver: SqlDriver,
+    historyRepository: DownloadHistoryRepository,
+    completionJournal: DownloadCompletionJournal,
+) {
+    val replayResult = completionJournal.replay(historyRepository)
+    if (replayResult.hasUnidentifiedTarget) return
+    reconcileInterruptedDownloadTasks(driver, replayResult.protectedIds)
+}
+
+internal fun reconcileInterruptedDownloadTasks(
+    driver: SqlDriver,
+    protectedIds: Set<Long>,
+) {
+    if (protectedIds.isEmpty()) {
+        reconcileInterruptedDownloadTasks(driver)
+        return
+    }
+    val queries = TaskDatabase(driver).taskQueries
+    queries.selectInterruptedIds().executeAsList()
+        .filterNot(protectedIds::contains)
+        .forEach { id ->
+            try {
+                queries.transaction { queries.markInterruptedById(id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Napier.w("启动对账更新下载任务失败，继续处理其他历史: id=$id", e)
+            }
+        }
 }

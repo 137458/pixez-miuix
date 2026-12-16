@@ -32,6 +32,8 @@ import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -64,7 +66,7 @@ class DownloadRetryInProgressException(val historyId: Long) :
  *
  * 提供单页 [download] 与多页 [downloadAllPages] 下载入口，支持 Android 16 实时动态胶囊通知。
  */
-class DownloadRepository(
+class DownloadRepository internal constructor(
     private val httpClient: HttpClient = HttpClient(),
     private val saver: IllustFileSaver = IllustSaver(),
     private val historyRepository: DownloadHistoryRepository? = null,
@@ -80,7 +82,35 @@ class DownloadRepository(
     private val safSaverFactory: (SafTreeUriStore) -> IllustFileSaver = { store ->
         SafIllustSaver(AndroidSafDocumentTree(), store)
     },
+    private val completionJournal: DownloadCompletionJournal?,
+    private val startupRecovery: Deferred<Unit>,
 ) {
+    constructor(
+        httpClient: HttpClient = HttpClient(),
+        saver: IllustFileSaver = IllustSaver(),
+        historyRepository: DownloadHistoryRepository? = null,
+        notifier: DownloadNotificationSink = DownloadNotifier(),
+        settingsRepository: SettingsRepository,
+        maxDownloadBytes: Long = DEFAULT_MAX_DOWNLOAD_BYTES,
+        nameEvaluator: JsNameEvaluator = WebViewJsNameEvaluator,
+        safTreePicker: SafTreePicker = AndroidSafTreePicker,
+        safSaverFactory: (SafTreeUriStore) -> IllustFileSaver = { store ->
+            SafIllustSaver(AndroidSafDocumentTree(), store)
+        },
+    ) : this(
+        httpClient = httpClient,
+        saver = saver,
+        historyRepository = historyRepository,
+        notifier = notifier,
+        settingsRepository = settingsRepository,
+        maxDownloadBytes = maxDownloadBytes,
+        nameEvaluator = nameEvaluator,
+        safTreePicker = safTreePicker,
+        safSaverFactory = safSaverFactory,
+        completionJournal = null,
+        startupRecovery = CompletableDeferred(Unit),
+    )
+
     /** SAF 目录授权状态：与设置页共用 `saf_tree_uri` 键。 */
     private val safTreeUriStore: SafTreeUriStore = SettingsSafTreeUriStore(settingsRepository)
 
@@ -547,6 +577,7 @@ class DownloadRepository(
         startWriteTolerant: Boolean,
         saveAction: suspend () -> String,
     ): TaskOutcome {
+        startupRecovery.await()
         val illustId = history.illustId
         val pendingTask = DownloadTask(
             illustId = illustId,
@@ -583,10 +614,26 @@ class DownloadRepository(
             val savedPath = saveAction()
             completedSavePath = savedPath
             val successTask = pendingTask.copy(status = DownloadStatus.Success)
-            if (historyId > 0) {
+            if (historyId > 0 && historyRepository != null) {
+                val completedHistory = history.copy(id = historyId, status = DownloadStatus.Success)
                 withContext(NonCancellable) {
+                    completionJournal?.let { journal ->
+                        suspendRunCatchingNonCancel {
+                            journal.recordCompletedTask(completedHistory)
+                        }.onFailure { journalError ->
+                            Napier.e("文件已保存但写入下载完成日志失败 historyId=$historyId", journalError)
+                        }
+                    }
                     suspendRunCatchingNonCancel {
-                        historyRepository?.saveTask(history.copy(id = historyId, status = DownloadStatus.Success))
+                        historyRepository.saveTask(completedHistory)
+                    }.onSuccess {
+                        completionJournal?.let { journal ->
+                            suspendRunCatchingNonCancel {
+                                journal.removeCompletedTask(historyId)
+                            }.onFailure { journalError ->
+                                Napier.e("下载成功历史已写入但清理完成日志失败 historyId=$historyId", journalError)
+                            }
+                        }
                     }.onFailure { saveError ->
                         Napier.e("文件已保存但回写下载成功历史失败 historyId=$historyId", saveError)
                     }
