@@ -51,6 +51,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -85,6 +87,7 @@ fun SpotlightCategory.labelFor(strings: AppStrings): String = when (this) {
  * 竞态守卫、翻页失败重试与触底阈值与其余列表页同源；分类切换保留各自列表与游标，
  * 首屏缓存命中直接 [PagedListState.restore]。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 fun SpotlightScreen(
     onArticleClick: (SpotlightArticle) -> Unit,
@@ -176,18 +179,24 @@ fun SpotlightScreen(
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding()),
                     topAppBarScrollBehavior = scrollBehavior,
                 ) {
+                    val gridPadding = PaddingValues(
+                        start = 16.dp,
+                        top = paddingValues.calculateTopPadding() + 12.dp,
+                        end = 16.dp,
+                        bottom = LocalBottomBarContentPadding.current,
+                    )
                     LazyVerticalStaggeredGrid(
                         columns = effectiveColumns,
                         state = currentGridState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            top = paddingValues.calculateTopPadding() + 12.dp,
-                            end = 16.dp,
-                            bottom = LocalBottomBarContentPadding.current,
-                        ),
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .verticalScrollBar(
+                                state = currentGridState,
+                                trackPadding = gridPadding,
+                                topAppBarScrollBehavior = scrollBehavior,
+                            ),
+                        contentPadding = gridPadding,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalItemSpacing = 12.dp,
                     ) {

@@ -38,6 +38,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Search
@@ -65,6 +67,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * @param contentPadding 由顶栏内边距换算列表内边距（默认原样透传）。
  * @param verticalArrangement 列表条目间距策略（默认不留额外间距）。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 internal fun <T> UserPagedListScreen(
     title: String,
@@ -179,14 +182,20 @@ internal fun <T> UserPagedListScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter,
                         ) {
+                            val listPadding = contentPadding(paddingValues)
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                                     .fillMaxWidth()
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                                contentPadding = contentPadding(paddingValues),
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .verticalScrollBar(
+                                        state = listState,
+                                        trackPadding = listPadding,
+                                        topAppBarScrollBehavior = scrollBehavior,
+                                    ),
+                                contentPadding = listPadding,
                                 verticalArrangement = verticalArrangement,
                             ) {
                                 items(

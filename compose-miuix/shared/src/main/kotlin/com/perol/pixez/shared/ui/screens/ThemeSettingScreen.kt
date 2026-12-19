@@ -386,6 +386,7 @@ fun ThemeSettingScreen(
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight(),
                 trackPadding = paddingValues,
+                topAppBarScrollBehavior = scrollBehavior,
             )
         }
 

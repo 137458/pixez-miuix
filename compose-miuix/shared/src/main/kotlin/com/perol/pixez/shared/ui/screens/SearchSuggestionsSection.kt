@@ -8,11 +8,9 @@
 
 package com.perol.pixez.shared.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,18 +22,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.TrendTag
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
@@ -86,26 +86,21 @@ internal fun SearchSuggestions(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
+                    val idTitleColor = BasicComponentDefaults.titleColor(MiuixTheme.colorScheme.primary)
                     if (queryTarget !is SearchQueryTarget.UserId) {
-                        Text(
-                            text = "${strings.copyTextChipIllustId}: ${queryTarget.id}",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onIllustIdClick(queryTarget.id) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.primary,
+                        BasicComponent(
+                            title = "${strings.copyTextChipIllustId}: ${queryTarget.id}",
+                            titleColor = idTitleColor,
+                            role = Role.Button,
+                            onClick = { onIllustIdClick(queryTarget.id) },
                         )
                     }
                     if (queryTarget !is SearchQueryTarget.IllustId) {
-                        Text(
-                            text = "${strings.copyTextChipUserId}: ${queryTarget.id}",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onUserIdClick(queryTarget.id) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.primary,
+                        BasicComponent(
+                            title = "${strings.copyTextChipUserId}: ${queryTarget.id}",
+                            titleColor = idTitleColor,
+                            role = Role.Button,
+                            onClick = { onUserIdClick(queryTarget.id) },
                         )
                     }
                 }
@@ -140,13 +135,10 @@ internal fun SearchSuggestions(
                         .padding(horizontal = 12.dp),
                 ) {
                     trendTags.forEach { tag ->
-                        Text(
-                            text = tag.translatedName ?: tag.tag,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onTagClick(tag.tag) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            style = MiuixTheme.textStyles.body1,
+                        BasicComponent(
+                            title = tag.translatedName ?: tag.tag,
+                            role = Role.Button,
+                            onClick = { onTagClick(tag.tag) },
                         )
                     }
                 }
@@ -165,30 +157,20 @@ internal fun SearchSuggestions(
                         .padding(horizontal = 12.dp),
                 ) {
                     searchHistory.forEach { history ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = history,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onTagClick(history) }
-                                    .padding(end = 8.dp),
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            IconButton(
-                                onClick = { onHistoryRemove(history) },
-                            ) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                                    contentDescription = strings.btnDelete,
-                                )
-                            }
-                        }
+                        BasicComponent(
+                            title = history,
+                            role = Role.Button,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            onClick = { onTagClick(history) },
+                            endActions = {
+                                IconButton(onClick = { onHistoryRemove(history) }) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                        contentDescription = strings.btnDelete,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -211,6 +193,7 @@ internal fun SearchSuggestions(
             .align(Alignment.CenterEnd)
             .fillMaxHeight(),
         trackPadding = effectiveContentPadding,
+        topAppBarScrollBehavior = scrollBehavior,
     )
 }
 }

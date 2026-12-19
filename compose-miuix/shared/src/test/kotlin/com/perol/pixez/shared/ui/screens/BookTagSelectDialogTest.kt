@@ -187,7 +187,10 @@ class BookTagSelectDialogTest {
         val dialog = locateSharedSourceFile("ui/screens/BookTagSelectDialog.kt").readText()
 
         assertTrue(dialog.contains("MiuixBookTagSelectDialog"), "MIUIX 弹窗组件必须存在")
-        assertTrue(dialog.contains("import top.yukonga.miuix.kmp.basic.Checkbox"), "多选行必须用 MIUIX Checkbox")
+        assertTrue(dialog.contains("import top.yukonga.miuix.kmp.preference.CheckboxPreference"), "多选行必须用 MIUIX CheckboxPreference")
+        assertTrue(dialog.contains("CheckboxPreference("), "每个收藏标签应由整行复选控件呈现")
+        assertTrue(dialog.contains("checked = tag in selected"), "复选状态必须跟随当前选中的标签")
+        assertTrue(dialog.contains("onConfirm(tags.filter { it in selected })"), "确认时必须按原列表顺序提交选中项")
         assertTrue(dialog.contains("GlassDialog("), "MIUIX 弹窗必须走 GlassDialog")
         assertTrue(dialog.contains("strings.settingBookTags"), "标题必须复用 strings.settingBookTags")
         assertTrue(dialog.contains("strings.cancel"), "取消按钮必须复用 strings.cancel")

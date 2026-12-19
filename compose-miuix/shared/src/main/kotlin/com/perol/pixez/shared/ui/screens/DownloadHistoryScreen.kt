@@ -170,9 +170,9 @@ fun DownloadHistoryScreen(
                                     adapter = rememberScrollBarAdapter(listState),
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
-                                        .fillMaxHeight()
-                                        .padding(paddingValues),
+                                        .fillMaxHeight(),
                                     trackPadding = paddingValues,
+                                    topAppBarScrollBehavior = scrollBehavior,
                                 )
                             }
                         }

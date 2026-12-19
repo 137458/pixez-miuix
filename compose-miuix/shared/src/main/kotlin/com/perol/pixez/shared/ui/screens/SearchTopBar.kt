@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,9 +36,11 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.mirrorInRtl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.IconButtonDefaults
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SearchBar
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -46,7 +49,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Clear
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -140,14 +142,11 @@ internal fun SearchInputBar(
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (query.isNotEmpty()) {
-                                IconButton(
+                                SearchClearButton(
                                     onClick = { onQueryChange("") },
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
-                                        contentDescription = strings.actionClear,
-                                    )
-                                }
+                                    modifier = Modifier.size(IconButtonDefaults.MinWidth, IconButtonDefaults.MinHeight),
+                                    contentDescription = strings.actionClear,
+                                )
                             }
                             IconButton(
                                 onClick = onSauceNao,

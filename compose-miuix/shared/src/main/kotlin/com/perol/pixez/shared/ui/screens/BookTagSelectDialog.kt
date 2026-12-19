@@ -1,29 +1,23 @@
 package com.perol.pixez.shared.ui.screens
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.components.GlassDialogDualButtons
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
 
 /** 弹窗内标签列表的最大高度（dp）：标签较多时在弹窗内滚动，不撑破弹窗。 */
 private const val BOOK_TAG_SELECT_LIST_MAX_HEIGHT_DP = 320
@@ -63,25 +57,14 @@ internal fun MiuixBookTagSelectDialog(
                 key = { tags[it] },
             ) { index ->
                 val tag = tags[index]
-                val checked = tag in selected
-                val toggle = { selected = if (checked) selected - tag else selected + tag }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = toggle)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        state = if (checked) ToggleableState.On else ToggleableState.Off,
-                        onClick = toggle,
-                    )
-                    Text(
-                        text = tag,
-                        style = MiuixTheme.textStyles.body2,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
+                CheckboxPreference(
+                    title = tag,
+                    checked = tag in selected,
+                    onCheckedChange = { checked ->
+                        selected = if (checked) selected + tag else selected - tag
+                    },
+                    insideMargin = PaddingValues(vertical = 4.dp),
+                )
             }
         }
         Spacer(modifier = Modifier.height(12.dp))

@@ -339,6 +339,7 @@ internal fun IllustTabBody(
         topAppBarScrollBehavior = scrollBehavior,
     ) {
         IllustStaggeredGrid(
+            topAppBarScrollBehavior = scrollBehavior,
             illusts = if (isListContent) illusts.orEmpty() else emptyList(),
             onIllustClick = onIllustClick,
             state = gridState,

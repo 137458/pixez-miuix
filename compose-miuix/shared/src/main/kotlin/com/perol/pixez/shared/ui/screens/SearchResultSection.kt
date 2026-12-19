@@ -170,6 +170,7 @@ internal fun SearchIllustResultGrid(
                 }
             } else {
                 IllustStaggeredGrid(
+                    topAppBarScrollBehavior = scrollBehavior,
                     illusts = filteredIllusts,
                     onIllustClick = onIllustClick,
                     state = gridState,
@@ -407,6 +408,7 @@ private fun <T> SearchPagedListColumn(
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight(),
                         trackPadding = effectiveContentPadding,
+                        topAppBarScrollBehavior = scrollBehavior,
                     )
                 }
             }

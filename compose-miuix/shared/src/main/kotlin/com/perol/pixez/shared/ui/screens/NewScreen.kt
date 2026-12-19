@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
-import com.perol.pixez.shared.ui.components.LiquidFilterBar
 import com.perol.pixez.shared.ui.components.IllustStaggeredGrid
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
@@ -63,6 +62,9 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -175,14 +177,15 @@ fun NewScreen(
                             backdrop = backdrop,
                         )
                         if (feed.isLoggedIn == true && feed.selectedMainTab == 0) {
-                            LiquidFilterBar(
-                                items = NewFeedRestrict.entries,
-                                selectedItem = currentRestrict,
-                                onItemSelected = feed.onRestrictSelected,
-                                labelProvider = { it.label(strings) },
+                            MiuixGlassTabRow(
+                                tabs = remember(strings) { NewFeedRestrict.entries.map { it.label(strings) } },
+                                selectedTabIndex = currentRestrict.ordinal,
+                                onTabSelected = { index ->
+                                    val next = NewFeedRestrict.entries[index]
+                                    if (currentRestrict != next) feed.onRestrictSelected(next)
+                                },
                                 backdrop = backdrop,
-                                isScrollable = false,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
                         }
                     }
@@ -246,6 +249,7 @@ fun NewScreen(
                                         topAppBarScrollBehavior = scrollBehavior,
                                     ) {
                                         WatchlistSeriesList(
+                                            scrollBehavior = scrollBehavior,
                                             series = currentSeries,
                                             state = feed.watchlistListState,
                                             onSeriesClick = onSeriesClick,
@@ -300,6 +304,7 @@ fun NewScreen(
                                         topAppBarScrollBehavior = scrollBehavior,
                                     ) {
                                         IllustStaggeredGrid(
+                                            topAppBarScrollBehavior = scrollBehavior,
                                             illusts = currentIllusts,
                                             state = feed.gridState,
                                             onIllustClick = onIllustClick,
@@ -371,8 +376,10 @@ fun NewScreen(
 /**
  * 追更列表：系列卡片纵向排布 + 触底分页尾部指示。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 private fun WatchlistSeriesList(
+    scrollBehavior: ScrollBehavior,
     series: List<MangaSeries>,
     state: androidx.compose.foundation.lazy.LazyListState,
     onSeriesClick: (Long) -> Unit,
@@ -402,7 +409,11 @@ private fun WatchlistSeriesList(
 
     LazyColumn(
         state = state,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().verticalScrollBar(
+            state = state,
+            trackPadding = contentPadding,
+            topAppBarScrollBehavior = scrollBehavior,
+        ),
         contentPadding = contentPadding,
     ) {
         items(

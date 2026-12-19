@@ -50,6 +50,8 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import androidx.compose.foundation.lazy.rememberLazyListState
 import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.background
@@ -57,6 +59,7 @@ import androidx.compose.foundation.background
 /**
  * 推荐用户列表页：支持触底自动流式加载与下拉刷新。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 fun RecomUserScreen(
     onBack: () -> Unit,
@@ -171,7 +174,12 @@ fun RecomUserScreen(
                                             .fillMaxHeight()
                                             .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                                             .fillMaxWidth()
-                                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                            .verticalScrollBar(
+                                                state = listState,
+                                                trackPadding = paddingValues,
+                                                topAppBarScrollBehavior = scrollBehavior,
+                                            ),
                                         contentPadding = paddingValues,
                                     ) {
                                         items(

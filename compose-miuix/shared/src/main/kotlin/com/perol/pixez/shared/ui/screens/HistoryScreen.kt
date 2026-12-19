@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import com.perol.pixez.shared.ui.AppConstants
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -71,8 +72,10 @@ import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
@@ -244,6 +247,7 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) { contentModifier ->
                             HistoryGrid(
+                                scrollBehavior = scrollBehavior,
                                 items = filteredItems,
                                 modifier = contentModifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                                 onIllustClick = onIllustClick,
@@ -259,6 +263,7 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) { contentModifier ->
                             NovelHistoryList(
+                                scrollBehavior = scrollBehavior,
                                 items = filteredNovelItems,
                                 modifier = contentModifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                                 onNovelClick = onNovelClick,
@@ -395,22 +400,31 @@ private fun HistoryTabContent(
 /**
  * 历史记录瀑布流网格，复用 LazyVerticalStaggeredGrid 保持与首页一致的网格体验。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 private fun HistoryGrid(
+    scrollBehavior: ScrollBehavior,
     items: List<HistoryItem>,
     onIllustClick: (Long) -> Unit,
     onLongClick: (HistoryItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val gridState = rememberLazyStaggeredGridState()
+    val gridPadding = PaddingValues(
+        start = 8.dp,
+        top = 8.dp,
+        end = 8.dp,
+        bottom = LocalBottomBarContentPadding.current,
+    )
     LazyVerticalStaggeredGrid(
+        state = gridState,
         columns = StaggeredGridCells.Adaptive(AppConstants.Layout.GRID_CARD_MIN_WIDTH_DP.dp),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 8.dp,
-            top = 8.dp,
-            end = 8.dp,
-            bottom = LocalBottomBarContentPadding.current,
+        modifier = modifier.fillMaxSize().verticalScrollBar(
+            state = gridState,
+            trackPadding = gridPadding,
+            topAppBarScrollBehavior = scrollBehavior,
         ),
+        contentPadding = gridPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalItemSpacing = 8.dp,
     ) {
@@ -497,6 +511,7 @@ private fun HistoryCard(
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
 private fun NovelHistoryList(
+    scrollBehavior: ScrollBehavior,
     items: List<NovelHistoryItem>,
     onNovelClick: (Long) -> Unit,
     onLongClick: (NovelHistoryItem) -> Unit,
@@ -536,6 +551,7 @@ private fun NovelHistoryList(
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight(),
             trackPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding),
+            topAppBarScrollBehavior = scrollBehavior,
         )
     }
 }

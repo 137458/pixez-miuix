@@ -312,6 +312,7 @@ fun CommentsScreen(
                                     .align(Alignment.CenterEnd)
                                     .fillMaxHeight(),
                                 trackPadding = paddingValues,
+                                topAppBarScrollBehavior = scrollBehavior,
                             )
                         }
                     }

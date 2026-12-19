@@ -82,6 +82,8 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -91,6 +93,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 官方 Miuix / HyperOS 视觉规范系统与应用更新页。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 fun UpdateSettingScreen(
     onBack: () -> Unit,
@@ -222,7 +225,12 @@ fun UpdateSettingScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
-                    .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+                    .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                    .verticalScrollBar(
+                        state = lazyListState,
+                        trackPadding = innerPadding,
+                        topAppBarScrollBehavior = topAppBarScrollBehavior,
+                    ),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding(),
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,

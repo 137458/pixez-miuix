@@ -432,6 +432,7 @@ fun SettingsScreen(
             .align(Alignment.CenterEnd)
             .fillMaxHeight(),
         trackPadding = paddingValues,
+        topAppBarScrollBehavior = scrollBehavior,
     )
 }
 }

@@ -234,6 +234,7 @@ fun IllustSeriesScreen(
                             topAppBarScrollBehavior = scrollBehavior,
                         ) {
                             IllustStaggeredGrid(
+                                topAppBarScrollBehavior = scrollBehavior,
                                 illusts = currentIllusts,
                                 onIllustClick = onIllustClick,
                                 state = gridState,

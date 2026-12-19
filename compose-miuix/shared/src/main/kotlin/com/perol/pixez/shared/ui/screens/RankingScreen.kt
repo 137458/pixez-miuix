@@ -180,6 +180,7 @@ fun RankingScreen(
                             topAppBarScrollBehavior = scrollBehavior,
                         ) {
                             IllustStaggeredGrid(
+                                topAppBarScrollBehavior = scrollBehavior,
                                 illusts = currentIllusts,
                                 onIllustClick = onIllustClick,
                                 modifier = Modifier

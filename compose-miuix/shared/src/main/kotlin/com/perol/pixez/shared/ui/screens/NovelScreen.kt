@@ -1,20 +1,16 @@
 package com.perol.pixez.shared.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,12 +20,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.appendDistinct
 import com.perol.pixez.shared.data.repository.NovelRankingMode
@@ -38,8 +30,8 @@ import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
 import com.perol.pixez.shared.ui.components.LoadingPlaceholder
-import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
+import com.perol.pixez.shared.ui.components.MiuixGlassTabRowInContent
 import com.perol.pixez.shared.ui.components.NovelCard
 import com.perol.pixez.shared.ui.components.PagingFooterAppearance
 import com.perol.pixez.shared.ui.components.PagingLoadMoreFooter
@@ -47,6 +39,7 @@ import com.perol.pixez.shared.ui.components.blurBackdropSource
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.rememberPagingPreload
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
 import com.perol.pixez.shared.ui.state.NovelBrowsePageState
 import com.perol.pixez.shared.ui.state.NovelBrowseTab
 import com.perol.pixez.shared.ui.state.PagedListPage
@@ -55,19 +48,20 @@ import com.perol.pixez.shared.ui.state.PagingFooterPhase
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 小说浏览页：提供推荐与排行榜两类作品流，
  * 遵循 Xiaomi HyperOS / MIUIX 规范，支持多榜单切换、平滑滚动、自适应分页拉取与阅读器跳转；
  * 状态容器 [pageState] 挂在导航栈 InstanceKeeper 上，切 Tab 或从阅读器返回不重拉首屏。
  */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 fun NovelScreen(
     onBack: () -> Unit,
@@ -181,59 +175,31 @@ fun NovelScreen(
                 .blurBackdropSource(backdrop),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // 顶部分类切换：主 Tab 等宽铺满一行；榜单周期单独成行，长文案语言下不再挤压溢出。
-                Row(
+                MiuixGlassTabRowInContent(
+                    tabs = remember(strings) { listOf(strings.novelRecommend, strings.novelRanking) },
+                    selectedTabIndex = currentTab.ordinal,
+                    onTabSelected = { index ->
+                        val next = NovelBrowseTab.entries[index]
+                        if (currentTab != next) pageState.currentTab = next
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .transitionTopBarOccluder(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    NovelTabChip(
-                        title = strings.novelRecommend,
-                        selected = currentTab == NovelBrowseTab.Recommend,
-                        onClick = {
-                            if (currentTab != NovelBrowseTab.Recommend) {
-                                pageState.currentTab = NovelBrowseTab.Recommend
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                )
 
-                    NovelTabChip(
-                        title = strings.novelRanking,
-                        selected = currentTab == NovelBrowseTab.Ranking,
-                        onClick = {
-                            if (currentTab != NovelBrowseTab.Ranking) {
-                                pageState.currentTab = NovelBrowseTab.Ranking
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                // 榜单周期：仅排行 Tab 出现，日 / 周两段等宽，与主 Tab 分行互不挤压。
+                // 日榜和周榜在 NovelRankingMode 中不相邻，按页面支持的周期映射索引。
                 AnimatedVisibility(visible = currentTab == NovelBrowseTab.Ranking) {
-                    Row(
+                    val modes = remember { listOf(NovelRankingMode.Day, NovelRankingMode.Week) }
+                    MiuixGlassTabRowInContent(
+                        tabs = remember(strings) { listOf(strings.rankingDay, strings.rankingWeek) },
+                        selectedTabIndex = modes.indexOf(rankingMode).coerceAtLeast(0),
+                        onTabSelected = { index -> pageState.rankingMode = modes[index] },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
                             .transitionTopBarOccluder(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        NovelSubModeChip(
-                            title = strings.rankingDay,
-                            selected = rankingMode == NovelRankingMode.Day,
-                            onClick = { pageState.rankingMode = NovelRankingMode.Day },
-                            modifier = Modifier.weight(1f),
-                        )
-                        NovelSubModeChip(
-                            title = strings.rankingWeek,
-                            selected = rankingMode == NovelRankingMode.Week,
-                            onClick = { pageState.rankingMode = NovelRankingMode.Week },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    )
                 }
 
                 // 内容区：加载 / 失败 / 空 / 列表展示
@@ -256,17 +222,23 @@ fun NovelScreen(
                     }
                     else -> {
                         val novelList = pagedList.items.orEmpty()
+                        val listPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = LocalBottomBarContentPadding.current,
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 8.dp,
-                                bottom = LocalBottomBarContentPadding.current,
-                            ),
+                                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                .verticalScrollBar(
+                                    state = listState,
+                                    trackPadding = listPadding,
+                                    topAppBarScrollBehavior = scrollBehavior,
+                                ),
+                            contentPadding = listPadding,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             itemsIndexed(
@@ -297,59 +269,5 @@ fun NovelScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NovelTabChip(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer
-    val textColor = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(100.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = textColor,
-        )
-    }
-}
-
-@Composable
-private fun NovelSubModeChip(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent
-    val textColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = textColor,
-        )
     }
 }

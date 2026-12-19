@@ -27,7 +27,9 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.state.PagingFooterPhase
 import com.perol.pixez.shared.ui.state.PagingFooterState
 import com.perol.pixez.shared.ui.state.shouldPreloadMore
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
+import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -43,6 +45,7 @@ fun IllustStaggeredGrid(
     onIllustClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     state: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    topAppBarScrollBehavior: ScrollBehavior? = null,
     columns: StaggeredGridCells? = null,
     header: (@Composable () -> Unit)? = null,
     // 首屏三态内聚进网格：切换筛选或子页签时不销毁容器与 header，保留 TabRow 首次切换动画。
@@ -186,11 +189,12 @@ fun IllustStaggeredGrid(
     }
 
         VerticalScrollBar(
-            adapter = rememberStaggeredGridScrollBarAdapter(state),
+            adapter = rememberScrollBarAdapter(state),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight(),
             trackPadding = effectiveContentPadding,
+            topAppBarScrollBehavior = topAppBarScrollBehavior,
         )
     }
 }

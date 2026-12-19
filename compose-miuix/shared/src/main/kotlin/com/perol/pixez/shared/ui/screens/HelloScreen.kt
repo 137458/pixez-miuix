@@ -204,6 +204,7 @@ fun HelloScreen(
                             topAppBarScrollBehavior = scrollBehavior,
                         ) {
                             IllustStaggeredGrid(
+                                topAppBarScrollBehavior = scrollBehavior,
                                 illusts = currentIllusts,
                                 state = gridState,
                                 onIllustClick = onIllustClick,
