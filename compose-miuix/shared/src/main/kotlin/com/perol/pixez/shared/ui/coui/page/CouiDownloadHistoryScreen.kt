@@ -42,7 +42,7 @@ import com.perol.pixez.shared.data.model.DownloadStatus
 import com.perol.pixez.shared.data.model.DownloadTaskHistory
 import com.perol.pixez.shared.ui.LocalDownloadHistoryRepository
 import com.perol.pixez.shared.ui.components.LocalToastSink
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
@@ -234,7 +234,7 @@ private fun CouiDownloadHistoryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PixivAsyncImage(
+        CouiListImage(
             model = task.medium,
             contentDescription = task.title,
             contentScale = ContentScale.Crop,

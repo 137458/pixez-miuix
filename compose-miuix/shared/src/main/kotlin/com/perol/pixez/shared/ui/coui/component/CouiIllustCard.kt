@@ -178,7 +178,7 @@ internal fun CouiIllustCard(
                     )
                 }
             } else {
-                PixivAsyncImage(
+                CouiListImage(
                     model = previewUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

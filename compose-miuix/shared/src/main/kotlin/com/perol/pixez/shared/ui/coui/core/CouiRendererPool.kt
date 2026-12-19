@@ -61,6 +61,18 @@ internal object CouiFloatingRendererPool {
     }
 }
 
+/** `NavigationBar` composes three floating surfaces and requires a renderer created with surfaceCount=3. */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+internal object CouiNavigationRendererPool {
+    private val pool = BoundedObjectPool(maxSize = 2) { CouiFloatingRenderer() }
+
+    fun acquire(): CouiFloatingRenderer? = runCatching { pool.acquire() }.getOrNull()
+
+    fun release(renderer: CouiFloatingRenderer) {
+        pool.release(renderer)
+    }
+}
+
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
 internal fun rememberPooledCouiFloatingRenderer(enabled: Boolean = true): CouiFloatingRenderer? {
@@ -108,4 +120,20 @@ internal fun rememberPooledCouiFloatingRenderers(count: Int): List<CouiFloatingR
         }
     }
     return renderers
+}
+
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+@Composable
+internal fun rememberPooledCouiNavigationRenderer(enabled: Boolean = true): CouiFloatingRenderer? {
+    val renderer = remember(enabled) {
+        if (enabled) CouiNavigationRendererPool.acquire() else null
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            if (renderer != null) {
+                CouiNavigationRendererPool.release(renderer)
+            }
+        }
+    }
+    return renderer
 }

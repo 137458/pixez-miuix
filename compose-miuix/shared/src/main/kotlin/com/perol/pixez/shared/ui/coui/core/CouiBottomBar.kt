@@ -235,14 +235,21 @@ internal fun CouiBottomBar(
 ) {
     if (items.isEmpty()) return
     // 优先复用可见一级页已经录制的正文采样源，避免为浮动底栏再挂一整页离屏录制层。
-    val backdrop = LocalCouiPageBackdropHolder.current.backdrop ?: LocalCouiFloatingBackdrop.current
+    val backdrop = if (isFloating) {
+        LocalCouiPageBackdropHolder.current.backdrop ?: LocalCouiFloatingBackdrop.current
+    } else {
+        null
+    }
     val safeIndex = selectedIndex.coerceIn(0, items.lastIndex)
-    val renderer = remember {
-        if (Build.VERSION.SDK_INT >= COUI_NAVIGATION_BAR_MIN_SDK) {
-            runCatching { CouiFloatingRenderer() }.getOrNull()
-        } else {
-            null
-        }
+    // NavigationBar 包含三块浮动材质，必须借用 surfaceCount=3 的专用 renderer。
+    val renderer = if (
+        Build.VERSION.SDK_INT >= COUI_NAVIGATION_BAR_MIN_SDK &&
+        isFloating &&
+        backdrop != null
+    ) {
+        rememberPooledCouiNavigationRenderer()
+    } else {
+        null
     }
     // 底栏直接挂在根层、在页面骨架之外：系统级转场位图垫底色需改为 COUI 表面色。
     CompositionLocalProvider(LocalSystemCardBackgroundColor provides CouiTheme.colorScheme.surface) {
@@ -510,6 +517,7 @@ private fun CouiOfficialNavigationBar(
                 items = navItems,
                 selectedIndex = selectedIndex,
                 showSelectionIndicator = true,
+                hapticFeedbackEnabled = true,
                 visible = visible,
                 leftAction = leftAccessory?.toNavigationBarAction(
                     handle = leftHandle,

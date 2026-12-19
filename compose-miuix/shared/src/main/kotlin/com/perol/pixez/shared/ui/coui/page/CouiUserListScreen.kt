@@ -41,7 +41,7 @@ import com.perol.pixez.shared.data.model.appendDistinct
 import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.model.isR18
 import com.perol.pixez.shared.data.model.UserPreview
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.components.rememberPagingPreload
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
@@ -253,7 +253,7 @@ internal fun CouiUserPreviewRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PixivAsyncImage(
+        CouiListImage(
             model = preview.user.profileImageUrls.medium,
             contentDescription = preview.user.name,
             contentScale = ContentScale.Crop,
@@ -279,7 +279,7 @@ internal fun CouiUserPreviewRow(
             )
         }
         displayIllusts.forEach { illust ->
-            PixivAsyncImage(
+            CouiListImage(
                 model = illust.imageUrls.squareMedium,
                 contentDescription = illust.title,
                 contentScale = ContentScale.Crop,

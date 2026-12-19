@@ -64,7 +64,7 @@ import com.perol.pixez.shared.ui.LocalNovelHistoryRepository
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
 import com.perol.pixez.shared.ui.navigation.animation.novelTransitionBounds
 import com.perol.pixez.shared.ui.components.LocalToastSink
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.components.rememberIllustGridColumns
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
@@ -500,7 +500,7 @@ private fun CouiHistoryIllustCard(
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f),
         ) {
-            PixivAsyncImage(
+            CouiListImage(
                 model = item.pictureUrl,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
@@ -637,7 +637,7 @@ private fun CouiHistoryNovelRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PixivAsyncImage(
+        CouiListImage(
             model = item.pictureUrl,
             contentDescription = item.title,
             contentScale = ContentScale.Crop,

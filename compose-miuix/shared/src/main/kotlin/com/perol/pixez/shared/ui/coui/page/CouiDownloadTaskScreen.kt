@@ -65,7 +65,7 @@ import com.perol.pixez.shared.ui.LocalDownloadRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.actionFailureToast
@@ -391,7 +391,7 @@ private fun CouiDownloadTaskRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            PixivAsyncImage(
+            CouiListImage(
                 model = task.medium,
                 contentDescription = task.title,
                 contentScale = ContentScale.Crop,

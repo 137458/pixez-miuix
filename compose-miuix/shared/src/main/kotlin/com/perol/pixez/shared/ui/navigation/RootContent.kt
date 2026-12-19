@@ -205,6 +205,7 @@ fun RootContent(
             isAmoled = themeSettings.isAmoled,
             useDynamicColor = themeSettings.useDynamicColor,
             seedColor = themeSettings.seedColor,
+            useFloatingBottomBar = settingsRepository.useFloatingBottomBar,
         ) {
         // 仓储通道统一由 RepositoryRegistry 展开（nav3/DN14）：组合根不再逐条 provides 仓储 Local，
         // 新增仓储只需改 AppDependencies 字段 / Registry 字段 / ui.LocalRepositories.kt 的 provide 一行。

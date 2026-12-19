@@ -58,6 +58,22 @@ private const val ORIGINAL_SIZE_CACHE_KEY_SUFFIX = "#original_size"
 internal const val SILENT_ERROR_MAX_RETRIES = 1
 
 /**
+ * 统一图片交叉淡入时长决策，允许高频列表调用方关闭额外的双层合成。
+ *
+ * 缩略图占位和内存缓存同步重绑本来就不需要淡入；调用方传入 0 时也明确表示直接切换，
+ * 适用于 COUI 瀑布流这种滚动中同时出现多个新卡片的场景。
+ */
+internal fun resolvePixivImageCrossfadeMillis(
+    requestedMillis: Int,
+    hasThumbnail: Boolean,
+    memoryCacheCommitCount: Int,
+): Int = if (hasThumbnail || memoryCacheCommitCount > 0) {
+    0
+} else {
+    requestedMillis.coerceAtLeast(0)
+}
+
+/**
  * 判断图片地址是否来自 Pixivision 站点。
  *
  * 该站点的图片带防盗链，必须换用 Pixivision 的 Referer，否则一律 403；
@@ -157,6 +173,7 @@ fun PixivAsyncImage(
     contentScale: ContentScale = ContentScale.Fit,
     thumbnailUrl: Any? = null,
     loadOriginalSize: Boolean = false,
+    crossfadeMillis: Int = 200,
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
     onLoading: (() -> Unit)? = null,
     onSuccess: (() -> Unit)? = null,
@@ -233,10 +250,15 @@ fun PixivAsyncImage(
                 // 已有同幅缩略图占位或执行 MEMORY_CACHE 同步重绑时禁用 crossfade：
                 // CrossfadePainter 默认同时将旧图淡出（alpha = 1 - t）与新图淡入（alpha = t），
                 // 中点合成不透明度仅 0.75，会导致详情页大图加载完成或重绑时透出 25% 浅色底板闪白。
-                if (hasThumbnail || memoryCacheCommitCount > 0) {
+                val effectiveCrossfadeMillis = resolvePixivImageCrossfadeMillis(
+                    requestedMillis = crossfadeMillis,
+                    hasThumbnail = hasThumbnail,
+                    memoryCacheCommitCount = memoryCacheCommitCount,
+                )
+                if (effectiveCrossfadeMillis <= 0) {
                     crossfade(false)
                 } else {
-                    crossfade(200)
+                    crossfade(effectiveCrossfadeMillis)
                 }
             }
             .build()

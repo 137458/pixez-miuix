@@ -11,6 +11,7 @@ import com.perol.pixez.shared.network.RobustDohDns
 import com.perol.pixez.shared.testutil.InMemorySettings
 import com.perol.pixez.shared.ui.components.buildIllustCopyInfo
 import com.perol.pixez.shared.ui.coui.core.resolveCouiEffectiveFloatingBottomBar
+import com.perol.pixez.shared.ui.coui.component.shouldCreateCouiFloatingBackdrop
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.RootComponent
 import com.perol.pixez.shared.ui.screens.starAfterSaveIfNeeded
@@ -32,6 +33,13 @@ import kotlin.test.assertTrue
  * 审查并守护 COUI 皮肤下各项设置实际生效链路，避免“界面可点可写但业务层不消费”。
  */
 class CouiSettingsEffectivenessTest {
+
+    @Test
+    fun `COUI floating backdrop is created only when the official floating bar can be used`() {
+        assertTrue(shouldCreateCouiFloatingBackdrop(sdkInt = 34, useFloatingBottomBar = true))
+        assertFalse(shouldCreateCouiFloatingBackdrop(sdkInt = 33, useFloatingBottomBar = true))
+        assertFalse(shouldCreateCouiFloatingBackdrop(sdkInt = 34, useFloatingBottomBar = false))
+    }
 
     @Test
     fun `SettingsRepository preserves crossCount and hCrossCount across 2 to 6`() {

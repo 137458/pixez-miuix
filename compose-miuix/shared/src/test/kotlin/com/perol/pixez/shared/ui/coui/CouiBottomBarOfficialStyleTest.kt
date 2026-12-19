@@ -127,11 +127,36 @@ class CouiBottomBarOfficialStyleTest {
         val source = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
         assertTrue(source.contains("NavigationBar("))
         assertTrue(source.contains("CouiNavigationItem("))
-        assertTrue(source.contains("CouiFloatingRenderer()"))
+        assertTrue(source.contains("rememberPooledCouiNavigationRenderer("))
+        assertFalse(source.contains("rememberPooledCouiFloatingRenderer()"))
         assertFalse(source.contains("couiFloatingSurface"))
         assertFalse(source.contains("CouiFloatingRenderer.standalone()"))
         assertFalse(source.contains("androidx.compose.material3"))
         assertFalse(source.contains("top.yukonga.miuix"))
+    }
+
+    @Test
+    fun `CouiBottomBar does not warm a floating renderer for docked mode`() {
+        val source = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
+        assertTrue(
+            source.contains("isFloating &&") &&
+                source.contains("rememberPooledCouiNavigationRenderer()"),
+            "贴底栏模式不应创建 COUI 浮动材质的 renderer",
+        )
+    }
+
+    @Test
+    fun `floating navigation bar uses a three surface renderer pool`() {
+        val poolSource = locateSharedSourceFile("ui/coui/core/CouiRendererPool.kt").readText()
+        val barSource = locateSharedSourceFile("ui/coui/core/CouiBottomBar.kt").readText()
+
+        assertTrue(
+            poolSource.contains("BoundedObjectPool(maxSize = 2) { CouiFloatingRenderer() }") &&
+                poolSource.contains("rememberPooledCouiNavigationRenderer("),
+            "COUI NavigationBar requires a renderer with surfaceCount=3",
+        )
+        assertTrue(barSource.contains("rememberPooledCouiNavigationRenderer()"))
+        assertFalse(barSource.contains("rememberPooledCouiFloatingRenderer()"))
     }
 
     @Test

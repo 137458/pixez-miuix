@@ -47,7 +47,7 @@ import com.perol.pixez.shared.data.model.appendDistinct
 import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.model.Novel
 import com.perol.pixez.shared.ui.LocalSettingsRepository
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiLoadMoreFooter
@@ -257,7 +257,7 @@ internal fun CouiNovelCard(
                 .aspectRatio(0.75f)
                 .clip(RoundedCornerShape(10.dp)),
         ) {
-            PixivAsyncImage(
+            CouiListImage(
                 model = novel.imageUrls.medium.ifBlank { novel.imageUrls.squareMedium },
                 contentDescription = novel.title,
                 contentScale = ContentScale.Crop,
@@ -322,7 +322,7 @@ internal fun CouiNovelCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    PixivAsyncImage(
+                    CouiListImage(
                         model = novel.user.profileImageUrls.medium,
                         contentDescription = novel.user.name,
                         contentScale = ContentScale.Crop,

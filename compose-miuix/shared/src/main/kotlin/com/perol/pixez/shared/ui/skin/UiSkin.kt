@@ -19,6 +19,7 @@ import com.itos.coui.theme.CouiTypography
 import com.perol.pixez.shared.ui.coui.core.CouiPageBackdropHolder
 import com.perol.pixez.shared.ui.coui.core.LocalCouiFloatingBackdrop
 import com.perol.pixez.shared.ui.coui.core.LocalCouiPageBackdropHolder
+import com.perol.pixez.shared.ui.coui.component.shouldCreateCouiFloatingBackdrop
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -70,6 +71,7 @@ fun CouiSkinHost(
     isAmoled: Boolean = false,
     useDynamicColor: Boolean = true,
     seedColor: Int = 0xFF0096FA.toInt(),
+    useFloatingBottomBar: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -102,7 +104,11 @@ fun CouiSkinHost(
     }
     // 浮动底栏的采样源：根层持有完整窗口源作为降级兜底；常规路径由可见一级页把自身正文采样层
     // 登记进 holder，底栏直接复用，避免整页再录制一层。
-    val floatingBackdrop = rememberCouiBackdrop(diagnosticName = "coui-floating-bar")
+    val floatingBackdrop = if (shouldCreateCouiFloatingBackdrop(useFloatingBottomBar)) {
+        rememberCouiBackdrop(diagnosticName = "coui-floating-bar")
+    } else {
+        null
+    }
     val pageBackdropHolder = remember { CouiPageBackdropHolder() }
     // COUI alpha17 起全库统一模糊材质染色管道：开启动态取色且非 AMOLED 纯黑时，以当前 surface 为基准色做保亮度染色。
     val materialTint = if (useDynamicColor && !(dark && isAmoled)) colorScheme.surface else Color.Transparent

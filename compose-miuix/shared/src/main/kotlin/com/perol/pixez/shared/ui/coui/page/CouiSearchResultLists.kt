@@ -49,7 +49,7 @@ import com.perol.pixez.shared.data.repository.NovelRepository
 import com.perol.pixez.shared.data.repository.SearchRepository
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.CouiCard
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
@@ -302,7 +302,7 @@ private fun CouiSearchUserRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PixivAsyncImage(
+        CouiListImage(
             model = preview.user.profileImageUrls.medium,
             contentDescription = preview.user.name,
             contentScale = ContentScale.Crop,
@@ -326,7 +326,7 @@ private fun CouiSearchUserRow(
             )
         }
         displayIllusts.forEach { illust ->
-            PixivAsyncImage(
+            CouiListImage(
                 model = illust.imageUrls.squareMedium,
                 contentDescription = illust.title,
                 contentScale = ContentScale.Crop,
@@ -372,7 +372,7 @@ private fun CouiNovelRow(
                 .aspectRatio(0.75f)
                 .clip(RoundedCornerShape(8.dp)),
         ) {
-            PixivAsyncImage(
+            CouiListImage(
                 model = novel.imageUrls.medium.ifBlank { novel.imageUrls.squareMedium },
                 contentDescription = novel.title,
                 contentScale = ContentScale.Crop,
@@ -429,7 +429,7 @@ private fun CouiNovelRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PixivAsyncImage(
+                CouiListImage(
                     model = novel.user.profileImageUrls.medium,
                     contentDescription = novel.user.name,
                     contentScale = ContentScale.Crop,
