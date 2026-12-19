@@ -39,12 +39,12 @@ import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.data.model.MangaSeries
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.CouiLoginPromptDialog
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
@@ -176,7 +176,7 @@ internal fun CouiNewScreen(
                             ) { onUserClick(targetUserId) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        PixivAsyncImage(
+                        CouiListImage(
                             model = account.userImage,
                             contentDescription = strings.myProfile,
                             contentScale = ContentScale.Crop,
@@ -435,7 +435,7 @@ private fun CouiWatchlistRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box {
-            PixivAsyncImage(
+            CouiListImage(
                 model = item.url,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,

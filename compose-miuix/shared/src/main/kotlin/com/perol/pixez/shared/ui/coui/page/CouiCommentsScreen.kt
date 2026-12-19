@@ -86,13 +86,13 @@ import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.ui.components.CommentEmojiText
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.PixivEmojis
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.coui.component.COUI_MESSAGE_INPUT_MIN_SDK
 import com.perol.pixez.shared.ui.coui.component.CouiCard
 import com.perol.pixez.shared.ui.coui.component.CouiCommentComposer
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.core.CouiErrorPlaceholder
@@ -100,6 +100,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiLoadMoreFooter
 import com.perol.pixez.shared.ui.coui.core.CouiPlaceholder
 import com.perol.pixez.shared.ui.coui.core.CouiTopBar
 import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
+import com.perol.pixez.shared.ui.coui.core.rememberPooledCouiFloatingRenderer
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalIllustRepository
@@ -151,12 +152,10 @@ internal fun CouiCommentsScreen(
     var bottomBarBounds by remember { mutableStateOf(Rect.Zero) }
     var pageOrigin by remember { mutableStateOf(Offset.Zero) }
     // 渲染器在进 UI 前预建：失败时整条 MessageInputBar 路径让位给自绘输入栏，不出现半渲染的玻璃栏。
-    val rendererOutcome = remember {
-        if (Build.VERSION.SDK_INT >= COUI_MESSAGE_INPUT_MIN_SDK) {
-            runCatching { CouiFloatingRenderer.standalone() }
-        } else {
-            null
-        }
+    val renderer = if (Build.VERSION.SDK_INT >= COUI_MESSAGE_INPUT_MIN_SDK) {
+        rememberPooledCouiFloatingRenderer()
+    } else {
+        null
     }
     // 发送状态不持久化：进程恢复后协程不会恢复，避免发送按钮永久卡死。
     var isSending by remember { mutableStateOf(false) }
@@ -319,7 +318,7 @@ internal fun CouiCommentsScreen(
                     isLoggedIn = isLoggedIn,
                     replyTarget = replyTarget,
                     showEmojiPanel = showEmojiPanel,
-                    renderer = rendererOutcome?.getOrNull(),
+                    renderer = renderer,
                     onToggleEmojiPanel = {
                         val opening = !showEmojiPanel
                         showEmojiPanel = opening
@@ -718,7 +717,7 @@ private fun CouiCommentItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 comment.user?.let { user ->
-                    PixivAsyncImage(
+                    CouiListImage(
                         model = user.profileImageUrls.medium,
                         contentDescription = user.name,
                         contentScale = ContentScale.Crop,
@@ -773,7 +772,7 @@ private fun CouiCommentItem(
             val stampUrl = comment.stamp?.stampUrl
             if (!stampUrl.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                PixivAsyncImage(
+                CouiListImage(
                     model = stampUrl,
                     contentDescription = strings.stamp,
                     contentScale = ContentScale.Fit,

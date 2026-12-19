@@ -31,10 +31,10 @@ import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.state.runAccountManageAction
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.coui.component.CouiTextAction
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
@@ -211,7 +211,7 @@ private fun CouiAccountRow(
     val scheme = CouiTheme.colorScheme
     Item(
         icon = {
-            PixivAsyncImage(
+            CouiListImage(
                 model = account.userImage,
                 contentDescription = account.name,
                 contentScale = ContentScale.Crop,

@@ -165,6 +165,30 @@ class CouiVisualAndInteractionFixTest {
     }
 
     @Test
+    fun couiCommentsReusePooledSingleSurfaceRendererAndListImagesAvoidCrossfade() {
+        val commentsSource = locateSharedSourceFile("ui/coui/page/CouiCommentsScreen.kt").readText()
+        val newSource = locateSharedSourceFile("ui/coui/page/CouiNewScreen.kt").readText()
+        val spotlightSource = locateSharedSourceFile("ui/coui/component/CouiSpotlightCard.kt").readText()
+        val accountSource = locateSharedSourceFile("ui/coui/page/CouiAccountManageScreen.kt").readText()
+        val settingsSource = locateSharedSourceFile("ui/coui/page/CouiSettingsScreen.kt").readText()
+
+        assertTrue(
+            "评论 MessageInputBar 应复用单表面 Renderer 池，避免每次进入评论页重新创建 Shader",
+            commentsSource.contains("rememberPooledCouiFloatingRenderer()") &&
+                commentsSource.contains("renderer = renderer") &&
+                !commentsSource.contains("CouiFloatingRenderer.standalone()"),
+        )
+        assertTrue(
+            "评论、动态追更、特辑和账号设置列表应统一使用无交叉淡入的 COUI 列表图片封装",
+            commentsSource.contains("CouiListImage(") &&
+                newSource.contains("CouiListImage(") &&
+                spotlightSource.contains("CouiListImage(") &&
+                accountSource.contains("CouiListImage(") &&
+                settingsSource.contains("CouiListImage("),
+        )
+    }
+
+    @Test
     fun resolveStackLayerFactorMapsAllDirectionsConsistently() {
         assertEquals(1f, resolveStackLayerFactor(Direction.ENTER_FRONT, 1f), 1e-5f)
         assertEquals(0.25f, resolveStackLayerFactor(Direction.ENTER_FRONT, 0.25f), 1e-5f)

@@ -19,7 +19,6 @@ import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.perol.pixez.shared.data.model.SpotlightArticle
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
 import com.perol.pixez.shared.ui.navigation.animation.spotlightTransitionBounds
 import com.perol.pixez.shared.ui.navigation.transitionTargetId
 
@@ -55,7 +54,7 @@ internal fun CouiSpotlightCard(
                 onClick = onClick,
             ),
     ) {
-        PixivAsyncImage(
+        CouiListImage(
             model = article.thumbnail,
             contentDescription = article.title,
             contentScale = ContentScale.Crop,

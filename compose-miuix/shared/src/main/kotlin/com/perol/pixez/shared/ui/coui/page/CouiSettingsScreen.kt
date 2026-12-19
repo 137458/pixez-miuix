@@ -53,7 +53,7 @@ import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
-import com.perol.pixez.shared.ui.components.PixivAsyncImage
+import com.perol.pixez.shared.ui.coui.component.CouiListImage
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.i18n.AppStrings
@@ -426,7 +426,7 @@ private fun CouiAccountSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PixivAsyncImage(
+                CouiListImage(
                     model = account.userImage,
                     contentDescription = account.name,
                     contentScale = ContentScale.Crop,
