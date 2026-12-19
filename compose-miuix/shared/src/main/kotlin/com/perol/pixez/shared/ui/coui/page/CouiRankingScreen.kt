@@ -234,13 +234,14 @@ private fun CouiRankingDateDialog(
         if (date.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Button(
-                text = strings.actionClear,
                 onClick = {
                     onDateChange("")
                     onDismiss()
                 },
                 style = CouiButtonStyle.Transparent,
-            )
+            ) {
+                Text(text = strings.actionClear, kind = CouiTextKind.Button)
+            }
         }
     }
 }

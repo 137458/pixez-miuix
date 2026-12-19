@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,12 +63,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -92,11 +89,12 @@ import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icon.Icon
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
 import com.itos.coui.menu.couiMenuAnchor
 import com.itos.coui.menu.rememberCouiMenuAnchor
-import com.itos.coui.progressbar.ConicGlowProgressBar
+import com.itos.coui.progressbar.ProgressBar
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -161,7 +159,7 @@ private const val COUI_VIEWER_LOADING_DELAY_MS = 200L
 /** 自动重试探测缓存前等待时长（毫秒）。 */
 private const val COUI_VIEWER_RETRY_DELAY_MS = 350L
 
-/** 判断 COUI 全屏动图加载浮层是否允许启用基于 RuntimeShader 的 ConicGlowProgressBar（API 33+ 且为确定进度）。 */
+/** 仅在 API 33+ 且进度确定时启用 [ProgressBar] 的锥光效果。 */
 internal fun couiConicProgressBarEnabled(sdkInt: Int, progress: Float?): Boolean =
     sdkInt >= Build.VERSION_CODES.TIRAMISU && progress != null && progress.isFinite()
 
@@ -872,10 +870,10 @@ private fun CouiZoomableImage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Image(
-                        painter = rememberVectorPainter(CouiIcons.Refresh),
+                    Icon(
+                        imageVector = CouiIcons.Refresh,
                         contentDescription = strings.retry,
-                        colorFilter = ColorFilter.tint(Color.White),
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1066,10 +1064,10 @@ private fun CouiViewerCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = rememberVectorPainter(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = contentDescription,
-            colorFilter = ColorFilter.tint(Color.White),
+            tint = Color.White,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -1198,11 +1196,11 @@ private fun CouiUgoiraConicLoadingCard(
             kind = CouiTextKind.ItemSummary,
             color = Color.White,
         )
-        ConicGlowProgressBar(
+        ProgressBar(
             progress = progress,
             playing = true,
-            onSeek = {},
-            enabled = false,
+            showConicLight = true,
+            dark = true,
             color = Color.White,
             trackColor = Color.White.copy(alpha = 0.25f),
             textStyle = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp),

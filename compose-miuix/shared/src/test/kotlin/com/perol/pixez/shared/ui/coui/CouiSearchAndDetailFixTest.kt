@@ -105,6 +105,18 @@ class CouiSearchAndDetailFixTest {
     }
 
     @Test
+    fun couiSearchBarTracksTheVisibleGridOrList() {
+        val screen = locateSharedSourceFile("ui/coui/page/CouiSearchScreen.kt").readText()
+        val scaffold = locateSharedSourceFile("ui/coui/core/CouiScaffold.kt").readText()
+            .substringAfter("fun CouiSearchScaffold(")
+        assertTrue("搜索顶栏应跟随当前作品网格或列表滚动", screen.contains("scrollState = gridState ?: listState"))
+        assertTrue(
+            "折叠顶栏应使用 COUI 的滚动状态重载",
+            scaffold.contains("exitUntilCollapsedScrollBehavior(scrollState = scrollState)"),
+        )
+    }
+
+    @Test
     fun detailScreensUseSyncedToggleInsteadOfWholeIllustRememberSaveableKey() {
         val couiSource = locateSharedSourceFile("ui/coui/page/CouiIllustDetailScreen.kt").readText()
         val miuixSource = locateSharedSourceFile("ui/screens/IllustDetailScreen.kt").readText()

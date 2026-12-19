@@ -2,38 +2,28 @@ package com.perol.pixez.shared.ui.coui.component
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.chip.ChipTabRow
@@ -41,9 +31,6 @@ import com.itos.coui.chip.CouiChipTabItem
 import com.itos.coui.effect.SpotlightPreset
 import com.itos.coui.effect.rememberCouiSpotlight
 import com.itos.coui.layout.CouiPageDefaults
-import com.itos.coui.motion.couiPressMotion
-import com.itos.coui.motion.rememberCouiPressMotion
-import com.itos.coui.segmentbutton.CouiSegmentedControlDefaults
 import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -89,12 +76,8 @@ internal fun resolveCouiSegmentVariant(
 )
 
 /**
- * 胶囊分段选择：
- * - API 34+ 委托给 COUI 库官方 [SegmentedControl]（支持拖选、弹性阻尼与微光）；
- * - API 31-33 退化为等分胶囊实现（带按压缩放与凝光），色值与文字样式同样取官方默认值。
- *
- * [variant] 决定尺寸档位与是否采样正文；不采样时采用官方不透明分组填色，
- * 可安全放进滚动列表、卡片或弹窗内。
+ * 所有版本使用 [SegmentedControl]。仅 API 34+ 且 [variant] 允许采样正文时启用模糊，
+ * 无可用采样源或渲染器时使用组件自带的普通填色。
  */
 @Composable
 internal fun CouiSegmentedTabs(
@@ -109,27 +92,27 @@ internal fun CouiSegmentedTabs(
     val clampedIndex = clampCouiTabIndex(selectedIndex, items.size)
     if (clampedIndex < 0) return
     // 只有变体允许采样时才读取正文采样源：采样内容内部的分段栏读到的源包含自身，不能使用。
-    val backdrop = if (variant.sampleBackdrop) LocalCouiSharedBackdrop.current else null
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        CouiLibrarySegmentedControl(
-            items = items,
-            selectedIndex = clampedIndex,
-            onSelect = onSelect,
-            modifier = modifier,
-            small = variant.small,
-            enabled = enabled,
-            backdrop = backdrop,
-            commitOnRelease = commitOnRelease,
-        )
-        return
+    val backdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && variant.sampleBackdrop) {
+        LocalCouiSharedBackdrop.current
+    } else {
+        null
     }
-    CouiFallbackSegmentedTabs(
-        items = items,
+    val renderer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && backdrop != null) {
+        rememberPooledCouiFloatingRenderer()
+    } else {
+        null
+    }
+    SegmentedControl(
+        modifier = modifier.fillMaxWidth(),
+        labels = items,
         selectedIndex = clampedIndex,
-        onSelect = onSelect,
-        modifier = modifier,
+        onSelected = onSelect,
+        backdrop = if (renderer != null) backdrop else null,
+        dark = CouiTheme.isDark,
         small = variant.small,
         enabled = enabled,
+        commitOnRelease = commitOnRelease,
+        renderer = renderer,
     )
 }
 
@@ -198,34 +181,6 @@ internal fun CouiChipTabRow(
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
-private fun CouiLibrarySegmentedControl(
-    items: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier,
-    small: Boolean,
-    enabled: Boolean,
-    backdrop: CouiBackdrop?,
-    commitOnRelease: Boolean,
-) {
-    val renderer = rememberPooledCouiFloatingRenderer(enabled = backdrop != null)
-    val effectiveBackdrop = if (renderer != null) backdrop else null
-    SegmentedControl(
-        modifier = modifier.fillMaxWidth(),
-        labels = items,
-        selectedIndex = selectedIndex,
-        onSelected = onSelect,
-        backdrop = effectiveBackdrop,
-        dark = CouiTheme.isDark,
-        enabled = enabled,
-        small = small,
-        commitOnRelease = commitOnRelease,
-        renderer = renderer,
-    )
-}
-
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-@Composable
 private fun CouiLibraryChipTabRow(
     chips: List<CouiFilterChip>,
     selectedKey: String,
@@ -258,112 +213,6 @@ private fun CouiLibraryChipTabRow(
         dark = CouiTheme.isDark,
         renderers = renderers,
     )
-}
-
-@Composable
-private fun CouiFallbackSegmentedTabs(
-    items: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier,
-    small: Boolean,
-    enabled: Boolean,
-) {
-    val colors = CouiTheme.colorScheme
-    // 与官方 SegmentedControl 同源：文字样式、容器色、指示器色都取官方默认值，
-    // 低版本与 API 34+ 的分段栏因此是同一套外观。
-    val labelStyle = CouiSegmentedControlDefaults.textStyle()
-    val dark = CouiTheme.isDark
-    val containerColor = CouiSegmentedControlDefaults.containerColor(dark)
-    val indicatorColor = CouiSegmentedControlDefaults.indicatorColor(dark)
-    // 官方内部尺寸：常规 40dp / 内边距 4dp，小号 32dp / 内边距 2dp。
-    val capsuleHeight = if (small) 32.dp else 40.dp
-    val containerPadding = if (small) 2.dp else 4.dp
-    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val tabsCount = items.size
-    // 官方控件的标签色不随选中变化，选中态由指示器表达；禁用时整体降透明度。
-    val labelColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CouiCapsuleShape)
-            .background(containerColor)
-            .padding(containerPadding)
-            .selectableGroup(),
-    ) {
-        if (tabsCount <= 0) return@BoxWithConstraints
-        val spacing = containerPadding
-        val rawItemWidth = (maxWidth - spacing * (tabsCount - 1)) / tabsCount
-        val itemWidth = if (rawItemWidth < 0.dp) 0.dp else rawItemWidth
-        val targetOffset = (itemWidth + spacing) * selectedIndex
-        // 与官方 SegmentedControl 同语义：选中指示器滑动过渡，而不是直接替换底色；
-        // 临界阻尼保证切换与松手都不回弹过冲。
-        val animatedOffset by animateDpAsState(
-            targetValue = targetOffset,
-            animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
-            label = "coui_segment_indicator_offset",
-        )
-        if (itemWidth > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .offset(x = if (isLtr) animatedOffset else maxWidth - animatedOffset - itemWidth)
-                    .width(itemWidth)
-                    .height(capsuleHeight)
-                    .clip(CouiCapsuleShape)
-                    .background(indicatorColor),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(capsuleHeight),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            items.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                val press = rememberCouiPressMotion()
-                val interaction = remember { MutableInteractionSource() }
-                val (lightInput, drawLight) = rememberCouiSpotlight(
-                    interactive = enabled,
-                    preset = SpotlightPreset.ChipTab,
-                    dark = dark,
-                    color = if (selected) colors.accent else colors.onSurfaceVariant,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(capsuleHeight)
-                        .graphicsLayer {
-                            scaleX = press.scale.value
-                            scaleY = press.scale.value
-                        }
-                        .clip(CouiCapsuleShape)
-                        .then(lightInput)
-                        .drawBehind { drawLight?.invoke(this) }
-                        .couiPressMotion(press = press, enabled = enabled, cancelOnConsumedMove = false)
-                        .selectable(
-                            selected = selected,
-                            enabled = enabled,
-                            interactionSource = interaction,
-                            indication = null,
-                            role = Role.Tab,
-                            onClick = { onSelect(index) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = label,
-                        style = labelStyle,
-                        color = { labelColor },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

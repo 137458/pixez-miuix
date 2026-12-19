@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun CouiSearchUserResultList(
+    listState: LazyListState,
     query: String,
     repository: SearchRepository,
     settingsRepository: SettingsRepository,
@@ -79,6 +80,7 @@ internal fun CouiSearchUserResultList(
 ) {
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
     CouiSearchPagedColumn(
+        listState = listState,
         query = query,
         reloadTrigger = filterChangeVersion,
         emptyMessage = LocalStrings.current.searchEmptyUser,
@@ -106,6 +108,7 @@ internal fun CouiSearchUserResultList(
  */
 @Composable
 internal fun CouiSearchNovelResultList(
+    listState: LazyListState,
     query: String,
     novelRepository: NovelRepository,
     onNovelClick: (Long) -> Unit,
@@ -114,6 +117,7 @@ internal fun CouiSearchNovelResultList(
     header: (@Composable () -> Unit)? = null,
 ) {
     CouiSearchPagedColumn(
+        listState = listState,
         query = query,
         reloadTrigger = Unit,
         emptyMessage = LocalStrings.current.noData,
@@ -141,10 +145,11 @@ internal fun CouiSearchNovelResultList(
  * 画师/小说结果共用的分页骨架：账号身份跟踪 + [PagedListState] 分页 + COUI 占位与 footer。
  *
  * 与 MIUIX 版 [com.perol.pixez.shared.ui.screens.SearchResultSection] 的行为逐项等价，
- * 差异仅在渲染层：无 MIUIX 滚动条与折叠顶栏联动，卡片改为 COUI 卡片容器。
+ * 与搜索顶栏共用当前列表的滚动状态，卡片由 COUI 容器呈现。
  */
 @Composable
 private fun <T> CouiSearchPagedColumn(
+    listState: LazyListState,
     query: String,
     reloadTrigger: Any?,
     emptyMessage: String,
@@ -156,7 +161,6 @@ private fun <T> CouiSearchPagedColumn(
     cardModifier: (T) -> Modifier = { Modifier },
     itemContent: @Composable (item: T) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     // 登录状态与账号身份跟踪：登录/登出/切号（loginEventFlow）到达时作废旧账号结果并重拉首屏。

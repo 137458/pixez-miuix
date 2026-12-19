@@ -12,7 +12,7 @@ PixEz MIUIX 是 Android 原生 Pixiv 第三方客户端，使用 Jetpack Compose
 | Gradle | Wrapper 8.14.4，见 `compose-miuix/gradle/wrapper/gradle-wrapper.properties` |
 | Kotlin / AGP | 2.4.10 / 8.13.0 |
 | Compose | `compose-bom-alpha 2026.08.01` |
-| 组件与图片 | MIUIX 0.9.5-rc06、COUI 17.0.1-alpha1、Coil 3.6.3 |
+| 组件与图片 | MIUIX 0.9.5-rc06、COUI 17.0.2-alpha2、Coil 3.6.3 |
 | 数据与系统转场 | SQLDelight 2.0.2、sharedview-kit 1.0.0.5 |
 | 版本依据 | 依赖在 `gradle/libs.versions.toml`；应用版本在 `composeApp/build.gradle.kts` |
 | 自动化 | 无远程 CI；编译、单测与打包在本地执行 |

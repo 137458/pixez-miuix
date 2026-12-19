@@ -8,7 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,8 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +58,7 @@ import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.dialog.Dialog
 import com.itos.coui.effect.couiNavigationFeedback
+import com.itos.coui.icon.Icon
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
@@ -152,20 +150,20 @@ internal fun CouiToastOverlay(
             ) {
                 when (effectiveType) {
                     ToastType.Success -> {
-                        Image(
-                            painter = rememberVectorPainter(CouiIcons.Ok),
+                        Icon(
+                            imageVector = CouiIcons.Ok,
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(scheme.accent),
+                            tint = scheme.accent,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     ToastType.Error -> {
-                        Image(
-                            painter = rememberVectorPainter(CouiIcons.Report),
+                        Icon(
+                            imageVector = CouiIcons.Report,
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(destructiveColor),
+                            tint = destructiveColor,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -326,10 +324,10 @@ internal fun CouiNavigationRail(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box {
-                        Image(
-                            painter = rememberVectorPainter(if (selected) item.selectedIcon else item.icon),
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.icon,
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(tint),
+                            tint = tint,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -370,10 +368,10 @@ internal fun CouiNavigationRail(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Image(
-                        painter = rememberVectorPainter(CouiIcons.Search),
+                    Icon(
+                        imageVector = CouiIcons.Search,
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(tint),
+                        tint = tint,
                         modifier = Modifier.size(22.dp),
                     )
                     BasicText(

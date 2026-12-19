@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,10 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -75,6 +72,7 @@ import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.effect.couiNavigationFeedback
+import com.itos.coui.icon.Icon
 import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarActionStyle
 import com.itos.coui.navigation.CouiNavigationBarDefaults
@@ -511,6 +509,7 @@ private fun CouiOfficialNavigationBar(
                 renderer = renderer,
                 items = navItems,
                 selectedIndex = selectedIndex,
+                showSelectionIndicator = true,
                 visible = visible,
                 leftAction = leftAccessory?.toNavigationBarAction(
                     handle = leftHandle,
@@ -587,10 +586,10 @@ private fun CouiPlainDockedBottomBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
-                        Image(
-                            painter = rememberVectorPainter(if (selected) item.selectedIcon else item.icon),
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.icon,
                             contentDescription = null,
-                            colorFilter = ColorFilter.tint(tint),
+                            tint = tint,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -646,10 +645,10 @@ private fun RowScope.CouiDockedAccessoryItem(
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = rememberVectorPainter(accessory.icon),
+        Icon(
+            imageVector = accessory.icon,
             contentDescription = null,
-            colorFilter = ColorFilter.tint(tint),
+            tint = tint,
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.height(2.dp))

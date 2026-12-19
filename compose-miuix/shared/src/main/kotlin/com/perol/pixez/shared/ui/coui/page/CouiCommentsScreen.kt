@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.itos.coui.icon.Icon
 import com.perol.pixez.shared.ui.coui.core.ProvideCouiTransitionLocals
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
@@ -53,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -682,10 +682,10 @@ private fun CouiSendButton(
                 maxLines = 1,
             )
         } else {
-            Image(
-                painter = rememberVectorPainter(CouiIcons.Send),
+            Icon(
+                imageVector = CouiIcons.Send,
                 contentDescription = strings.commentsSend,
-                colorFilter = ColorFilter.tint(if (enabled) scheme.onAccent else scheme.onSurfaceVariant),
+                tint = if (enabled) scheme.onAccent else scheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }

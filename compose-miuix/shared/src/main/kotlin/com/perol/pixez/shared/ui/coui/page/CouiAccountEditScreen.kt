@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -32,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
+import com.itos.coui.icon.Icon
 import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.platform.IllustClipboard
@@ -299,14 +297,14 @@ private fun CouiAccountEditPasswordField(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = rememberVectorPainter(if (visible) CouiIcons.Hide else CouiIcons.Show),
+            Icon(
+                imageVector = if (visible) CouiIcons.Hide else CouiIcons.Show,
                 contentDescription = if (visible) {
                     strings.accountEditHidePassword
                 } else {
                     strings.accountEditShowPassword
                 },
-                colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }

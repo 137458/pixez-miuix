@@ -112,10 +112,10 @@ class CouiVisualAndInteractionFixTest {
     @Test
     fun couiSegmentedControlCommitsSelectionOnRelease() {
         val tabRowSource = locateSharedSourceFile("ui/coui/component/CouiTabRow.kt").readText()
-        assertTrue(
-            "CouiLibrarySegmentedControl must pass commitOnRelease = true so sliding over options does not immediately select",
-            tabRowSource.contains("commitOnRelease = commitOnRelease") || tabRowSource.contains("commitOnRelease = true"),
-        )
+        val tabs = tabRowSource.substringAfter("fun CouiSegmentedTabs(").substringBefore("fun CouiTopBarSegmentedTabs(")
+        assertTrue("分段栏默认应在松手时确认选择", tabs.contains("commitOnRelease: Boolean = true"))
+        assertTrue("原生分段控件应沿用调用方的确认时机", tabs.contains("SegmentedControl(") &&
+            tabs.substringAfter("SegmentedControl(").contains("commitOnRelease = commitOnRelease"))
     }
 
     @Test

@@ -3,10 +3,10 @@ package com.perol.pixez.shared.ui.coui.core
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -47,10 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -68,6 +66,7 @@ import com.itos.coui.backdrop.ProvideCouiBackdrop
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icon.Icon
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Scaffold
 import com.itos.coui.scroll.couiVerticalScroll
@@ -441,11 +440,11 @@ private fun CouiBarIcon(
     modifier: Modifier = Modifier,
 ) {
     val resolvedTint = tint ?: LocalCouiContentColor.current.takeOrElse { CouiTheme.colorScheme.onSurface }
-    Image(
-        painter = rememberVectorPainter(imageVector),
+    Icon(
+        imageVector = imageVector,
         contentDescription = contentDescription,
         modifier = modifier.size(22.dp),
-        colorFilter = ColorFilter.tint(resolvedTint),
+        tint = resolvedTint,
     )
 }
 
@@ -694,11 +693,12 @@ private fun CouiCollapsingScaffold(
 internal fun CouiSearchScaffold(
     title: String,
     searchState: CouiSearchBarState,
+    scrollState: ScrollableState,
     modifier: Modifier = Modifier,
     searchBar: @Composable (collapsedFraction: Float) -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(scrollState = scrollState)
     val density = LocalDensity.current
     val bottomReserve = LocalBottomBarContentPadding.current
     val bar = behavior.state

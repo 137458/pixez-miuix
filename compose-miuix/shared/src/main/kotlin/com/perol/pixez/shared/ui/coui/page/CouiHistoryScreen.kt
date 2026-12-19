@@ -1,7 +1,6 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -38,8 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
+import com.itos.coui.icon.Icon
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
@@ -334,10 +332,10 @@ private fun CouiHistorySearchField(
                     ) { onQueryChange("") },
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = rememberVectorPainter(CouiIcons.Close),
+                Icon(
+                    imageVector = CouiIcons.Close,
                     contentDescription = clearDescription,
-                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -355,10 +353,10 @@ private fun CouiHistorySearchField(
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(horizontal = 14.dp),
         leading = {
-            Image(
-                painter = rememberVectorPainter(CouiIcons.Search),
+            Icon(
+                imageVector = CouiIcons.Search,
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                tint = scheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         },

@@ -23,14 +23,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.icon.Icon
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -324,10 +323,10 @@ private fun CouiLoginTokenField(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = rememberVectorPainter(CouiIcons.Close),
+                Icon(
+                    imageVector = CouiIcons.Close,
                     contentDescription = clearDescription,
-                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
             }

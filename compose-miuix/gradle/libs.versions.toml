@@ -6,7 +6,7 @@ android-gradle-plugin = "8.13.0"
 miuix = "0.9.5-rc06"
 
 # COUI（ColorOS 皮肤）
-coui = "17.0.1-alpha1"
+coui = "17.0.2-alpha2"
 androidx-compose-bom-alpha = "2026.08.01"
 androidx-core-ktx = "1.19.1"
 

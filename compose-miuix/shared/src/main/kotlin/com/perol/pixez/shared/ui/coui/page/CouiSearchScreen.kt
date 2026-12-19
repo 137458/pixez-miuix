@@ -11,10 +11,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -165,6 +167,13 @@ internal fun CouiSearchScreen(
     )
 
     val suggestionsListState = rememberLazyListState()
+    // 建议列表在搜索期间保留位置，结果滚动状态仍随当前结果页进入和退出组合。
+    val gridState = if (showingResults && core.searchTypeIndex == 0) rememberLazyStaggeredGridState() else null
+    val listState = if (showingResults && gridState == null) {
+        key(core.searchTypeIndex) { rememberLazyListState() }
+    } else {
+        suggestionsListState
+    }
     val searchTypeChips = remember(strings) {
         listOf(
             CouiFilterChip(key = "0", label = strings.searchTypeIllust),
@@ -176,6 +185,7 @@ internal fun CouiSearchScreen(
     CouiSearchScaffold(
         title = strings.tabSearch,
         searchState = searchBarState,
+        scrollState = gridState ?: listState,
         searchBar = { collapsedFraction ->
             SearchBar(
                 state = searchBarState,
@@ -219,8 +229,9 @@ internal fun CouiSearchScreen(
         if (showingResults) {
             // 惰性求值：折叠搜索栏高度逐帧变化，组合期读取会把结果列表整页重组拖进每一帧。
             val listPadding = remember(padding) { padding.withExtra(bottom = 8.dp) }
-            when (core.searchTypeIndex) {
-                0 -> CouiIllustSearchResults(
+            when {
+                gridState != null -> CouiIllustSearchResults(
+                    gridState = gridState,
                     query = core.query,
                     sort = core.sort,
                     filterState = core.filterState,
@@ -234,7 +245,8 @@ internal fun CouiSearchScreen(
                     header = header,
                 )
 
-                1 -> CouiSearchUserResultList(
+                core.searchTypeIndex == 1 -> CouiSearchUserResultList(
+                    listState = listState,
                     query = core.query,
                     repository = searchRepository,
                     settingsRepository = settingsRepository,
@@ -244,6 +256,7 @@ internal fun CouiSearchScreen(
                 )
 
                 else -> CouiSearchNovelResultList(
+                    listState = listState,
                     query = core.query,
                     novelRepository = novelRepository,
                     onNovelClick = onNovelClick,
@@ -257,7 +270,7 @@ internal fun CouiSearchScreen(
                 core = core,
                 onIllustClick = onIllustClick,
                 onUserClick = onUserClick,
-                listState = suggestionsListState,
+                listState = listState,
                 // 直接透传活对象：padding 在布局期求值，组合期不读取折叠状态。
                 contentPadding = padding,
                 header = header,
@@ -412,6 +425,7 @@ private fun CouiSearchQuickFilterRow(
 /** 作品搜索结果：共享分页状态 + COUI 瀑布流，空列表沿用失败重试优先的三态判定。 */
 @Composable
 private fun CouiIllustSearchResults(
+    gridState: LazyStaggeredGridState,
     query: String,
     sort: String,
     filterState: SearchFilterState,
@@ -432,7 +446,6 @@ private fun CouiIllustSearchResults(
         settingsRepository = settingsRepository,
     )
     val listState = resultsState.listState
-    val gridState = rememberLazyStaggeredGridState()
     val coroutineScope = rememberCoroutineScope()
 
     fun loadMore() {

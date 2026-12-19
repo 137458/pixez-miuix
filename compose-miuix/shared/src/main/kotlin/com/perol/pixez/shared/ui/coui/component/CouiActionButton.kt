@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.component
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,15 +13,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.icon.Icon
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -68,10 +66,10 @@ internal fun CouiActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = rememberVectorPainter(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = contentDescription,
-            colorFilter = ColorFilter.tint(iconTint),
+            tint = iconTint,
             modifier = Modifier.size(CouiPageDefaults.iconSize),
         )
     }
@@ -105,10 +103,10 @@ internal fun CouiOverlayActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = rememberVectorPainter(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = contentDescription,
-            colorFilter = ColorFilter.tint(if (enabled) tint else tint.copy(alpha = 0.5f)),
+            tint = if (enabled) tint else tint.copy(alpha = 0.5f),
             modifier = Modifier.size(CouiPageDefaults.iconSize),
         )
     }
@@ -166,7 +164,6 @@ internal fun CouiTextActionButton(
     val dark = CouiTheme.isDark
     val pageColors = CouiPageDefaults.themeColors()
     Button(
-        text = text,
         onClick = onClick,
         modifier = modifier,
         dark = dark,
@@ -175,5 +172,7 @@ internal fun CouiTextActionButton(
             content = pageColors.accent,
             disabledContent = pageColors.disabled,
         ),
-    )
+    ) {
+        Text(text = text, kind = CouiTextKind.Button)
+    }
 }

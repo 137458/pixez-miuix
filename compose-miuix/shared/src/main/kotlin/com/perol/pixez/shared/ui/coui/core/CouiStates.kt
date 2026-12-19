@@ -65,14 +65,15 @@ internal fun CouiTextButton(
         )
     }
     Button(
-        text = text,
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         dark = dark,
         style = style,
         colors = colors,
-    )
+    ) {
+        Text(text = text, kind = CouiTextKind.Button)
+    }
 }
 
 /**

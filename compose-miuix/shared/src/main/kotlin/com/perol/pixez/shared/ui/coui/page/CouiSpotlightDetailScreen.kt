@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,12 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.icon.Icon
 import com.itos.coui.menu.couiMenuAnchor
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
@@ -426,10 +424,10 @@ private fun CouiSpotlightWorkCard(
                 )
                 if (work.userId != null) {
                     // 行本身可点击进画师主页，箭头只是"还有下文"的视觉提示，故不给读屏描述（避免重复念一次）。
-                    Image(
-                        painter = rememberVectorPainter(CouiIcons.ChevronForward),
+                    Icon(
+                        imageVector = CouiIcons.ChevronForward,
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                        tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }

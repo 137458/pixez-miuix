@@ -1,6 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +30,7 @@ import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.dialog.Dialog
 import com.itos.coui.effect.CouiContourStyle
 import com.itos.coui.effect.SpotlightPreset
+import com.itos.coui.icon.Icon
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
@@ -259,12 +257,10 @@ internal fun CouiUpdateDialog(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Image(
-                                            painter = rememberVectorPainter(
-                                                if (fold.expanded) CouiIcons.ExpandLess else CouiIcons.ExpandMore,
-                                            ),
+                                        Icon(
+                                            imageVector = if (fold.expanded) CouiIcons.ExpandLess else CouiIcons.ExpandMore,
                                             contentDescription = null,
-                                            colorFilter = ColorFilter.tint(scheme.accent),
+                                            tint = scheme.accent,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }

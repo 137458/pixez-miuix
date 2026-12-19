@@ -3,7 +3,6 @@ package com.perol.pixez.shared.ui.coui.page
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,10 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,6 +72,7 @@ import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.icon.Icon
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.CouiMenuAnchor
 import com.itos.coui.menu.CouiMenuItem
@@ -1190,10 +1188,10 @@ private fun CouiDetailImagePage(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = rememberVectorPainter(CouiIcons.Download),
+            Icon(
+                imageVector = CouiIcons.Download,
                 contentDescription = "${strings.download} P${pageIndex + 1}",
-                colorFilter = ColorFilter.tint(Color.White),
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -1363,10 +1361,10 @@ private fun CouiDetailInfoCard(
                     kind = CouiTextKind.ItemSummary,
                     color = scheme.onSurfaceVariant,
                 )
-                Image(
-                    painter = rememberVectorPainter(CouiIcons.Copy),
+                Icon(
+                    imageVector = CouiIcons.Copy,
                     contentDescription = strings.copy,
-                    colorFilter = ColorFilter.tint(scheme.onSurfaceVariant),
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(13.dp),
                 )
             }
@@ -1537,10 +1535,10 @@ private fun CouiQuickActionTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Image(
-            painter = rememberVectorPainter(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = label,
-            colorFilter = ColorFilter.tint(tintColor),
+            tint = tintColor,
             modifier = Modifier.size(20.dp),
         )
         BasicText(
@@ -1562,10 +1560,10 @@ private fun CouiDetailMetric(icon: ImageVector, text: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Image(
-            painter = rememberVectorPainter(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = null,
-            colorFilter = ColorFilter.tint(CouiTheme.colorScheme.onSurfaceVariant),
+            tint = CouiTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(15.dp),
         )
         Text(
