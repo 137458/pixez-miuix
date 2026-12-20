@@ -82,4 +82,17 @@ class DeepLinkDispatchTextTest {
             "空文本不应改动导航栈",
         )
     }
+
+    @Test
+    fun `空关键词搜索深链打开搜索页面`() {
+        val component = createComponent("com/perol/pixez/test/deeplink/dispatch-text/empty-search")
+
+        DeepLinkParser.dispatchText("pixez://search", component) {}
+
+        assertEquals(
+            Config.Search(""),
+            component.stack.value.active.configuration,
+            "空关键词搜索深链应与 COUI 搜索入口打开相同的搜索页面",
+        )
+    }
 }

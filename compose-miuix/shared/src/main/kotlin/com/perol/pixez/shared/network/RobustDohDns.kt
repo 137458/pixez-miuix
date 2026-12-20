@@ -51,7 +51,7 @@ internal class RobustDohDns(
         return try {
             val addresses = doh.lookup(hostname)
             if (addresses.isNotEmpty()) addresses else fallback.lookup(hostname)
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             circuitState.openUntilMillis = System.currentTimeMillis() + circuitBreakerDurationMillis
             Napier.w("DoH 解析域名失败: $hostname，触发熔断（${circuitBreakerDurationMillis / 1000}秒），回退至系统 DNS", e, tag = "RobustDohDns")
             fallback.lookup(hostname)

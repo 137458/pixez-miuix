@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -130,6 +131,94 @@ class TrustedRedirectPluginTest {
         assertFailsWith<IllegalArgumentException> {
             client.get("https://www.pixivision.net/zh/a/123")
         }
+        client.close()
+    }
+
+    @Test
+    fun `跨域后同域重定向不会恢复原始认证与 Cookie`() = runTest {
+        val requests = mutableListOf<Triple<String, String?, String?>>()
+        val engine = MockEngine { request ->
+            requests += Triple(
+                request.url.host,
+                request.headers[HttpHeaders.Authorization],
+                request.headers[HttpHeaders.Cookie],
+            )
+            when (request.url.encodedPath) {
+                "/start" -> respond(
+                    content = "",
+                    status = HttpStatusCode.Found,
+                    headers = headersOf(HttpHeaders.Location, "https://i.pixiv.re/next"),
+                )
+                "/next" -> respond(
+                    content = "",
+                    status = HttpStatusCode.Found,
+                    headers = headersOf(HttpHeaders.Location, "/final"),
+                )
+                else -> respond("ok", HttpStatusCode.OK)
+            }
+        }
+        val client = HttpClient(engine) {
+            followRedirects = false
+            install(TrustedRedirectPlugin) {
+                validateTarget = { _, targetUrl ->
+                    TrustedUrlPolicy.imageUrl(targetUrl, mirrorHost = "i.pixiv.re")
+                }
+            }
+        }
+
+        client.get("https://i.pximg.net/start") {
+            header(HttpHeaders.Authorization, "Bearer secret")
+            header(HttpHeaders.Cookie, "session=secret")
+        }
+
+        assertEquals(3, requests.size)
+        assertEquals("Bearer secret", requests[0].second)
+        assertEquals("session=secret", requests[0].third)
+        assertNull(requests[1].second)
+        assertNull(requests[1].third)
+        assertNull(requests[2].second)
+        assertNull(requests[2].third)
+        client.close()
+    }
+
+    @Test
+    fun `同一主机不同端口的重定向剥离认证与 Cookie`() = runTest {
+        val requests = mutableListOf<Triple<Int, String?, String?>>()
+        val engine = MockEngine { request ->
+            requests += Triple(
+                request.url.port,
+                request.headers[HttpHeaders.Authorization],
+                request.headers[HttpHeaders.Cookie],
+            )
+            if (request.url.port == 443) {
+                respond(
+                    content = "",
+                    status = HttpStatusCode.Found,
+                    headers = headersOf(HttpHeaders.Location, "https://app-api.pixiv.net:8443/next"),
+                )
+            } else {
+                respond("ok", HttpStatusCode.OK)
+            }
+        }
+        val client = HttpClient(engine) {
+            followRedirects = false
+            install(TrustedRedirectPlugin) {
+                validateTarget = { _, targetUrl -> validateApiRedirectTarget(targetUrl) }
+            }
+        }
+
+        client.get("https://app-api.pixiv.net/start") {
+            header(HttpHeaders.Authorization, "Bearer secret")
+            header(HttpHeaders.Cookie, "session=secret")
+        }
+
+        assertEquals(2, requests.size)
+        assertEquals(443, requests[0].first)
+        assertEquals("Bearer secret", requests[0].second)
+        assertEquals("session=secret", requests[0].third)
+        assertEquals(8443, requests[1].first)
+        assertNull(requests[1].second)
+        assertNull(requests[1].third)
         client.close()
     }
 

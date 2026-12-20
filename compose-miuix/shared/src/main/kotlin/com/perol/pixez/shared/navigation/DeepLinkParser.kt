@@ -25,9 +25,11 @@ object DeepLinkParser {
     private val LINK_SCHEMES = listOf(SCHEME_PIXIV, SCHEME_PIXEZ)
     private val ILLUST_REGEX = Regex("""(?:artworks/|illust_id=)(\d+)""", RegexOption.IGNORE_CASE)
     private val USER_REGEX = Regex("""(?:users/|member\.php\?id=)(\d+)""", RegexOption.IGNORE_CASE)
-    private val CODE_PARAM_REGEX = Regex("""(?:[?&]|^)code=([^&#\s]+)""")
     private val TRUSTED_OAUTH_LINK_REGEX = Regex(
         """(?i)(?:^|\s)(?:(?:pixez|pixiv)://(?:account|oauth)\b|https://(?:app-api\.|www\.)?pixiv\.net/(?:web/v1/)?users/auth/pixiv/callback(?=[/?#\s]|$))""",
+    )
+    private val TRUSTED_OAUTH_CODE_REGEX = Regex(
+        """(?i)(?:^|\s)(?:(?:pixez|pixiv)://(?:account|oauth)\b|https://(?:app-api\.|www\.)?pixiv\.net/(?:web/v1/)?users/auth/pixiv/callback(?=[/?#\s]|$))[^\s]*[?&]code=([^&#\s]+)""",
     )
     private val OAUTH_CALLBACK_HOSTS = setOf(
         PixivHosts.HOST_PIXIV_NET,
@@ -100,7 +102,7 @@ object DeepLinkParser {
         val isStandaloneHttpUrl = (text.startsWith("http://", ignoreCase = true) ||
             text.startsWith("https://", ignoreCase = true)) && !text.any { it.isWhitespace() }
         if (!isStandaloneHttpUrl && TRUSTED_OAUTH_LINK_REGEX.containsMatchIn(text)) {
-            CODE_PARAM_REGEX.find(text)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { code ->
+            TRUSTED_OAUTH_CODE_REGEX.find(text)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { code ->
                 return ParsedDeepLink.OAuthLogin(decodeComponentSafe(code))
             }
         }
@@ -135,13 +137,7 @@ object DeepLinkParser {
             is ParsedDeepLink.MainTab -> rootComponent.onMainTabSelected(parsed.tab)
             is ParsedDeepLink.IllustDetail -> rootComponent.onIllustClicked(parsed.illustId)
             is ParsedDeepLink.UserDetail -> rootComponent.onUserClicked(parsed.userId)
-            is ParsedDeepLink.Search -> {
-                if (parsed.keyword.isNotBlank()) {
-                    rootComponent.onSearchClicked(parsed.keyword)
-                } else {
-                    rootComponent.onMainTabSelected(RootComponent.MainTab.Search)
-                }
-            }
+            is ParsedDeepLink.Search -> rootComponent.onSearchClicked(parsed.keyword)
             ParsedDeepLink.DownloadTasks -> rootComponent.onDownloadTaskClicked()
             ParsedDeepLink.History -> rootComponent.onHistoryClicked()
         }

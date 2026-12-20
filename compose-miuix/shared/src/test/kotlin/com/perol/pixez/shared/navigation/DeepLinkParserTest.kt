@@ -37,6 +37,23 @@ class DeepLinkParserTest {
     }
 
     @Test
+    fun `混排文本中的 OAuth code 必须来自可信回调链接本身`() {
+        assertNull(
+            DeepLinkParser.parse(
+                "登录 https://www.pixiv.net/users/auth/pixiv/callback?state=ok " +
+                    "https://evil.example/?code=attacker",
+            ),
+        )
+
+        val parsed = DeepLinkParser.parse(
+            "登录 https://www.pixiv.net/users/auth/pixiv/callback?code=trusted123 " +
+                "https://evil.example/?code=attacker",
+        )
+        assertIs<ParsedDeepLink.OAuthLogin>(parsed)
+        assertEquals("trusted123", parsed.code)
+    }
+
+    @Test
     fun `任意 host 的 code 参数不触发 OAuth 登录（防注入）`() {
         assertNull(DeepLinkParser.parse("pixez://evil.com?code=X"))
         assertNull(DeepLinkParser.parse("https://evil.com/?code=X"))

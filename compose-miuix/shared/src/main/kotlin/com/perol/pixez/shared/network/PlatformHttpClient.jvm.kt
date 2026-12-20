@@ -39,7 +39,7 @@ private val dohResolver: Dns by lazy {
             .bootstrapDnsHosts(bootstrapIps)
             .includeIPv6(false)
             .build()
-    } catch (e: Throwable) {
+    } catch (e: Exception) {
         Napier.w("初始化 DoH 客户端失败，回退至系统 DNS", e, tag = "RobustDohDns")
         Dns.SYSTEM
     }

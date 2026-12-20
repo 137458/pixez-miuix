@@ -63,11 +63,14 @@ val TrustedRedirectPlugin = createClientPlugin("TrustedRedirect", ::TrustedRedir
             val currentUrl = call.request.url
             val nextRawUrl = resolveRedirectUrl(currentUrl, location)
             val verifiedNextUrl = validator(currentUrl, nextRawUrl)
-            val verifiedHost = Url(verifiedNextUrl).host
-            val nextRequest = HttpRequestBuilder().takeFrom(request).apply {
+            val verifiedUrl = Url(verifiedNextUrl)
+            val nextRequest = HttpRequestBuilder().takeFrom(call.request).apply {
                 url.takeFrom(verifiedNextUrl)
-                // 跨域重定向时剥离敏感认证与会话头
-                if (!verifiedHost.equals(currentUrl.host, ignoreCase = true)) {
+                // origin 包含 scheme、host 与 port。跨 origin 时剥离认证与会话头。
+                if (verifiedUrl.protocol != currentUrl.protocol ||
+                    !verifiedUrl.host.equals(currentUrl.host, ignoreCase = true) ||
+                    verifiedUrl.port != currentUrl.port
+                ) {
                     headers.remove(HttpHeaders.Authorization)
                     headers.remove(HttpHeaders.Cookie)
                 }

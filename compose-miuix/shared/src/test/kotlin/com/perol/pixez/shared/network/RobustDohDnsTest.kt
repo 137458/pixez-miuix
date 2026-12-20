@@ -12,6 +12,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class RobustDohDnsTest {
@@ -102,6 +103,31 @@ class RobustDohDnsTest {
         assertEquals(1, mockDoh.callCount, "熔断期间不应再次调用 DoH 造成额外超时卡死")
         assertEquals(2, mockFallback.callCount)
         assertEquals("5.6.7.8", result2.first().hostAddress)
+    }
+
+    @Test
+    fun testErrorsFromDohArePropagatedWithoutOpeningCircuit() {
+        val fatalError = AssertionError("fatal resolver error")
+        val mockFallback = MockDns("5.6.7.8")
+        val fatalDoh = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = throw fatalError
+        }
+        val dns = RobustDohDns(
+            doh = fatalDoh,
+            fallback = mockFallback,
+            modeProvider = { HttpEngineDefaults.MODE_COMPAT },
+        )
+
+        var propagatedError: AssertionError? = null
+        try {
+            dns.lookup("example.com")
+        } catch (error: AssertionError) {
+            propagatedError = error
+        }
+
+        assertSame(fatalError, propagatedError, "fatal resolver errors must escape the DNS fallback")
+        assertEquals(0, mockFallback.callCount, "fatal resolver errors must not trigger system DNS")
+        assertFalse(dns.isCircuitOpen, "fatal resolver errors must not open the network circuit")
     }
 
     @Test
