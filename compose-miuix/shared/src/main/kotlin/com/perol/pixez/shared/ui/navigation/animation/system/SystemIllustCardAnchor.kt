@@ -7,9 +7,6 @@ import android.graphics.Rect as AndroidRect
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -51,16 +48,6 @@ internal class SystemIllustCardSource(
     var coordinates: LayoutCoordinates? = null
     @Volatile
     var preCapturedSnapshot: Deferred<ImageBitmap?>? = null
-    var queuedOpenRequest: Any? by mutableStateOf(null)
-        private set
-
-    fun updateQueuedOpenRequest(request: Any, waiting: Boolean) {
-        if (waiting) {
-            queuedOpenRequest = request
-        } else if (queuedOpenRequest === request) {
-            queuedOpenRequest = null
-        }
-    }
 
     fun bounds(windowCoordinates: Boolean, allowPartial: Boolean = false): AndroidRect? {
         val coords = coordinates?.takeIf { it.isAttached } ?: return null
@@ -159,12 +146,6 @@ internal class SystemIllustCardAnchor(source: SystemIllustCardSource) {
     fun captureLayer(): GraphicsLayer? = reference.get()
         ?.takeIf { SystemIllustCardAnchorRegistry.isAttached(it) }
         ?.captureLayer()
-
-    fun updateQueuedOpenRequest(request: Any, waiting: Boolean) {
-        reference.get()
-            ?.takeIf { SystemIllustCardAnchorRegistry.isAttached(it) }
-            ?.updateQueuedOpenRequest(request, waiting)
-    }
 
     suspend fun captureBitmap(): ImageBitmap? {
         val source = reference.get()

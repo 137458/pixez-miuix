@@ -94,8 +94,8 @@ internal object RoundedCardTransition {
     }
 
     /** 返回关系登记在来源窗口，不能向目标 Activity 写入配置。 */
-    fun refreshReturn(source: Activity, bounds: Rect?, enabled: Boolean): Boolean {
-        val api = protocol ?: return false
+    fun refreshReturn(source: Activity, bounds: Rect?, enabled: Boolean) {
+        val api = protocol ?: return
         val data = Bundle().apply {
             if (!enabled || bounds == null) {
                 putBoolean("disableBackAnimation", true)
@@ -106,7 +106,6 @@ internal object RoundedCardTransition {
         }
         try {
             api.update.invoke(source, data)
-            return enabled && bounds != null
         } catch (error: ReflectiveOperationException) {
             Napier.w(
                 tag = TAG,
@@ -115,6 +114,5 @@ internal object RoundedCardTransition {
         } catch (error: SecurityException) {
             Napier.w(tag = TAG, throwable = error) { "系统拒绝返回配置" }
         }
-        return false
     }
 }

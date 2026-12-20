@@ -296,14 +296,14 @@ internal object OplusCardTransition {
         }
     }
 
-    fun prepareReturn(target: Activity, opening: Opening?, initialBounds: Rect?, bounds: Rect?, enabled: Boolean): Boolean {
-        val api = protocol ?: return false
+    fun prepareReturn(target: Activity, opening: Opening?, initialBounds: Rect?, bounds: Rect?, enabled: Boolean) {
+        val api = protocol ?: return
         if (enabled && opening != null && initialBounds != null && bounds != null &&
             (bounds == initialBounds || opening.supportsPositionOffset)
         ) {
             try {
                 opening.updatePosition(bounds, initialBounds)
-                return true
+                return
             } catch (error: ReflectiveOperationException) {
                 Napier.w(tag = TAG, throwable = cause(error)) { "返回位置偏移更新失败，跳过卡片收回" }
             } catch (error: SecurityException) {
@@ -321,7 +321,6 @@ internal object OplusCardTransition {
         } catch (error: LinkageError) {
             Napier.w(tag = TAG, throwable = error) { "旧无缝取消返回契约不可用" }
         }
-        return false
     }
 
     fun cancel() {
