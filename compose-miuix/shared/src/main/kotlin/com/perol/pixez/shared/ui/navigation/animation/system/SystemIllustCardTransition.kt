@@ -261,8 +261,22 @@ object SystemIllustCardTransition {
         buildIntent: (sessionToken: String) -> Intent,
         isCurrent: () -> Boolean,
         preference: SystemCardTransitionPreference = SystemCardTransitionPreference.AUTO,
-    ): Boolean = coordinator.requestOpen(sourceReady(activity), isCurrent) { current ->
-        openWhenReady(activity, target, buildIntent, current, preference)
+    ): Boolean {
+        val feedbackAnchor = if (coordinator.isBusy) {
+            SystemIllustCardAnchorRegistry.peekAnchor(activity, target)
+                ?.takeIf { it.captureLayer() != null }
+        } else {
+            null
+        }
+        return coordinator.requestOpen(
+            sourceReady = sourceReady(activity),
+            isCurrent = isCurrent,
+            onWaitingChanged = { request, waiting ->
+                feedbackAnchor?.updateQueuedOpenRequest(request, waiting)
+            },
+        ) { current ->
+            openWhenReady(activity, target, buildIntent, current, preference)
+        }
     }
 
     private suspend fun openWhenReady(

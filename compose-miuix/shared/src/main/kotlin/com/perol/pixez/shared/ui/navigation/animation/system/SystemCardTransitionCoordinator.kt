@@ -74,15 +74,22 @@ internal class SystemCardTransitionCoordinator {
     suspend fun requestOpen(
         sourceReady: Flow<Boolean>,
         isCurrent: () -> Boolean,
+        onWaitingChanged: (request: Any, waiting: Boolean) -> Unit = { _, _ -> },
         attempt: suspend (() -> Boolean) -> Boolean,
     ): Boolean {
+        if (!isCurrent()) return true
         val request = Any()
         latestRequest.value = request
         val current = { latestRequest.value === request && isCurrent() }
         if (isBusy) {
-            combine(motions, latestRequest, sourceReady) { active, _, ready ->
-                !current() || (active.isEmpty() && ready)
-            }.first { it }
+            onWaitingChanged(request, true)
+            try {
+                combine(motions, latestRequest, sourceReady) { active, _, ready ->
+                    !current() || (active.isEmpty() && ready)
+                }.first { it }
+            } finally {
+                onWaitingChanged(request, false)
+            }
         }
         if (!current()) return true
         val launched = attempt(current)

@@ -14,9 +14,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -223,6 +225,12 @@ private fun Modifier.transitionTargetBounds(
                     drawLayer(layer)
                 } else {
                     this@drawWithContent.drawContent()
+                }
+                if (source.queuedOpenRequest != null) {
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.08f),
+                        cornerRadius = CornerRadius(cornerRadiusPx),
+                    )
                 }
             }
     } else {

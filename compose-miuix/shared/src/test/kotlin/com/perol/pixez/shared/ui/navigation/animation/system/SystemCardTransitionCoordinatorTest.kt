@@ -216,6 +216,103 @@ class SystemCardTransitionCoordinatorTest {
     }
 
     @Test
+    fun `stale click cannot replace the latest queued request`() = runTest {
+        val coordinator = SystemCardTransitionCoordinator()
+        coordinator.beginReturn("old", expectsCallback = true)
+        val opened = mutableListOf<String>()
+        val latest = async {
+            coordinator.requestOpen(MutableStateFlow(true), isCurrent = { true }) {
+                opened += "latest"
+                true
+            }
+        }
+        runCurrent()
+
+        assertTrue(
+            coordinator.requestOpen(MutableStateFlow(true), isCurrent = { false }) {
+                opened += "stale"
+                true
+            },
+        )
+        coordinator.returnEnded("old")
+
+        assertTrue(latest.await())
+        assertEquals(listOf("latest"), opened)
+    }
+
+    @Test
+    fun `queued request shows immediate feedback and clears it at handoff`() = runTest {
+        val coordinator = SystemCardTransitionCoordinator()
+        coordinator.beginReturn("old", expectsCallback = true)
+        val waiting = mutableListOf<Boolean>()
+        val opened = mutableListOf<String>()
+        val request = async {
+            coordinator.requestOpen(
+                sourceReady = MutableStateFlow(true),
+                isCurrent = { true },
+                onWaitingChanged = { _, isWaiting -> waiting += isWaiting },
+            ) {
+                opened += "next"
+                true
+            }
+        }
+        runCurrent()
+
+        assertEquals(listOf(true), waiting)
+        assertEquals(emptyList(), opened)
+
+        coordinator.returnEnded("old")
+
+        assertTrue(request.await())
+        assertEquals(listOf(true, false), waiting)
+        assertEquals(listOf("next"), opened)
+    }
+
+    @Test
+    fun `replaced request cleanup cannot clear the latest queued feedback`() = runTest {
+        val coordinator = SystemCardTransitionCoordinator()
+        coordinator.beginReturn("old", expectsCallback = true)
+        var visibleRequest: Any? = null
+        val onWaitingChanged: (Any, Boolean) -> Unit = { request, waiting ->
+            if (waiting) {
+                visibleRequest = request
+            } else if (visibleRequest === request) {
+                visibleRequest = null
+            }
+        }
+        val first = async {
+            coordinator.requestOpen(
+                sourceReady = MutableStateFlow(true),
+                isCurrent = { true },
+                onWaitingChanged = onWaitingChanged,
+            ) { true }
+        }
+        runCurrent()
+        val firstRequest = visibleRequest
+        assertTrue(firstRequest != null)
+
+        val latest = async {
+            coordinator.requestOpen(
+                sourceReady = MutableStateFlow(true),
+                isCurrent = { true },
+                onWaitingChanged = onWaitingChanged,
+            ) { true }
+        }
+        runCurrent()
+        val latestRequest = visibleRequest
+
+        assertTrue(latestRequest != null)
+        assertTrue(latestRequest !== firstRequest)
+        assertTrue(first.await())
+        assertTrue(visibleRequest === latestRequest)
+
+        coordinator.returnEnded("old")
+
+        assertTrue(latest.await())
+        assertEquals(null, visibleRequest)
+    }
+
+    @Test
     fun `latest open failure still allows the app fallback`() = runTest {
         val coordinator = SystemCardTransitionCoordinator()
         coordinator.beginReturn("old", expectsCallback = true)
