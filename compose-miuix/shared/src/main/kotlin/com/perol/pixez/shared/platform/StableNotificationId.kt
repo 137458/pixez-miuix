@@ -16,3 +16,9 @@ fun stableNotificationId(taskId: Long): Int {
     return if (folded == 0) 1 else folded
 }
 
+/**
+ * 返回下载任务的精确通知 tag。
+ * NotificationManager 以 tag 和 Int ID 的组合标识通知，因此 tag 保留完整 Long 身份。
+ */
+fun stableNotificationTag(taskId: Long): String = taskId.toString()
+

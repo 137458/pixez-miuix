@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Environment
 import android.provider.DocumentsContract
 import io.github.aakira.napier.Napier
+import java.io.File
 
 /**
  * Android 平台文件定位与管理器打开工具：优先打开目标存储目录（SAF Document URI），失败时回退系统下载管理器。
@@ -19,9 +20,8 @@ class FileLocator {
     fun showInFileManager(filePath: String): Boolean {
         val context = BrowserLauncherContext.applicationContext ?: return false
         val rootPath = runCatching { Environment.getExternalStorageDirectory().absolutePath }.getOrNull()
-        if (rootPath != null && filePath.startsWith(rootPath)) {
-            val relative = filePath.removePrefix(rootPath).trimStart('/')
-            val docId = if (relative.isEmpty()) "primary:" else "primary:$relative"
+        val docId = rootPath?.let { externalStorageDocumentId(it, filePath) }
+        if (docId != null) {
             val docUri = DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents",
                 docId,
@@ -47,3 +47,15 @@ class FileLocator {
         }
     }
 }
+
+/** Converts a path inside the primary external-storage root to a document ID. */
+internal fun externalStorageDocumentId(rootPath: String, filePath: String): String? = runCatching {
+    val root = File(rootPath).canonicalFile.toPath()
+    val target = File(filePath).canonicalFile.toPath()
+    if (target.startsWith(root)) {
+        val relative = root.relativize(target).toString().replace(File.separatorChar, '/')
+        if (relative.isEmpty()) "primary:" else "primary:$relative"
+    } else {
+        null
+    }
+}.getOrNull()

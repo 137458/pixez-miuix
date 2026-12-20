@@ -54,6 +54,26 @@ class StableNotificationIdTest {
     }
 
     @Test
+    fun `通知 tag 与 ID 组合区分 Int 折叠碰撞的不同任务`() {
+        val firstTaskId = 1L
+        val secondTaskId = 1L shl 32
+
+        assertEquals(stableNotificationId(firstTaskId), stableNotificationId(secondTaskId))
+        assertNotEquals(
+            stableNotificationTag(firstTaskId) to stableNotificationId(firstTaskId),
+            stableNotificationTag(secondTaskId) to stableNotificationId(secondTaskId),
+            "NotificationManager 的 tag/id 组合必须隔离不同 Long 任务 ID",
+        )
+    }
+
+    @Test
+    fun `同一任务的通知 tag 与 ID 组合保持稳定`() {
+        val taskId = 4_294_967_297L
+
+        assertEquals("4294967297" to 1, stableNotificationTag(taskId) to stableNotificationId(taskId))
+    }
+
+    @Test
     fun `超 2^31 未满 2^32 的大数任务 ID 折叠为非负数`() {
         val bigId = 3_000_000_000L
         val derived = stableNotificationId(bigId)

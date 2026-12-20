@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
-        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        if (intent.action == Intent.ACTION_SEND && isTextPlainShareMimeType(intent.type)) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             parseAndNavigateUrlOrId(text)
             return

@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -24,6 +26,51 @@ interface IllustFileSaver {
         subDir: String? = null,
         customBasePath: String? = null,
     ): String
+}
+
+/** 同一 MediaStore 目标的完整写入事务必须串行，避免并发保存互相清理记录。 */
+internal object MediaStoreSaveCoordinator {
+    private data class SaveKey(
+        val collection: String,
+        val relativePath: String,
+        val fileName: String,
+    )
+
+    private class LockEntry(
+        val mutex: Mutex = Mutex(),
+        var users: Int = 0,
+    )
+
+    private val entries = mutableMapOf<SaveKey, LockEntry>()
+
+    suspend fun <T> withLock(
+        collection: String,
+        relativePath: String,
+        fileName: String,
+        block: suspend () -> T,
+    ): T {
+        val key = SaveKey(collection, relativePath, fileName)
+        val entry = synchronized(entries) {
+            entries.getOrPut(key) { LockEntry() }.also { it.users++ }
+        }
+
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            synchronized(entries) {
+                entry.users--
+                if (entry.users == 0 && entries[key] === entry) {
+                    entries.remove(key)
+                }
+            }
+        }
+    }
+}
+
+internal fun requireMediaStorePublish(updatedRows: Int, displayErrorName: String) {
+    if (updatedRows <= 0) {
+        throw IllegalStateException("MediaStore 发布失败: $displayErrorName")
+    }
 }
 
 /**
@@ -122,7 +169,7 @@ class IllustSaver : IllustFileSaver {
         val relativePath: String,
     )
 
-    private inline fun saveToMediaStoreQ(
+    private suspend fun saveToMediaStoreQ(
         resolver: android.content.ContentResolver,
         targetUri: android.net.Uri,
         safeFileName: String,
@@ -130,7 +177,11 @@ class IllustSaver : IllustFileSaver {
         mimeType: String,
         relativePath: String,
         writer: (java.io.OutputStream) -> Unit,
-    ): android.net.Uri {
+    ): android.net.Uri = MediaStoreSaveCoordinator.withLock(
+        collection = targetUri.toString(),
+        relativePath = relativePath,
+        fileName = safeFileName,
+    ) {
         val contentValues = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, safeFileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
@@ -144,7 +195,12 @@ class IllustSaver : IllustFileSaver {
             resolver.openOutputStream(uri)?.use(writer)
                 ?: throw IllegalStateException("无法打开输出流: $displayErrorName")
 
-            // 写盘完成后再移除同名旧记录并取消 pending 标记，避免写入失败时误删既有文件。
+            contentValues.clear()
+            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            val updatedRows = resolver.update(uri, contentValues, null, null)
+            requireMediaStorePublish(updatedRows, displayErrorName)
+
+            // 仅在新记录已发布后清理旧记录，避免更新失败时丢失既有文件。
             runCatching {
                 resolver.delete(
                     targetUri,
@@ -157,12 +213,9 @@ class IllustSaver : IllustFileSaver {
                     ),
                 )
             }
-            contentValues.clear()
-            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, contentValues, null, null)
-            return uri
+            uri
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     }

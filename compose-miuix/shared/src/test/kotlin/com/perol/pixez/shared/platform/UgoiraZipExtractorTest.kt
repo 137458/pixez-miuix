@@ -93,14 +93,20 @@ class UgoiraZipExtractorTest {
     }
 
     @Test
-    fun `超上限条目被跳过不致内存耗尽`() {
-        // 单条目声明超过 64MB 上限：应被跳过而非整体 OOM
-        val zipPath = zipOf("big.bin" to ByteArray(65 * 1024 * 1024), "000000.jpg" to byteArrayOf(3))
+    fun `超过单条目上限时立即终止并清理已写帧`() {
+        // 超限条目后仍有有效帧，失败结果可确认解包没有继续处理后续条目。
+        val zipPath = zipOf(
+            "000000.jpg" to byteArrayOf(1),
+            "big.bin" to ByteArray(65 * 1024 * 1024),
+            "000001.jpg" to byteArrayOf(3),
+        )
         val dir = framesDir()
 
-        val frames = UgoiraZipExtractor().extractFrames(zipPath, dir)
+        kotlin.test.assertFailsWith<IllegalStateException>("单条目超过 64MB 应终止解包") {
+            UgoiraZipExtractor().extractFrames(zipPath, dir)
+        }
 
-        assertEquals(setOf("000000.jpg"), frames.map { it.name }.toSet())
+        assertTrue(dir.toFile().list().isNullOrEmpty(), "超限失败不得残留先前帧、当前临时文件或后续帧")
     }
 
     @Test
@@ -146,6 +152,8 @@ class UgoiraZipExtractorTest {
         kotlin.test.assertFailsWith<IllegalStateException>("总解压大小 300MB 超过 256MB 应被拒绝") {
             UgoiraZipExtractor().extractFrames(zipPath, dir)
         }
+
+        assertTrue(dir.toFile().list().isNullOrEmpty(), "失败解包不得残留当前写入中的半帧或先前帧")
     }
 
     @Test

@@ -29,6 +29,23 @@ class DisplayModePolicyTest {
     }
 
     @Test
+    fun `60Hz display mode uses the selected mode supported refresh rate`() {
+        val mode = DisplayModeCandidate(modeId = 5, refreshRate = 59.94f, physicalWidth = 1080, physicalHeight = 2400)
+
+        val selection = DisplayModePolicy.select(DisplayModePolicy.DISPLAY_MODE_LIMIT_60HZ, listOf(mode))
+
+        assertEquals(5, selection.modeId)
+        assertEquals(59.94f, selection.preferredRefreshRate)
+    }
+
+    @Test
+    fun `60Hz display mode falls back to system when no compatible mode exists`() {
+        val selection = DisplayModePolicy.select(DisplayModePolicy.DISPLAY_MODE_LIMIT_60HZ, emptyList())
+        assertEquals(0, selection.modeId)
+        assertEquals(0f, selection.preferredRefreshRate)
+    }
+
+    @Test
     fun `high refresh display mode picks highest refresh rate mode`() {
         val selection = DisplayModePolicy.select(DisplayModePolicy.DISPLAY_MODE_HIGH_REFRESH, sampleModes)
         assertEquals(4, selection.modeId)
@@ -36,10 +53,20 @@ class DisplayModePolicyTest {
     }
 
     @Test
-    fun `high refresh display mode falls back safely when modes are empty`() {
+    fun `high refresh display mode follows system when no supported mode exists`() {
         val selection = DisplayModePolicy.select(DisplayModePolicy.DISPLAY_MODE_HIGH_REFRESH, emptyList())
         assertEquals(0, selection.modeId)
-        assertEquals(60f, selection.preferredRefreshRate)
+        assertEquals(0f, selection.preferredRefreshRate)
+    }
+
+    @Test
+    fun `60Hz mode follows system when display has no supported 60Hz mode`() {
+        val highRefreshOnlyModes = sampleModes.filter { it.refreshRate >= 90f }
+
+        val selection = DisplayModePolicy.select(DisplayModePolicy.DISPLAY_MODE_LIMIT_60HZ, highRefreshOnlyModes)
+
+        assertEquals(0, selection.modeId)
+        assertEquals(0f, selection.preferredRefreshRate)
     }
 
     @Test

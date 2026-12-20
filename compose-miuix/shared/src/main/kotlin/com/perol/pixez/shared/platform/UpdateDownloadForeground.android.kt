@@ -70,20 +70,27 @@ class UpdateDownloadService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
-        val current = downloaded.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val totalInt = total.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-        val percent = if (totalInt > 0) (current.toLong() * 100L / totalInt).toInt() else 0
+        val progress = normalizeDownloadProgress(
+            current = downloaded.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+            total = total.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+            indeterminate = total <= 0L,
+        )
         val localized = localizedForAppLanguage()
         return buildDownloadProgressNotification(
             context = this,
             channelId = IMAGE_DOWNLOAD_CHANNEL_ID,
             title = localized.getString(R.string.download_channel_name),
-            current = current,
-            total = totalInt,
+            current = progress.current,
+            total = progress.total,
             contentIntent = contentIntent,
             includeLiveStatus = true,
-            indeterminate = total <= 0L,
-            liveText = localized.getString(R.string.download_live_text, current, totalInt, percent),
+            indeterminate = progress.indeterminate,
+            liveText = localized.getString(
+                R.string.download_live_text,
+                progress.current,
+                progress.total,
+                progress.percent,
+            ),
         )
     }
 

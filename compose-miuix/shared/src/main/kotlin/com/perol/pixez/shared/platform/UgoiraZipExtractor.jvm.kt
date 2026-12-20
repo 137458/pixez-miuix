@@ -4,6 +4,8 @@ import okio.Path
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipInputStream
 
 /**
@@ -12,7 +14,7 @@ import java.util.zip.ZipInputStream
  * 防护策略（Zip Bomb / 路径穿越）：
  * - 剥离目录层级，仅保留安全文件名并校验规范路径不越出 [framesDir]；
  * - 同次归档归一后重名的条目仅保留首个成功落盘的帧，后续重名项跳过且不计进度，不能覆盖已写帧；
- * - 单条目超过 [MAX_ENTRY_BYTES]（64MB）跳过不落盘；
+ * - 单条目超过 [MAX_ENTRY_BYTES]（64MB）立即终止并清理已写入帧；
  * - 累计非目录条目数超过 [MAX_ENTRY_COUNT]（512）或累计解压字节超过 [MAX_TOTAL_BYTES]（256MB）立即终止并清理已写入帧。
  */
 internal fun extractUgoiraFramesJvm(
@@ -45,9 +47,8 @@ internal fun extractUgoiraFramesJvm(
                     "Ugoira zip entry count exceeded limit ($MAX_ENTRY_COUNT)"
                 }
 
-                if (entry.size > MAX_ENTRY_BYTES) {
-                    zis.closeEntry()
-                    continue
+                check(entry.size <= MAX_ENTRY_BYTES) {
+                    "Ugoira zip entry size exceeded limit ($MAX_ENTRY_BYTES bytes)"
                 }
 
                 val safeName = entry.name.substringAfterLast('/').substringAfterLast('\\').trim()
@@ -64,31 +65,45 @@ internal fun extractUgoiraFramesJvm(
                 }
 
                 var entryBytesWritten = 0L
-                var exceededSingleLimit = false
-                FileOutputStream(outFile).use { fos ->
-                    while (true) {
-                        val read = zis.read(buffer)
-                        if (read <= 0) break
-                        entryBytesWritten += read
-                        if (entryBytesWritten > MAX_ENTRY_BYTES) {
-                            exceededSingleLimit = true
-                            break
+                val tempFile = Files.createTempFile(targetDir.toPath(), ".ugoira-", ".part").toFile()
+                try {
+                    FileOutputStream(tempFile).use { fos ->
+                        while (true) {
+                            val read = zis.read(buffer)
+                            if (read <= 0) break
+                            entryBytesWritten += read
+                            check(entryBytesWritten <= MAX_ENTRY_BYTES) {
+                                "Ugoira zip entry size exceeded limit ($MAX_ENTRY_BYTES bytes)"
+                            }
+                            totalBytesExtracted += read
+                            check(totalBytesExtracted <= MAX_TOTAL_BYTES) {
+                                "Ugoira zip total extracted size exceeded limit ($MAX_TOTAL_BYTES bytes)"
+                            }
+                            fos.write(buffer, 0, read)
                         }
-                        totalBytesExtracted += read
-                        check(totalBytesExtracted <= MAX_TOTAL_BYTES) {
-                            "Ugoira zip total extracted size exceeded limit ($MAX_TOTAL_BYTES bytes)"
-                        }
-                        fos.write(buffer, 0, read)
                     }
+
+                    try {
+                        Files.move(
+                            tempFile.toPath(),
+                            outFile.toPath(),
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        Files.move(
+                            tempFile.toPath(),
+                            outFile.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }
+                } finally {
+                    runCatching { tempFile.delete() }
                 }
 
-                if (exceededSingleLimit) {
-                    outFile.delete()
-                } else {
-                    extractedNames.add(safeName)
-                    extracted.add(outFile.absolutePath.toPath())
-                    onEntryExtracted?.invoke(extracted.size)
-                }
+                extractedNames.add(safeName)
+                extracted.add(outFile.absolutePath.toPath())
+                onEntryExtracted?.invoke(extracted.size)
                 zis.closeEntry()
             }
         }

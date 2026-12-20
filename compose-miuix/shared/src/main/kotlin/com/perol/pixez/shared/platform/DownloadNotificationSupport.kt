@@ -81,15 +81,16 @@ internal fun buildDownloadProgressNotification(
     liveText: CharSequence? = null,
 ): Notification {
     val localized = context.localizedForAppLanguage()
-    val percent = if (total > 0) (current.toLong() * 100L / total).toInt().coerceIn(0, 100) else 0
+    val progress = normalizeDownloadProgress(current, total, indeterminate)
+    val percent = progress.percent
     val percentText = localized.getString(R.string.download_progress_percent, percent)
 
     val builder = NotificationCompat.Builder(context, channelId)
         .setSmallIcon(android.R.drawable.stat_sys_download)
         .setContentTitle(title)
-        .setContentText(localized.getString(R.string.download_progress_text, current, total, percent))
-        .setSubText(if (total > 0) percentText else "")
-        .setProgress(total, current, indeterminate)
+        .setContentText(localized.getString(R.string.download_progress_text, progress.current, progress.total, percent))
+        .setSubText(if (progress.total > 0 && !progress.indeterminate) percentText else "")
+        .setProgress(progress.total, progress.current, progress.indeterminate)
         .setOngoing(true)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setOnlyAlertOnce(true)

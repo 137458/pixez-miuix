@@ -44,7 +44,7 @@ class DownloadNotifier : DownloadNotificationSink {
         createChannelIfNeeded(context)
         val manager = getNotificationManager(context) ?: return
 
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("pixez://downloads")).apply {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("pixez://downloads?taskId=$id")).apply {
             setPackage(context.packageName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -56,20 +56,25 @@ class DownloadNotifier : DownloadNotificationSink {
         )
 
         val localized = context.localizedForAppLanguage()
+        val progress = normalizeDownloadProgress(current, total, indeterminate = false)
         val progressTitle = localized.getString(R.string.download_progress_title, title)
-        val percent = if (total > 0) (current * 100 / total) else 0
         val notification = buildDownloadProgressNotification(
             context = context,
             channelId = channelId,
             title = progressTitle,
-            current = current,
-            total = total,
+            current = progress.current,
+            total = progress.total,
             contentIntent = pendingIntent,
             includeLiveStatus = true,
-            indeterminate = false,
-            liveText = localized.getString(R.string.download_live_text, current, total, percent),
+            indeterminate = progress.indeterminate,
+            liveText = localized.getString(
+                R.string.download_live_text,
+                progress.current,
+                progress.total,
+                progress.percent,
+            ),
         )
-        manager.notify(stableNotificationId(id), notification)
+        manager.notify(stableNotificationTag(id), stableNotificationId(id), notification)
     }
 
     override fun notifyFinished(id: Long, title: String, successCount: Int, failedCount: Int) {
@@ -77,7 +82,7 @@ class DownloadNotifier : DownloadNotificationSink {
         createChannelIfNeeded(context)
         val manager = getNotificationManager(context) ?: return
 
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("pixez://downloads")).apply {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("pixez://downloads?taskId=$id")).apply {
             setPackage(context.packageName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -105,12 +110,12 @@ class DownloadNotifier : DownloadNotificationSink {
             .setContentIntent(pendingIntent)
             .build()
 
-        manager.notify(stableNotificationId(id), notification)
+        manager.notify(stableNotificationTag(id), stableNotificationId(id), notification)
     }
 
     override fun cancel(id: Long) {
         val context = BrowserLauncherContext.applicationContext ?: return
         val manager = getNotificationManager(context) ?: return
-        manager.cancel(stableNotificationId(id))
+        manager.cancel(stableNotificationTag(id), stableNotificationId(id))
     }
 }

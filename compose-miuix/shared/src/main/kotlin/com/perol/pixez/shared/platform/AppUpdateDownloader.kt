@@ -457,12 +457,5 @@ internal suspend fun downloadUpdateFile(
     downloadUrl = downloadUrl,
     fileName = fileName,
     onProgress = onProgress,
-    moveAtomically = { tempFile, targetFile ->
-        // minSdk 31 恒高于 O（26），原子覆盖统一走 java.nio，不再保留 renameTo 回退。
-        java.nio.file.Files.move(
-            tempFile.toPath(),
-            targetFile.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-        )
-    },
+    moveAtomically = ::moveUpdateFileAtomically,
 )
