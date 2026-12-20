@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -177,6 +179,8 @@ fun NovelViewerScreen(
     var novelDetail by remember(novelId) { mutableStateOf<Novel?>(null) }
     // 收藏状态为 UI 本地可变状态，详情接口返回只做初值。
     var isBookmarked by remember(novelId) { mutableStateOf(false) }
+    var isBookmarkUpdating by remember(novelId) { mutableStateOf(false) }
+    var loadRetryCount by remember(novelId) { mutableIntStateOf(0) }
     var showMoreMenu by remember(novelId) { mutableStateOf(false) }
     // 「更多」按钮在窗口坐标下的边界：玻璃弹层以此为展开起点。
     var moreAnchorBounds by remember(novelId) { mutableStateOf(Rect.Zero) }
@@ -193,9 +197,9 @@ fun NovelViewerScreen(
 
     val toastSink = LocalToastSink.current
 
-    fun loadNovel() {
-        scope.launch {
-            state = NovelViewState.Loading
+    suspend fun loadNovel() = coroutineScope {
+        state = NovelViewState.Loading
+        launch {
             val result = suspendRunCatchingNonCancel {
                 novelRepository.getNovelWebResource(novelId)
             }
@@ -207,7 +211,7 @@ fun NovelViewerScreen(
             }
         }
         // 详情并行加载：成功后同步收藏初值并写入浏览历史；失败仅记日志，不影响正文展示。
-        scope.launch {
+        launch {
             val detailResult = suspendRunCatchingNonCancel {
                 novelRepository.getNovelDetail(novelId)
             }
@@ -229,32 +233,44 @@ fun NovelViewerScreen(
     // 长按强制私密收藏；已收藏时点击与长按均为取消收藏（对齐旧版 novel_bookmark_button）。
     fun toggleNovelBookmark(forcePrivate: Boolean) {
         val target = novelDetail ?: return
+        if (target.id != novelId || isBookmarkUpdating) return
+        isBookmarkUpdating = true
         scope.launch {
-            val wasBookmarked = isBookmarked
-            suspendRunCatchingNonCancel {
-                if (wasBookmarked) {
-                    bookmarkRepository.deleteNovelBookmark(target.id)
-                } else {
-                    bookmarkRepository.addNovelBookmark(
-                        novelId = target.id,
-                        isPrivate = if (forcePrivate) true else settings.defaultPrivateLike,
-                    )
+            try {
+                val wasBookmarked = isBookmarked
+                suspendRunCatchingNonCancel {
+                    if (wasBookmarked) {
+                        bookmarkRepository.deleteNovelBookmark(target.id)
+                    } else {
+                        bookmarkRepository.addNovelBookmark(
+                            novelId = target.id,
+                            isPrivate = if (forcePrivate) true else settings.defaultPrivateLike,
+                        )
+                    }
+                }.onSuccess {
+                    if (novelDetail?.id == target.id) {
+                        performHapticFeedback(HapticType.Confirm)
+                        isBookmarked = !wasBookmarked
+                        if (!wasBookmarked) {
+                            toastSink(ToastData(strings.bookmarked, ToastType.Success))
+                        }
+                    }
+                }.onFailure { err ->
+                    if (novelDetail?.id == target.id) {
+                        performHapticFeedback(HapticType.Reject)
+                        Napier.e("小说收藏操作失败 novelId=${target.id}", err, tag = "NovelViewer")
+                        toastSink(ToastData(PixivApiErrorFormatter.format(err, strings), ToastType.Error))
+                    }
                 }
-            }.onSuccess {
-                performHapticFeedback(HapticType.Confirm)
-                isBookmarked = !wasBookmarked
-                if (!wasBookmarked) {
-                    toastSink(ToastData(strings.bookmarked, ToastType.Success))
+            } finally {
+                if (novelDetail?.id == target.id) {
+                    isBookmarkUpdating = false
                 }
-            }.onFailure { err ->
-                performHapticFeedback(HapticType.Reject)
-                Napier.e("小说收藏操作失败 novelId=${target.id}", err, tag = "NovelViewer")
-                toastSink(ToastData(PixivApiErrorFormatter.format(err, strings), ToastType.Error))
             }
         }
     }
 
-    LaunchedEffect(novelId) {
+    LaunchedEffect(novelId, loadRetryCount, novelRepository, novelHistoryRepository) {
         loadNovel()
     }
 
@@ -397,7 +413,7 @@ fun NovelViewerScreen(
                                     color = MiuixTheme.colorScheme.error,
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Button(onClick = { loadNovel() }) {
+                                Button(onClick = { loadRetryCount++ }) {
                                     Text(strings.retry)
                                 }
                             }

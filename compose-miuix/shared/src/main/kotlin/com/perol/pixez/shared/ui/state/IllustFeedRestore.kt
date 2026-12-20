@@ -20,14 +20,23 @@ data class IllustFeedSnapshot(
     }
 }
 
+/** Resolve a snapshot only when every recorded ID is still present in the repository cache. */
+internal fun resolveFeedSnapshotIllusts(
+    snapshot: IllustFeedSnapshot,
+    getCachedIllust: (Long) -> Illust?,
+): List<Illust>? = snapshot.illustIds
+    .mapNotNull(getCachedIllust)
+    .takeIf { it.size == snapshot.illustIds.size }
+
 /**
- * Main child 的跨页恢复容器（高-5）：推荐页单快照与排行榜多 key LRU 的聚合持有者，
+ * Main child 的跨页恢复容器（高-5）：推荐页、动态页与排行榜恢复缓存的聚合持有者，
  * 由 [com.perol.pixez.shared.ui.navigation.createMainFeedRestore] 在 Main child 组件
  * 初始化时接线（consume/register 各执行一次，不随组合重建重复执行）。
  */
 class MainFeedRestore(
     val hello: IllustFeedRestoreCache,
     val ranking: RankingFeedRestoreCache,
+    val newFeed: NewFeedRestoreCache,
 )
 
 /**
@@ -50,6 +59,12 @@ class IllustFeedRestoreCache(initial: IllustFeedSnapshot? = null) {
 /** 排行榜跨页恢复快照集合（可序列化，供 stateKeeper 进程死亡恢复）。 */
 @Serializable
 data class RankingFeedSnapshot(
+    val pages: Map<String, IllustFeedSnapshot> = emptyMap(),
+)
+
+/** 动态页按可见性筛选保存的恢复快照集合。 */
+@Serializable
+data class NewFeedSnapshot(
     val pages: Map<String, IllustFeedSnapshot> = emptyMap(),
 )
 
@@ -94,4 +109,35 @@ class RankingFeedRestoreCache(initialPages: Map<String, IllustFeedSnapshot> = em
 
     /** 全量快照（stateKeeper 序列化用），保持 LRU 写入序。 */
     fun snapshot(): Map<String, IllustFeedSnapshot> = pages.toMap()
+}
+
+/**
+ * 动态页跨页恢复缓存：按可见性筛选保存原始作品 ID 与下一页游标。
+ *
+ * 动态页状态机按筛选项重建，详情页压栈会销毁组合；缓存挂在 Main child 的 InstanceKeeper
+ * 上，返回时可从仓库作品缓存恢复已加载列表，避免把返回误当成新的首屏请求。
+ */
+class NewFeedRestoreCache(initialPages: Map<String, IllustFeedSnapshot> = emptyMap()) {
+
+    private val pages = LinkedHashMap<String, IllustFeedSnapshot>()
+
+    init {
+        pages.putAll(initialPages)
+    }
+
+    /** 读取指定筛选项的快照，未记录时返回 null。 */
+    fun get(restrict: String): IllustFeedSnapshot? = pages[restrict]
+
+    /** 写入指定筛选项的原始列表与下一页游标。 */
+    fun update(restrict: String, rawIllusts: List<Illust>, nextUrl: String?) {
+        pages[restrict] = IllustFeedSnapshot.of(rawIllusts, nextUrl)
+    }
+
+    /** 导出全部筛选项快照，供 stateKeeper 进程恢复。 */
+    fun snapshot(): Map<String, IllustFeedSnapshot> = pages.toMap()
+
+    /** 账号切换或登出时清除旧账号的动态快照，避免重建后恢复到旧账号内容。 */
+    fun clear() {
+        pages.clear()
+    }
 }

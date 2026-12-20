@@ -388,6 +388,11 @@ class SearchCoreStateTest {
         val source = StateSourceReader.readUi("screens/SearchCoreState.kt")
         val requiredFragments = listOf(
             "val word = normalizeSearchWord(query)" to "提交前用生产纯函数归一化查询词",
+            "query = word" to "提交后搜索结果应使用归一化后的查询词",
+            "val normalizedInitialQuery = normalizeSearchWord(initialQuery) ?: initialQuery" to
+                "初始查询词也应清理首尾空白",
+            "rememberSaveable(normalizedInitialQuery) { mutableStateOf(normalizedInitialQuery) }" to
+                "导航参数变化后应重新绑定查询状态",
             "updateHistory(mergeSearchHistory(searchHistory, word))" to
                 "历史置顶去重取 20 条改用生产纯函数 mergeSearchHistory",
             "val target = parseSearchQueryTarget(word)" to "提交时解析直达目标",

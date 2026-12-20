@@ -183,6 +183,7 @@ fun RankingScreen(
                                 topAppBarScrollBehavior = scrollBehavior,
                                 illusts = currentIllusts,
                                 onIllustClick = onIllustClick,
+                                state = gridState,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .nestedScroll(scrollBehavior.nestedScrollConnection),

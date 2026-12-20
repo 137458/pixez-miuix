@@ -210,8 +210,7 @@ internal fun rememberHelloFeedState(
             filterVersionProvider = { settingsRepository.filterChangeVersion.value },
         ).also { state ->
             feedRestore.snapshot?.let { snapshot ->
-                val raw = snapshot.illustIds.mapNotNull(repository::getCachedIllust)
-                if (snapshot.illustIds.isEmpty() || raw.isNotEmpty()) {
+                resolveFeedSnapshotIllusts(snapshot, repository::getCachedIllust)?.let { raw ->
                     state.restore(raw, snapshot.nextUrl)
                 }
             }
@@ -227,6 +226,7 @@ internal fun rememberHelloFeedState(
     // 基线经 rememberSaveable 跨二级页返回保留：返回时 isLoggedIn 已恢复而账号对象尚在异步读回，
     // 若把该瞬态当作切号会清空列表并重新请求，表现为返回后列表刷新。
     var loadedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var loadedIsLoggedIn by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var accountResolved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isLoggedIn, user, retryCount, filterChangeVersion) {
         val currentAccountId = user?.userId
@@ -235,6 +235,7 @@ internal fun rememberHelloFeedState(
                 isLoggedIn = isLoggedIn,
                 currentAccountId = currentAccountId,
                 loadedAccountId = loadedAccountId,
+                loadedIsLoggedIn = loadedIsLoggedIn,
                 accountResolved = accountResolved,
             )
         ) {
@@ -243,6 +244,7 @@ internal fun rememberHelloFeedState(
             FeedAccountTransition.Initialize, FeedAccountTransition.Keep -> Unit
         }
         loadedAccountId = currentAccountId
+        loadedIsLoggedIn = isLoggedIn
         accountResolved = true
         val force = isManualRefreshing
         // 高-3：过滤条件变化且已持有原始列表时，仅对原始列表本地重过滤（零网络），不重新请求。

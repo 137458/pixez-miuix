@@ -284,13 +284,12 @@ fun SearchScreen(
                         )
                     }
 
-                    if (showFilterSheet) {
-                        SearchFilterBottomSheet(
-                            onDismissRequest = { showFilterSheet = false },
-                            filterState = currentFilterState,
-                            onApply = core.onApplyFilters,
-                        )
-                    }
+                    SearchFilterBottomSheet(
+                        show = showFilterSheet,
+                        onDismissRequest = { showFilterSheet = false },
+                        filterState = currentFilterState,
+                        onApply = core.onApplyFilters,
+                    )
                 } else {
                     SearchSuggestions(
                         trendTags = core.trendTags.orEmpty(),
@@ -315,17 +314,16 @@ fun SearchScreen(
                     )
                 }
 
-                if (sauceNaoState.visible) {
-                    SauceNaoBottomSheet(
-                        isLoading = sauceNaoState.isLoading,
-                        error = sauceNaoState.error?.let { PixivApiErrorFormatter.format(it, strings) },
-                        results = sauceNaoState.results,
-                        onDismissRequest = sauceNaoState::dismiss,
-                        onRetry = sauceNaoState::retry,
-                        onPickAnother = launchPickPhoto,
-                        onIllustClick = onIllustClick,
-                    )
-                }
+                SauceNaoBottomSheet(
+                    show = sauceNaoState.visible,
+                    isLoading = sauceNaoState.isLoading,
+                    error = sauceNaoState.error?.let { PixivApiErrorFormatter.format(it, strings) },
+                    results = sauceNaoState.results,
+                    onDismissRequest = sauceNaoState::dismiss,
+                    onRetry = sauceNaoState::retry,
+                    onPickAnother = launchPickPhoto,
+                    onIllustClick = onIllustClick,
+                )
             }
         }
     }

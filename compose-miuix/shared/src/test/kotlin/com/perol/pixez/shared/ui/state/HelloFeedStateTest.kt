@@ -51,6 +51,7 @@ class HelloFeedStateTest {
             isLoggedIn = undecided,
             currentAccountId = null,
             loadedAccountId = null,
+            loadedIsLoggedIn = null,
             accountResolved = false,
         )
         assertEquals(FeedAccountTransition.Wait, undecidedTransition, "登录态未决时页面迁移必须等待")
@@ -84,6 +85,7 @@ class HelloFeedStateTest {
             isLoggedIn = decided,
             currentAccountId = "100",
             loadedAccountId = null,
+            loadedIsLoggedIn = null,
             accountResolved = false,
         )
         assertEquals(FeedAccountTransition.Initialize, decidedTransition, "首次读到账户时应建立基线并加载首屏")
@@ -253,6 +255,10 @@ class HelloFeedStateTest {
         assertTrue(
             "state.restore(raw, snapshot.nextUrl)" in source,
             "首帧应经恢复快照回查原始列表并恢复游标（防白屏闪烁与位置重置）",
+        )
+        assertTrue(
+            "resolveFeedSnapshotIllusts(snapshot, repository::getCachedIllust)" in source,
+            "推荐页恢复必须丢弃缺少作品缓存的快照，避免沿旧游标跳过作品",
         )
         assertTrue(
             "if (!force && listState.refilterIfChanged()) {" in source,

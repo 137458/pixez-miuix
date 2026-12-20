@@ -283,6 +283,11 @@ class NewFeedStateTest {
             "切号时必须重置追更分页状态机（只重置一份会残留上一账号列表）",
         )
         assertTrue(
+            "FeedAccountTransition.Switch -> {" in source &&
+                "watchlistRetryCount++" in source,
+            "切号时停留追更页也必须触发新账号首屏加载",
+        )
+        assertTrue(
             "FeedAccountTransition.Wait -> return@LaunchedEffect" in source,
             "登录态/账号身份未就绪时不得改动列表",
         )
@@ -293,6 +298,23 @@ class NewFeedStateTest {
         assertTrue(
             "remember(selectedRestrict)" in source,
             "可见性筛选切换应整体重建动态状态机（等价清空重拉）",
+        )
+        assertTrue(
+            "feedRestore: NewFeedRestoreCache" in source,
+            "动态页必须接入跨详情页恢复缓存，避免组合重建后丢失已加载列表",
+        )
+        assertTrue(
+            "feedRestore.get(selectedRestrict.code)" in source &&
+                "feedRestore.update(selectedRestrict.code" in source,
+            "动态页应按可见性筛选读写恢复快照，返回时不能把已有列表当成首屏空状态",
+        )
+        assertTrue(
+            "resolveFeedSnapshotIllusts(snapshot, repository::getCachedIllust)" in source,
+            "动态恢复必须丢弃缺少作品缓存的快照，避免沿旧游标跳过作品",
+        )
+        assertTrue(
+            "feedRestore.clear()" in source,
+            "切换账号时必须清除动态恢复快照，避免恢复到旧账号内容",
         )
     }
 

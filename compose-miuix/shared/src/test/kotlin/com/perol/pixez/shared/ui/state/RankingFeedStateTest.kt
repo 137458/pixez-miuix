@@ -177,11 +177,19 @@ class RankingFeedStateTest {
         assertTrue("feedRestore.get(rankingCacheKey)" in source, "进入榜单应按缓存键读取恢复快照")
         assertTrue("state.restore(raw, snapshot.nextUrl)" in source, "应经仓库缓存回查原始列表并恢复游标")
         assertTrue(
+            "resolveFeedSnapshotIllusts(snapshot, repository::getCachedIllust)" in source,
+            "排行榜恢复必须丢弃缺少作品缓存的快照，避免沿旧游标跳过作品",
+        )
+        assertTrue(
             "feedRestore.update(rankingCacheKey, it, listState.nextUrl)" in source,
             "仅写入成功时按缓存键更新恢复快照并携带游标",
         )
         assertTrue("if (!force && listState.refilterIfChanged()) {" in source, "过滤版本变化时应本地重过滤并提前返回")
         assertTrue("mode = selectedMode.code," in source, "请求应使用榜单模式代码")
         assertTrue("date = selectedDate," in source, "请求应使用防抖校验后的日期")
+        assertTrue(
+            "RankingDateSelection.parseOrNull(it) != null" in source,
+            "榜单日期应验证日历有效性，不能只校验 YYYY-MM-DD 外形",
+        )
     }
 }

@@ -47,6 +47,7 @@ import com.perol.pixez.shared.ui.components.LocalBottomBarContentPadding
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.NewFeedRestrict
 import com.perol.pixez.shared.ui.state.rememberNewFeedState
+import com.perol.pixez.shared.ui.state.NewFeedRestoreCache
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Button
@@ -91,12 +92,13 @@ fun NewScreen(
     onUserClick: (Long) -> Unit = {},
     onLoginClick: () -> Unit,
     onSeriesClick: (Long) -> Unit = {},
+    feedRestore: NewFeedRestoreCache,
     reselectFlow: kotlinx.coroutines.flow.Flow<Unit>? = null,
 ) {
     val strings = LocalStrings.current
     val watchlistToast = LocalToastSink.current
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
-    val feed = rememberNewFeedState(reselectFlow = reselectFlow, onLoginClick = onLoginClick)
+    val feed = rememberNewFeedState(feedRestore, reselectFlow = reselectFlow, onLoginClick = onLoginClick)
     val currentRestrict = feed.selectedRestrict
 
     val scrollBehavior = MiuixScrollBehavior()

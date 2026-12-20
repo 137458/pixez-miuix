@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchFilterBottomSheet(
+    show: Boolean,
     onDismissRequest: () -> Unit,
     filterState: SearchFilterState,
     onApply: (SearchFilterState) -> Unit,
@@ -82,7 +83,7 @@ internal fun SearchFilterBottomSheet(
     val selectedUgoiraIndex = ugoiraOptions.indexOfFirst { it.second == draftState.ugoiraFilter }.coerceAtLeast(0)
 
     GlassBottomSheet(
-        show = true,
+        show = show,
         onDismissRequest = onDismissRequest,
         backdrop = LocalBackdrop.current,
         title = strings.searchFilter,

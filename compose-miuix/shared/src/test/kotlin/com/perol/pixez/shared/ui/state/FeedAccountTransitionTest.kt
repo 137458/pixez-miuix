@@ -16,6 +16,7 @@ class FeedAccountTransitionTest {
                 isLoggedIn = true,
                 currentAccountId = null,
                 loadedAccountId = "100",
+                loadedIsLoggedIn = true,
                 accountResolved = true,
             ),
             "账号异步读回期间不得触发列表重置",
@@ -26,6 +27,7 @@ class FeedAccountTransitionTest {
                 isLoggedIn = null,
                 currentAccountId = null,
                 loadedAccountId = null,
+                loadedIsLoggedIn = null,
                 accountResolved = false,
             ),
             "登录态未决时必须等待",
@@ -40,6 +42,7 @@ class FeedAccountTransitionTest {
                 isLoggedIn = true,
                 currentAccountId = "100",
                 loadedAccountId = null,
+                loadedIsLoggedIn = null,
                 accountResolved = false,
             ),
             "首次解析账号应只建立基线",
@@ -50,6 +53,7 @@ class FeedAccountTransitionTest {
                 isLoggedIn = true,
                 currentAccountId = "100",
                 loadedAccountId = "100",
+                loadedIsLoggedIn = true,
                 accountResolved = true,
             ),
             "同一账号返回页面时必须保持列表",
@@ -60,6 +64,7 @@ class FeedAccountTransitionTest {
                 isLoggedIn = true,
                 currentAccountId = "200",
                 loadedAccountId = "100",
+                loadedIsLoggedIn = true,
                 accountResolved = true,
             ),
             "真正切号时必须重置列表",
@@ -68,11 +73,23 @@ class FeedAccountTransitionTest {
             FeedAccountTransition.Switch,
             resolveFeedAccountTransition(
                 isLoggedIn = false,
-                currentAccountId = null,
+                currentAccountId = "100",
                 loadedAccountId = "100",
+                loadedIsLoggedIn = true,
                 accountResolved = true,
             ),
-            "登出后必须清空上一账号列表",
+            "凭证失效而账号行仍在时也必须清空上一登录态的数据",
+        )
+        assertEquals(
+            FeedAccountTransition.Switch,
+            resolveFeedAccountTransition(
+                isLoggedIn = true,
+                currentAccountId = "100",
+                loadedAccountId = "100",
+                loadedIsLoggedIn = false,
+                accountResolved = true,
+            ),
+            "同一账号重新登录时必须切换到登录态数据",
         )
     }
 }

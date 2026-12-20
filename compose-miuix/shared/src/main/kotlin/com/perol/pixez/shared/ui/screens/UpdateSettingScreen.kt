@@ -114,14 +114,17 @@ fun UpdateSettingScreen(
     var checkFailed by remember { mutableStateOf(false) }
     val toastSink = LocalToastSink.current
     var showDialog by remember { mutableStateOf(false) }
-    var isOs3Effect by remember(settingsRepository) {
+    // 页面可能保留在返回栈中，外部设置写入后用版本号重新同步本地控件状态。
+    val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
+    var isOs3Effect by remember(settingsRepository, settingsChangeVersion) {
         mutableStateOf(settingsRepository.hyperOs3Effect)
     }
 
     // 全局更新弹窗会写同一个 key：订阅设置变更版本号派生，避免页面快照与外部写入不同步。
-    val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
     val ignoredVersion = remember(settingsChangeVersion) { settingsRepository.ignoreUpdateVersion }
-    var autoCheckUpdate by remember { mutableStateOf(settingsRepository.autoCheckUpdate) }
+    var autoCheckUpdate by remember(settingsRepository, settingsChangeVersion) {
+        mutableStateOf(settingsRepository.autoCheckUpdate)
+    }
 
     // 与更新弹窗共享同一个进程级下载器：页面不再自己起协程、也不再另存一套进度状态。
     val updateDownloader = LocalUpdateDownloader.current

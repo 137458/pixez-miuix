@@ -18,6 +18,7 @@ import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.AppConstants.IllustType
 import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
+import com.perol.pixez.shared.ui.state.RankingDateSelection
 import com.perol.pixez.shared.ui.state.rememberAccountSession
 import kotlinx.coroutines.delay
 
@@ -102,8 +103,8 @@ internal fun rememberSearchIllustResultsState(
 
     val filterChangeVersion = settingsRepository.filterChangeVersion.collectAsState().value
     // 账号身份跟踪：登录/登出/切号（loginEventFlow 更新 user/isLoggedIn）时作废旧账号结果并重拉首屏。
-    val accountUnloaded = remember { Any() }
-    var loadedForAccount by remember { mutableStateOf<Any?>(accountUnloaded) }
+    var loadedForAccountId by remember { mutableStateOf<String?>(null) }
+    var loadedForAccountLoggedIn by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(
         searchWord,
         sort,
@@ -118,9 +119,16 @@ internal fun rememberSearchIllustResultsState(
     ) {
         // 登录态未检测完成（null）时不发起加载，避免账号解析前后误判为账号切换。
         if (isLoggedIn == null) return@LaunchedEffect
-        val accountSwitched = loadedForAccount !== accountUnloaded && loadedForAccount != user
+        val currentAccountId = user?.userId
+        val accountSwitched = didSearchAccountChange(
+            previousAccountId = loadedForAccountId,
+            previousIsLoggedIn = loadedForAccountLoggedIn,
+            currentAccountId = currentAccountId,
+            currentIsLoggedIn = isLoggedIn,
+        )
         if (accountSwitched) listState.reset()
-        loadedForAccount = user
+        loadedForAccountId = currentAccountId
+        loadedForAccountLoggedIn = isLoggedIn
         // 过滤条件变化且已持有原始列表时仅本地重过滤（高-3 语义，零网络）；
         // 查询条件变化时状态机已随 remember key 重建，此处走首屏加载；retryCount 变化时走重试。
         if (listState.refilterIfChanged()) return@LaunchedEffect
@@ -132,6 +140,14 @@ internal fun rememberSearchIllustResultsState(
         retry = { retryCount++ },
     )
 }
+
+internal fun didSearchAccountChange(
+    previousAccountId: String?,
+    previousIsLoggedIn: Boolean?,
+    currentAccountId: String?,
+    currentIsLoggedIn: Boolean,
+): Boolean = previousIsLoggedIn != null &&
+    (previousIsLoggedIn != currentIsLoggedIn || previousAccountId != currentAccountId)
 
 /**
  * 作品结果的客户端二次过滤：Ugoira 类型与长宽比筛选在服务端结果上本地执行。
@@ -181,7 +197,9 @@ internal fun debouncedSearchDate(date: String?): String? {
         delay(SEARCH_DATE_DEBOUNCE_MILLIS)
         debounced = date
     }
-    return debounced.takeIf { it.matches(SearchDateRegex) }
+    return validSearchDateOrNull(debounced)
 }
 
-private val SearchDateRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
+/** Return the original YYYY-MM-DD string only when it is a real calendar date. */
+internal fun validSearchDateOrNull(date: String): String? =
+    date.takeIf { RankingDateSelection.parseOrNull(it) != null }

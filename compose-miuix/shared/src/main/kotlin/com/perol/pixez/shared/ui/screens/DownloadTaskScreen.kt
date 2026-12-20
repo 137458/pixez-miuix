@@ -263,29 +263,28 @@ fun DownloadTaskScreen(
             }
 
             // 批量操作底部菜单：重试失败任务、清空已完成任务。
-            if (showBatchMenu) {
-                BatchActionMenu(
-                    onDismissRequest = { showBatchMenu = false },
-                    onRetryFailed = {
-                        showBatchMenu = false
-                        if (isBatchProcessing) return@BatchActionMenu
-                        isBatchProcessing = true
-                        coroutineScope.launch {
-                            try {
-                                toastSink(retryFailedDownloads(downloadHistoryRepository, downloadRepository, strings))
-                                refreshToken++
-                            } finally {
-                                isBatchProcessing = false
-                            }
+            BatchActionMenu(
+                show = showBatchMenu,
+                onDismissRequest = { showBatchMenu = false },
+                onRetryFailed = {
+                    showBatchMenu = false
+                    if (isBatchProcessing) return@BatchActionMenu
+                    isBatchProcessing = true
+                    coroutineScope.launch {
+                        try {
+                            toastSink(retryFailedDownloads(downloadHistoryRepository, downloadRepository, strings))
+                            refreshToken++
+                        } finally {
+                            isBatchProcessing = false
                         }
-                    },
-                    onClearCompleted = {
-                        showBatchMenu = false
-                        showClearConfirm = true
-                    },
-                    enabled = !isBatchProcessing,
-                )
-            }
+                    }
+                },
+                onClearCompleted = {
+                    showBatchMenu = false
+                    showClearConfirm = true
+                },
+                enabled = !isBatchProcessing,
+            )
 
             // 清空已完成确认栏。
             if (showClearConfirm) {
@@ -502,6 +501,7 @@ private fun StatusIcon(
  */
 @Composable
 private fun BatchActionMenu(
+    show: Boolean,
     onDismissRequest: () -> Unit,
     onRetryFailed: () -> Unit,
     onClearCompleted: () -> Unit,
@@ -510,7 +510,7 @@ private fun BatchActionMenu(
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
 
     GlassBottomSheet(
-        show = true,
+        show = show,
         onDismissRequest = onDismissRequest,
         // 页面采样源（BlurTopBarScaffold 提供）覆盖页面与顶栏且不含抽屉宿主本身。
         backdrop = LocalBackdrop.current,

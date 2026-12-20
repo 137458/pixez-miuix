@@ -2,6 +2,8 @@ package com.perol.pixez.shared.ui.state
 
 import com.perol.pixez.shared.ui.screens.applySearchClientFilters
 import com.perol.pixez.shared.ui.screens.buildSearchWord
+import com.perol.pixez.shared.ui.screens.didSearchAccountChange
+import com.perol.pixez.shared.ui.screens.validSearchDateOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,6 +28,22 @@ import kotlinx.coroutines.test.runTest
  *    在测试内按同语义复刻，并由守护测试断言源码仍调用上述生产纯函数、且保留这些接线。
  */
 class SearchIllustResultsStateTest {
+
+    @Test
+    fun `账号刷新不改变搜索身份但账号或登录态变化会改变身份`() {
+        assertFalse(didSearchAccountChange("100", true, "100", true))
+        assertTrue(didSearchAccountChange("100", true, "200", true))
+        assertTrue(didSearchAccountChange("100", true, "100", false))
+        assertFalse(didSearchAccountChange(null, null, "100", true))
+    }
+
+    @Test
+    fun `搜索日期必须是实际日历日期`() {
+        assertEquals("2026-02-28", validSearchDateOrNull("2026-02-28"))
+        assertNull(validSearchDateOrNull("2026-02-29"))
+        assertNull(validSearchDateOrNull("2026-13-01"))
+        assertNull(validSearchDateOrNull("2026-2-1"))
+    }
 
     // ---------------------------------------------------------------- 假请求源与装配
 
@@ -344,8 +362,7 @@ class SearchIllustResultsStateTest {
         val requiredFragments = listOf(
             "buildSearchWord(query, bookmarkThreshold)" to "搜索词改由生产纯函数构建",
             "val searchWord = remember(query, bookmarkThreshold) {" to "搜索词随查询词与阈值变化",
-            "val accountSwitched = loadedForAccount !== accountUnloaded && loadedForAccount != user" to
-                "账号身份跟踪（未加载哨兵参与比较）",
+            "didSearchAccountChange(" to "账号身份只依据用户 ID 与登录状态比较",
             "if (accountSwitched) listState.reset()" to "切号时先重置分页状态机",
             "if (listState.refilterIfChanged()) return@LaunchedEffect" to "筛选版本变化时跳过网络加载",
             "if (isLoggedIn == null) return@LaunchedEffect" to "登录态未判定完成时不发起加载",

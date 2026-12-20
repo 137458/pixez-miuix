@@ -79,6 +79,7 @@ internal class NewFeedState(
 
 @Composable
 internal fun rememberNewFeedState(
+    feedRestore: NewFeedRestoreCache,
     reselectFlow: Flow<Unit>?,
     onLoginClick: () -> Unit,
 ): NewFeedState {
@@ -134,6 +135,7 @@ internal fun rememberNewFeedState(
     val selectedRestrict = NewFeedRestrict.entries[
         selectedRestrictIndex.coerceIn(0, NewFeedRestrict.entries.lastIndex)
     ]
+    val cachedFeed = feedRestore.get(selectedRestrict.code)
 
     // retryCount 作为加载副作用 key，点击重试或切换筛选时自增触发重新加载。
     var retryCount by rememberSaveable { mutableIntStateOf(0) }
@@ -152,7 +154,13 @@ internal fun rememberNewFeedState(
             },
             filter = { rawIllusts -> banRepository.filterIllustsBySettings(rawIllusts, settingsRepository) },
             filterVersionProvider = { settingsRepository.filterChangeVersion.value },
-        )
+        ).also { state ->
+            cachedFeed?.let { snapshot ->
+                resolveFeedSnapshotIllusts(snapshot, repository::getCachedIllust)?.let { raw ->
+                    state.restore(raw, snapshot.nextUrl)
+                }
+            }
+        }
     }
     val coroutineScope = rememberCoroutineScope()
     val gridState = rememberLazyStaggeredGridState()
@@ -191,6 +199,7 @@ internal fun rememberNewFeedState(
     // 基线经 rememberSaveable 跨二级页返回保留：返回时 isLoggedIn 已恢复而账号对象尚在异步读回，
     // 若把该瞬态当作切号会清空动态与追更列表并重新请求，表现为返回后内容刷新。
     var loadedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var loadedIsLoggedIn by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var accountResolved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isLoggedIn, currentAccount, selectedRestrict, retryCount, filterChangeVersion) {
         val currentAccountId = currentAccount?.userId
@@ -199,17 +208,21 @@ internal fun rememberNewFeedState(
                 isLoggedIn = isLoggedIn,
                 currentAccountId = currentAccountId,
                 loadedAccountId = loadedAccountId,
+                loadedIsLoggedIn = loadedIsLoggedIn,
                 accountResolved = accountResolved,
             )
         ) {
             FeedAccountTransition.Wait -> return@LaunchedEffect
             FeedAccountTransition.Switch -> {
+                feedRestore.clear()
                 listState.reset()
                 watchlistState.reset()
+                watchlistRetryCount++
             }
             FeedAccountTransition.Initialize, FeedAccountTransition.Keep -> Unit
         }
         loadedAccountId = currentAccountId
+        loadedIsLoggedIn = isLoggedIn
         accountResolved = true
         // 未登录（false）时 UI 层展示登录占位，状态机保持空。
         if (isLoggedIn != true) return@LaunchedEffect
@@ -221,6 +234,9 @@ internal fun rememberNewFeedState(
         }
         val outcome = listState.loadFirst(force = force)
         isManualRefreshing = false
+        if (outcome == PagedLoadOutcome.Written) {
+            listState.rawIllusts?.let { feedRestore.update(selectedRestrict.code, it, listState.nextUrl) }
+        }
         // UI-8：写入成功由状态机回报，不再比较列表引用；仅强制刷新成功才回顶。
         if (outcome == PagedLoadOutcome.Written && force && gridState.firstVisibleItemIndex > 0) {
             gridState.scrollToItem(0)
@@ -276,7 +292,9 @@ internal fun rememberNewFeedState(
         refresh = refresh,
         loadMore = {
             coroutineScope.launch {
-                listState.loadMore()
+                if (listState.loadMore() == PagedLoadOutcome.Written) {
+                    listState.rawIllusts?.let { feedRestore.update(selectedRestrict.code, it, listState.nextUrl) }
+                }
             }
         },
         loadMoreWatchlist = {

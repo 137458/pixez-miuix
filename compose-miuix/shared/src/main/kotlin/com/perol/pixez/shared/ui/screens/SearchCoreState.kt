@@ -58,9 +58,10 @@ internal fun rememberSearchCoreState(
     val settingsRepository = LocalSettingsRepository.current
     val banRepository = LocalBanRepository.current
 
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val normalizedInitialQuery = normalizeSearchWord(initialQuery) ?: initialQuery
+    var query by rememberSaveable(normalizedInitialQuery) { mutableStateOf(normalizedInitialQuery) }
     // 存在初始查询词或点击标签后进入搜索结果模式。
-    var isSearching by rememberSaveable { mutableStateOf(initialQuery.isNotBlank()) }
+    var isSearching by rememberSaveable(normalizedInitialQuery) { mutableStateOf(normalizedInitialQuery.isNotBlank()) }
 
     // 搜索类型：0 = 作品，1 = 画师，2 = 小说。
     var searchTypeIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -156,6 +157,7 @@ internal fun rememberSearchCoreState(
         // 归一化后再写入历史与解析直达目标：空白词由 normalizeSearchWord 判定为忽略。
         val word = normalizeSearchWord(query)
         if (word != null) {
+            query = word
             // 将新搜索词加入历史（置顶去重，最多保留 SEARCH_HISTORY_LIMIT 条）。
             updateHistory(mergeSearchHistory(searchHistory, word))
             val target = parseSearchQueryTarget(word)

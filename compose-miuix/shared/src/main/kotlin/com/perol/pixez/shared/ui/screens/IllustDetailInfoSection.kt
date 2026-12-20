@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.IllustTag
 import com.perol.pixez.shared.ui.AppConstants
+import com.perol.pixez.shared.ui.components.DelayedClearEffect
 import com.perol.pixez.shared.ui.components.HtmlCaptionText
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.PixivAsyncImage
@@ -311,6 +312,10 @@ internal fun IllustDetailTagsCard(
 ) {
     // 长按菜单的当前标签：非空即弹出（标题=标签名，两个选项：屏蔽 / 收藏标签）。
     var menuTag by remember { mutableStateOf<IllustTag?>(null) }
+    var showTagMenu by remember { mutableStateOf(false) }
+    DelayedClearEffect(showTagMenu, menuTag) {
+        menuTag = null
+    }
     Spacer(modifier = Modifier.height(12.dp))
     Card(
         modifier = Modifier
@@ -338,33 +343,36 @@ internal fun IllustDetailTagsCard(
                     TagCapsuleChip(
                         tag = tag,
                         onClick = { onTagClick(tag.name) },
-                        onLongClick = { menuTag = tag },
+                        onLongClick = {
+                            menuTag = tag
+                            showTagMenu = true
+                        },
                     )
                 }
             }
         }
     }
-    menuTag?.let { tag ->
-        GlassBottomSheet(
-            show = true,
-            onDismissRequest = { menuTag = null },
-            backdrop = LocalBackdrop.current,
-            title = tag.name,
-            // 标签卡片在详情页内容区内，由详情页自身的 Scaffold 承载弹层。
-            renderInRootScaffold = false,
-        ) { _ ->
+    GlassBottomSheet(
+        show = showTagMenu,
+        onDismissRequest = { showTagMenu = false },
+        backdrop = LocalBackdrop.current,
+        title = menuTag?.name.orEmpty(),
+        // 标签卡片在详情页内容区内，由详情页自身的 Scaffold 承载弹层。
+        renderInRootScaffold = false,
+    ) { _ ->
+        menuTag?.let { tag ->
             Column {
                 BasicComponent(
                     title = strings.menuBanTag,
                     onClick = {
-                        menuTag = null
+                        showTagMenu = false
                         onBanTag(tag)
                     },
                 )
                 BasicComponent(
                     title = strings.settingBookTags,
                     onClick = {
-                        menuTag = null
+                        showTagMenu = false
                         onBookmarkTag(tag)
                     },
                 )

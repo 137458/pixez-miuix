@@ -156,7 +156,7 @@ class BookTagSelectDialogTest {
             "弹窗候选必须是点击瞬间的 bookTagList",
         )
         assertTrue(
-            actions.contains("pending.filter { it in selected }"),
+            actions.contains("currentPending.filter { it in selected }"),
             "确认提交必须按 bookTagList 原顺序输出选中项",
         )
         assertTrue(
@@ -192,6 +192,7 @@ class BookTagSelectDialogTest {
         assertTrue(dialog.contains("checked = tag in selected"), "复选状态必须跟随当前选中的标签")
         assertTrue(dialog.contains("onConfirm(tags.filter { it in selected })"), "确认时必须按原列表顺序提交选中项")
         assertTrue(dialog.contains("GlassDialog("), "MIUIX 弹窗必须走 GlassDialog")
+        assertTrue(dialog.contains("show = show"), "MIUIX GlassDialog 必须用 show 状态播放退场动画")
         assertTrue(dialog.contains("strings.settingBookTags"), "标题必须复用 strings.settingBookTags")
         assertTrue(dialog.contains("strings.cancel"), "取消按钮必须复用 strings.cancel")
         assertTrue(dialog.contains("strings.confirm"), "确认按钮必须复用 strings.confirm")
@@ -226,8 +227,8 @@ class BookTagSelectDialogTest {
             "COUI 详情页必须渲染 COUI 弹窗组件",
         )
         assertTrue(
-            actions.contains("MiuixBookTagSelectDialog(tags, onConfirm, onDismiss)"),
-            "MIUIX 顶栏区块复用默认插槽，必须默认渲染 MIUIX 弹窗",
+            actions.contains("MiuixBookTagSelectDialog(") && actions.contains("show = showBookTagDialog"),
+            "MIUIX 顶栏区块复用默认插槽，必须默认渲染并控制 MIUIX 弹窗退场动画",
         )
     }
 

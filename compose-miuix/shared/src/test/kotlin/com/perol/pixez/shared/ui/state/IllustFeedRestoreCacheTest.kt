@@ -8,6 +8,7 @@ import com.perol.pixez.shared.data.model.MetaSinglePage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * 高-5 跨页恢复快照断言：恢复缓存只存原始数据 ID 列表与下一页 URL（不存过滤后派生态），
@@ -87,5 +88,34 @@ class IllustFeedRestoreCacheTest {
 
         assertEquals(listOf(202L), cache.snapshot?.illustIds)
         assertNull(cache.snapshot?.nextUrl)
+    }
+
+    @Test
+    fun partialCachedSnapshotIsRejectedInsteadOfRestoringWithStaleCursor() {
+        val snapshot = IllustFeedSnapshot(illustIds = listOf(101L, 102L), nextUrl = "stale-next")
+
+        val restored = resolveFeedSnapshotIllusts(snapshot) { id ->
+            if (id == 101L) illust(id) else null
+        }
+
+        assertNull(restored, "部分 ID 缺失时必须丢弃快照，避免带着旧游标继续翻页")
+    }
+
+    @Test
+    fun emptyCachedSnapshotRemainsAValidEmptyResult() {
+        val snapshot = IllustFeedSnapshot(illustIds = emptyList(), nextUrl = null)
+
+        val restored = resolveFeedSnapshotIllusts(snapshot) { error("空快照不应查询作品缓存") }
+
+        assertTrue(restored?.isEmpty() == true, "空快照应恢复为空结果并阻止重复首屏请求")
+    }
+
+    @Test
+    fun completeCachedSnapshotRestoresInSnapshotOrder() {
+        val snapshot = IllustFeedSnapshot(illustIds = listOf(102L, 101L), nextUrl = "next")
+
+        val restored = resolveFeedSnapshotIllusts(snapshot, ::illust)
+
+        assertEquals(listOf(102L, 101L), restored?.map { it.id })
     }
 }

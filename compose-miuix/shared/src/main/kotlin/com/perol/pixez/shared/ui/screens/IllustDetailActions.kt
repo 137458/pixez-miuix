@@ -14,6 +14,7 @@ import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.platform.HapticType
 import com.perol.pixez.shared.platform.performHapticFeedback
 import com.perol.pixez.shared.ui.AppConstants.IllustType
+import com.perol.pixez.shared.ui.components.DelayedClearEffect
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
@@ -91,18 +92,21 @@ internal fun rememberIllustDetailActions(
     onDownloadingChange: (Boolean) -> Unit,
     onToast: (ToastData?) -> Unit,
     // 收藏标签多选弹窗插槽：MIUIX 顶栏区块复用默认值，COUI 详情页传入 COUI 弹窗。
-    bookTagSelectDialog: @Composable (
+    bookTagSelectDialog: (@Composable (
         tags: List<String>,
         onConfirm: (List<String>) -> Unit,
         onDismiss: () -> Unit,
-    ) -> Unit = { tags, onConfirm, onDismiss ->
-        MiuixBookTagSelectDialog(tags, onConfirm, onDismiss)
-    },
+    ) -> Unit)? = null,
 ): IllustDetailActions {
     // 收藏标签多选弹窗的候选列表：非 null 表示弹窗打开中，期间忽略新的收藏点击。
     var pendingBookTags by remember { mutableStateOf<List<String>?>(null) }
     // 弹窗打开瞬间的作品：确认时仍提交该作品，避免弹窗期间作品切换导致收藏错位。
     var pendingIllust by remember { mutableStateOf<Illust?>(null) }
+    var showBookTagDialog by remember { mutableStateOf(false) }
+    DelayedClearEffect(showBookTagDialog, pendingBookTags) {
+        pendingBookTags = null
+        pendingIllust = null
+    }
 
     val submitBookmark: (Illust, List<String>, Boolean, Boolean?) -> Unit = {
         targetIllust, selectedBookTags, useLegacyAutoTags, wasBookmarkedOverride ->
@@ -182,6 +186,7 @@ internal fun rememberIllustDetailActions(
                 // 未收藏且存在收藏标签：先弹多选弹窗，确认后才提交。
                 pendingBookTags = bookTags
                 pendingIllust = targetIllust
+                showBookTagDialog = true
             } else {
                 // 已收藏（取消收藏）或收藏标签列表为空（一点即收藏）：行为与现状一致。
                 submitBookmark(targetIllust, emptyList(), bookTags.isEmpty(), null)
@@ -190,21 +195,36 @@ internal fun rememberIllustDetailActions(
     }
 
     val pending = pendingBookTags
-    if (pending != null) {
-        bookTagSelectDialog(
-            pending,
-            { selected ->
-                val ordered = pending.filter { it in selected }
-                val target = pendingIllust
+    val onConfirmBookTags: (List<String>) -> Unit = { selected ->
+        val currentPending = pendingBookTags
+        if (currentPending != null) {
+            val ordered = currentPending.filter { it in selected }
+            val target = pendingIllust
+            showBookTagDialog = false
+            if (bookTagSelectDialog != null) {
                 pendingBookTags = null
                 pendingIllust = null
-                target?.let { submitBookmark(it, ordered, false, false) }
-            },
-            {
-                pendingBookTags = null
-                pendingIllust = null
-            },
+            }
+            target?.let { submitBookmark(it, ordered, false, false) }
+        }
+    }
+    val onDismissBookTags: () -> Unit = {
+        showBookTagDialog = false
+        if (bookTagSelectDialog != null) {
+            pendingBookTags = null
+            pendingIllust = null
+        }
+    }
+
+    if (bookTagSelectDialog == null) {
+        MiuixBookTagSelectDialog(
+            tags = pending.orEmpty(),
+            show = showBookTagDialog,
+            onConfirm = onConfirmBookTags,
+            onDismiss = onDismissBookTags,
         )
+    } else if (pending != null && showBookTagDialog) {
+        bookTagSelectDialog.invoke(pending, onConfirmBookTags, onDismissBookTags)
     }
 
     val performDownload: () -> Unit = {

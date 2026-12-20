@@ -27,12 +27,14 @@ internal enum class FeedAccountTransition {
  * @param isLoggedIn 当前登录态；null 表示静默恢复中，需等待。
  * @param currentAccountId 当前账号 ID；已登录但为 null 表示账号仍在异步读取。
  * @param loadedAccountId 上次处理的账号 ID（跨组合保留）。
+ * @param loadedIsLoggedIn 上次加载列表时的登录态（账号行可能仍在但凭证已失效）。
  * @param accountResolved 是否已有可比较的账号基线。
  */
 internal fun resolveFeedAccountTransition(
     isLoggedIn: Boolean?,
     currentAccountId: String?,
     loadedAccountId: String?,
+    loadedIsLoggedIn: Boolean?,
     accountResolved: Boolean,
 ): FeedAccountTransition = when {
     // 登录态未决（静默恢复中）：保持现状，避免首帧误判。
@@ -41,6 +43,8 @@ internal fun resolveFeedAccountTransition(
     isLoggedIn && currentAccountId == null -> FeedAccountTransition.Wait
     // 首次拿到可比较的账号身份：只建立基线。
     !accountResolved -> FeedAccountTransition.Initialize
+    // 同一账号可能从有效凭证变为登出态，或恢复有效凭证，列表内容仍需按登录态重载。
+    loadedIsLoggedIn != isLoggedIn -> FeedAccountTransition.Switch
     loadedAccountId != currentAccountId -> FeedAccountTransition.Switch
     else -> FeedAccountTransition.Keep
 }

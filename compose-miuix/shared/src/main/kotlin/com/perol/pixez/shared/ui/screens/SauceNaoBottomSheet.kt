@@ -56,6 +56,7 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
  */
 @Composable
 internal fun SauceNaoBottomSheet(
+    show: Boolean,
     isLoading: Boolean,
     error: String?,
     results: List<SauceNaoResult>,
@@ -68,7 +69,7 @@ internal fun SauceNaoBottomSheet(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     GlassBottomSheet(
-        show = true,
+        show = show,
         onDismissRequest = onDismissRequest,
         backdrop = LocalBackdrop.current,
         title = strings.menuSauceNao,
