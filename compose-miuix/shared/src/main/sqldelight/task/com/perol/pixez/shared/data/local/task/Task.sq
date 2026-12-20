@@ -58,6 +58,13 @@ UPDATE task
 SET title = ?, user_name = ?, url = ?, sanity_level = ?, illust_id = ?, user_id = ?, status = ?, file_name = ?, medium = ?
 WHERE id = ?;
 
+startRetryById:
+UPDATE task
+SET title = :title, user_name = :user_name, url = :url, sanity_level = :sanity_level,
+    illust_id = :illust_id, user_id = :user_id, status = :downloading,
+    file_name = :file_name, medium = :medium
+WHERE id = :id AND status = :expected_status;
+
 deleteById:
 DELETE FROM task WHERE id = ?;
 

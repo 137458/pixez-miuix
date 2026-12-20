@@ -20,7 +20,9 @@ class ThreadSafeLruCache<K, V>(val maxCapacity: Int) {
      * 读取指定 [key] 对应的值。若存在则将其标记为最近访问并返回；不存在返回 null。
      */
     fun get(key: K): V? = synchronized(lock) {
-        val value = map.remove(key) ?: return null
+        if (!map.containsKey(key)) return null
+        val value = map.getValue(key)
+        map.remove(key)
         map[key] = value
         value
     }

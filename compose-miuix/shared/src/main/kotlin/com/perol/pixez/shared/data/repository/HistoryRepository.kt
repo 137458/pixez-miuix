@@ -59,7 +59,7 @@ class HistoryRepository(
      * @param limit 最大返回条数，防止一次性加载过多历史记录导致内存/卡顿问题。
      */
     suspend fun getAll(limit: Long = HISTORY_QUERY_LIMIT): List<HistoryItem> = withContext(Dispatchers.IO) {
-        queries.selectAll(limit).executeAsList().map { it.toHistoryItem() }
+        queries.selectAll(limit.coerceAtLeast(0L)).executeAsList().map { it.toHistoryItem() }
     }
 
     /**

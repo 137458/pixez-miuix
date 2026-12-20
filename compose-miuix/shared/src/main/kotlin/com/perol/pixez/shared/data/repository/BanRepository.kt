@@ -266,6 +266,19 @@ class BanRepository(
         }
     }
 
+    /**
+     * 一致地读取三张屏蔽表，避免导出与跨库替换交错而得到混合快照。
+     */
+    internal suspend fun getAllBanDataSnapshot(): BanDataSnapshot = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            BanDataSnapshot(
+                illusts = illustTable.selectAllRows(),
+                users = userTable.selectAllRows(),
+                tags = tagTable.selectAllRows(),
+            )
+        }
+    }
+
     // region 屏蔽作品
 
     /** 查询全部被屏蔽的作品。 */
@@ -531,6 +544,12 @@ class BanRepository(
             private const val REGEX_SUFFIX = "'"
         }
     }
+
+    internal data class BanDataSnapshot(
+        val illusts: List<BanIllust>,
+        val users: List<BanUser>,
+        val tags: List<BanTag>,
+    )
 }
 
 /**

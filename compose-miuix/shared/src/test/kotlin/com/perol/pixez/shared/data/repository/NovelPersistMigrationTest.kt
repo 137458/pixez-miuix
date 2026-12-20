@@ -1,12 +1,14 @@
 package com.perol.pixez.shared.data.repository
 
 import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.perol.pixez.shared.data.local.novelpersist.NovelPersistDatabase
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Novelpersist 库 1 → 2 迁移测试。
@@ -47,8 +49,6 @@ class NovelPersistMigrationTest {
             """.trimIndent(),
             0,
         )
-        driver.execute(null, "CREATE INDEX idx_novelpersist_novel_id ON novelpersist(novel_id)", 0)
-        driver.execute(null, "CREATE INDEX idx_novelpersist_time ON novelpersist(time)", 0)
     }
 
     private fun executeSql(sql: String) {
@@ -67,6 +67,22 @@ class NovelPersistMigrationTest {
             0,
         )
         return value
+    }
+
+    private fun indexNames(table: String): Set<String> {
+        val names = linkedSetOf<String>()
+        driver.executeQuery(
+            null,
+            "PRAGMA index_list($table)",
+            { cursor: SqlCursor ->
+                while (cursor.next().value) {
+                    cursor.getString(1)?.let(names::add)
+                }
+                QueryResult.Value(names)
+            },
+            0,
+        )
+        return names
     }
 
     @Test
@@ -91,6 +107,16 @@ class NovelPersistMigrationTest {
         assertEquals(
             7L,
             queryLong("SELECT block_index FROM novel_reading_progress WHERE novel_id = 11"),
+        )
+
+        val indexes = indexNames("novelpersist")
+        assertTrue(
+            "idx_novelpersist_novel_id" in indexes,
+            "v1 -> v2 迁移必须补齐按 novel_id 查询索引: $indexes",
+        )
+        assertTrue(
+            "idx_novelpersist_time" in indexes,
+            "v1 -> v2 迁移必须补齐按 time 排序索引: $indexes",
         )
     }
 

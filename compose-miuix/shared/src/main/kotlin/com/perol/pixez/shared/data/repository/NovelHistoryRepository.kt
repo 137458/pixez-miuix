@@ -60,7 +60,7 @@ class NovelHistoryRepository(
      * @param limit 最大返回条数，防止一次性加载过多历史记录导致内存/卡顿问题。
      */
     suspend fun getAllDesc(limit: Long = HISTORY_QUERY_LIMIT): List<NovelHistoryItem> = withContext(Dispatchers.IO) {
-        queries.selectAllDesc(limit).executeAsList().map { it.toNovelHistoryItem() }
+        queries.selectAllDesc(limit.coerceAtLeast(0L)).executeAsList().map { it.toNovelHistoryItem() }
     }
 
     /**
@@ -90,7 +90,7 @@ class NovelHistoryRepository(
      * @param limit 最大返回条数，与其余历史表的查询上限同源。
      */
     suspend fun getAll(limit: Long = HISTORY_QUERY_LIMIT): List<NovelHistoryItem> = withContext(Dispatchers.IO) {
-        queries.selectAll(limit).executeAsList().map { it.toNovelHistoryItem() }
+        queries.selectAll(limit.coerceAtLeast(0L)).executeAsList().map { it.toNovelHistoryItem() }
     }
 
     /**

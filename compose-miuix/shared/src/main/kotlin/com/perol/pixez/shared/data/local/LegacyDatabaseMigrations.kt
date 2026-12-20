@@ -28,6 +28,8 @@ object LegacyDatabaseMigrations {
 
         fun addColumn(table: String, column: String) = execute("ALTER TABLE $table ADD COLUMN $column TEXT")
 
+        fun executeStatement(sql: String) = execute(sql)
+
         fun ensureIndex(createIndexSql: String) = execute(createIndexSql)
     }
 
@@ -46,6 +48,7 @@ object LegacyDatabaseMigrations {
                 .filter { it !in existing }
                 .forEach { column -> migrator.addColumn(table, column) }
         }
+        dbSpec.legacyRequiredSql.forEach(migrator::executeStatement)
         dbSpec.legacyRequiredIndexSql.forEach { indexSql ->
             migrator.ensureIndex(indexSql)
         }

@@ -16,16 +16,17 @@ class MuteRepository(
     private val banRepository: BanRepository,
 ) {
     /**
-     * 读取当前全部屏蔽数据。
+     * 在屏蔽仓库写锁内读取三张表，确保导出不会观察到跨库导入的中间状态。
      */
     suspend fun getMuteData(): MuteData = withContext(Dispatchers.IO) {
-        val illusts = banRepository.getAllBanIllusts().map {
+        val snapshot = banRepository.getAllBanDataSnapshot()
+        val illusts = snapshot.illusts.map {
             MuteIllust(id = it.id, illustId = it.illustId, name = it.name)
         }
-        val users = banRepository.getAllBanUsers().map {
+        val users = snapshot.users.map {
             MuteUser(id = it.id, userId = it.userId, name = it.name)
         }
-        val tags = banRepository.getAllBanTags().map {
+        val tags = snapshot.tags.map {
             MuteTag(id = it.id, name = it.name, translateName = it.translateName)
         }
         MuteData(illusts = illusts, users = users, tags = tags)

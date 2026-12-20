@@ -7,3 +7,7 @@ CREATE TABLE IF NOT EXISTS novel_reading_progress (
     block_offset INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
+
+-- v1 数据库也要获得当前查询使用的历史表索引。
+CREATE INDEX IF NOT EXISTS idx_novelpersist_novel_id ON novelpersist(novel_id);
+CREATE INDEX IF NOT EXISTS idx_novelpersist_time ON novelpersist(time);

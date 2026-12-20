@@ -8,7 +8,10 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -87,5 +90,47 @@ class PixivisionCacheLanguageTest {
             "语言变更后必须重新抓取，不得命中旧语言快照",
         )
         assertTrue(repository.getCachedSpotlightArticles("novel") != null, "新语言快照应已缓存")
+    }
+
+    @Test
+    fun `请求期间切换语言不会把旧语言响应写入新语言缓存`() = runBlocking {
+        val settings = SettingsRepository(InMemorySettings()).apply { languageNum = 1 }
+        val paths = mutableListOf<String>()
+        val firstRequestStarted = CompletableDeferred<Unit>()
+        val releaseFirstResponse = CompletableDeferred<Unit>()
+        val webClient = HttpClient(MockEngine) {
+            engine {
+                addHandler { request ->
+                    paths += request.url.encodedPath
+                    if (paths.size == 1) {
+                        firstRequestStarted.complete(Unit)
+                        releaseFirstResponse.await()
+                    }
+                    respond(novelsHtml, HttpStatusCode.OK, headersOf("Content-Type", ContentType.Text.Html.toString()))
+                }
+            }
+        }
+        val apiClient = HttpClient()
+        val repository = PixivisionRepository(apiClient, webClient, settings)
+
+        try {
+            val oldLanguageRequest = async { repository.getSpotlightArticles(category = "novel") }
+            withTimeout(5_000) { firstRequestStarted.await() }
+            settings.languageNum = 3
+            releaseFirstResponse.complete(Unit)
+            oldLanguageRequest.await()
+
+            repository.getSpotlightArticles(category = "novel")
+
+            assertEquals(
+                listOf("/zh/c/novels", "/ja/c/novels"),
+                paths,
+                "旧语言响应只能写入发起请求时对应的语言缓存键",
+            )
+        } finally {
+            releaseFirstResponse.complete(Unit)
+            webClient.close()
+            apiClient.close()
+        }
     }
 }

@@ -43,7 +43,8 @@ class PixivisionRepository(
      */
     private val spotlightArticlesCache = ThreadSafeLruCache<String, SpotlightResponse>(20)
 
-    private fun spotlightCacheKey(category: String): String = "${getPixivisionLanguagePath()}|${category.lowercase()}"
+    private fun spotlightCacheKey(category: String, languagePath: String = getPixivisionLanguagePath()): String =
+        "$languagePath|${category.lowercase()}"
 
     /**
      * 清空全部内存缓存：Spotlight 列表与详情 LRU 一并失效。
@@ -75,21 +76,23 @@ class PixivisionRepository(
         nextUrl: String? = null,
         forceRefresh: Boolean = false,
     ): SpotlightResponse {
-        if (nextUrl == null && !forceRefresh) {
-            val cached = spotlightArticlesCache.get(spotlightCacheKey(category))
+        val normalizedNextUrl = nextUrl?.takeIf { it.isNotBlank() }
+        val languagePath = getPixivisionLanguagePath()
+        val cacheKey = spotlightCacheKey(category, languagePath)
+        if (normalizedNextUrl == null && !forceRefresh) {
+            val cached = spotlightArticlesCache.get(cacheKey)
             if (cached != null) {
                 return cached
             }
         }
+        val cacheGeneration = spotlightArticlesCache.generation()
         return networkCall("获取 Spotlight 失败 category=$category") {
-            val cacheGeneration = spotlightArticlesCache.generation()
             val isNovelCategory = category.equals("novel", ignoreCase = true) || category.equals("novels", ignoreCase = true)
             val response: SpotlightResponse = if (isNovelCategory) {
-                if (nextUrl != null && nextUrl.isNotBlank()) {
+                if (normalizedNextUrl != null) {
                     SpotlightResponse(spotlightArticles = emptyList(), nextUrl = null)
                 } else {
-                    val lang = getPixivisionLanguagePath()
-                    val targetUrl = "${PixivHosts.PIXIVISION_ORIGIN}/$lang/c/novels"
+                    val targetUrl = "${PixivHosts.PIXIVISION_ORIGIN}/$languagePath/c/novels"
                     val html: String = webClient.get(TrustedUrlPolicy.spotlightUrl(targetUrl)) {
                         headers {
                             append("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -103,7 +106,7 @@ class PixivisionRepository(
                     )
                 }
             } else {
-                apiClient.pagedRequest(nextUrl) {
+                apiClient.pagedRequest(normalizedNextUrl) {
                     apiClient.get("/v1/spotlight/articles") {
                         parameter("filter", "for_android")
                         parameter("category", category)
@@ -111,8 +114,8 @@ class PixivisionRepository(
                 }
             }
 
-            if (nextUrl == null) {
-                spotlightArticlesCache.putIfGeneration(cacheGeneration, spotlightCacheKey(category), response)
+            if (normalizedNextUrl == null) {
+                spotlightArticlesCache.putIfGeneration(cacheGeneration, cacheKey, response)
             }
             response
         }
@@ -141,8 +144,8 @@ class PixivisionRepository(
                 return cached
             }
         }
+        val cacheGeneration = spotlightDetailCache.generation()
         return networkCall("获取 Spotlight 特辑详情失败 url=$articleUrl") {
-            val cacheGeneration = spotlightDetailCache.generation()
             val response: String = webClient.get(TrustedUrlPolicy.spotlightUrl(articleUrl)) {
                 headers {
                     append("Referer", PixivHosts.REFERER_PIXIVISION_ZH)

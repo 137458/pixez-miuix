@@ -297,6 +297,223 @@ class DownloadRepositoryTest {
         assertTrue(recorded != null, "历史记录必须仍存在")
         assertEquals(DownloadStatus.Failed, recorded.status)
     }
+
+    @Test
+    fun `历史行已删除时重试在网络和保存前失败`() = runBlocking {
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    requests.incrementAndGet()
+                    respond(
+                        content = ByteReadChannel(byteArrayOf(4, 5, 6)),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, "3"),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val history = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 666005L,
+                pageIndex = 0,
+                title = "Deleted retry target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/deleted_retry_target.jpg",
+                fileName = "666005_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        historyRepo.deleteTask(history.id)
+
+        try {
+            val result = runCatching { repo.retry(history) }
+
+            assertTrue(result.isFailure, "当前已不存在的历史记录不得启动重试")
+            assertEquals(0, requests.get(), "无对应历史时不得发起原图请求")
+            assertFalse(File(tempDir, "666005_p0.jpg").exists(), "无对应历史时不得保存文件")
+            assertTrue(historyRepo.getAllTasks().isEmpty(), "重试不得重新创建已删除的历史")
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `过期失败快照不覆盖已成功状态且最新成功记录仍可重试`() = runBlocking {
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val payload = byteArrayOf(10, 11, 12)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    requests.incrementAndGet()
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val failedSnapshot = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 666007L,
+                pageIndex = 0,
+                title = "Stale retry target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/stale_retry_target.jpg",
+                fileName = "666007_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+        val succeeded = failedSnapshot.copy(status = DownloadStatus.Success)
+        historyRepo.saveTask(succeeded)
+
+        try {
+            val staleAttempt = runCatching { repo.retry(failedSnapshot) }
+
+            assertTrue(staleAttempt.isFailure, "过期失败快照不得覆盖或重试当前成功记录")
+            assertEquals(0, requests.get(), "状态不匹配时不得发起网络请求")
+            assertEquals(DownloadStatus.Success, historyRepo.getAllTasks().single().status)
+
+            val explicitRetry = repo.retry(succeeded)
+            assertEquals(DownloadStatus.Success, explicitRetry.status, "显式重试当前成功记录仍符合仓库契约")
+            assertEquals(1, requests.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `重试无法持久化 Downloading 时在网络前失败并释放重试占用`() = runBlocking {
+        driver.execute(
+            null,
+            "CREATE TRIGGER reject_retry_start BEFORE UPDATE OF status ON task WHEN NEW.status = 1 " +
+                "BEGIN SELECT RAISE(ABORT, 'simulated retry start write failure'); END",
+            0,
+        )
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val payload = byteArrayOf(7, 8, 9)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    requests.incrementAndGet()
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                    )
+                }
+            }
+        }
+        val repo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val history = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 666006L,
+                pageIndex = 0,
+                title = "Retry start target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/retry_start_target.jpg",
+                fileName = "666006_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+
+        try {
+            val blocked = runCatching { repo.retry(history) }
+
+            assertTrue(blocked.isFailure, "Downloading 状态写入失败必须终止重试")
+            assertEquals(0, requests.get(), "状态写入失败时不得发起原图请求")
+            assertFalse(File(tempDir, history.fileName).exists(), "状态写入失败时不得保存文件")
+            assertEquals(DownloadStatus.Failed, historyRepo.getAllTasks().single().status)
+
+            driver.execute(null, "DROP TRIGGER reject_retry_start", 0)
+            val retried = repo.retry(history)
+            assertEquals(DownloadStatus.Success, retried.status, "启动写入失败后应释放同一历史的重试占用")
+            assertEquals(1, requests.get())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `不同仓库实例并发重试同一历史时第二个调用不得覆盖活动状态`() = runBlocking {
+        val requestStarted = CompletableDeferred<Unit>()
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val client = HttpClient(MockEngine) {
+            engine {
+                addHandler {
+                    requests.incrementAndGet()
+                    requestStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+        }
+        val firstRepo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val secondRepo = DownloadRepository(
+            httpClient = client,
+            saver = TempDirIllustSaver(tempDir),
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+        )
+        val history = historyRepo.saveTask(
+            DownloadTaskHistory(
+                id = 0,
+                illustId = 666008L,
+                pageIndex = 0,
+                title = "Concurrent retry target",
+                userName = "ArtistA",
+                remoteUrl = "https://i.pximg.net/concurrent_retry_target.jpg",
+                fileName = "666008_p0.jpg",
+                status = DownloadStatus.Failed,
+            ),
+        )
+
+        val first = launch {
+            assertFailsWith<CancellationException> { firstRepo.retry(history) }
+        }
+        try {
+            requestStarted.await()
+
+            val secondAttempt = withTimeoutOrNull(1_000) {
+                runCatching { secondRepo.retry(history) }
+            }
+
+            assertTrue(secondAttempt?.isFailure == true, "另一个仓库实例不得并发启动同一历史重试")
+            assertEquals(1, requests.get(), "同一历史只有第一个调用可以发起原图请求")
+            assertEquals(DownloadStatus.Downloading, historyRepo.getAllTasks().single().status)
+            first.cancelAndJoin()
+            assertEquals(DownloadStatus.Failed, historyRepo.getAllTasks().single().status)
+        } finally {
+            first.cancelAndJoin()
+            client.close()
+        }
+    }
+
     // ---------- R-12a：保存阶段失败时下载临时文件必须一并清理 ----------
 
     @Test
@@ -1245,7 +1462,7 @@ class DownloadRepositoryTest {
     }
 
     @Test
-    fun `重试文件已保存但成功历史回写失败时返回成功并释放占用允许再次重试`() = runBlocking {
+    fun `重试文件已保存但成功历史回写失败时拒绝旧状态重复重试`() = runBlocking {
         driver.execute(
             null,
             "CREATE TRIGGER reject_retry_success BEFORE INSERT ON task WHEN NEW.status = 2 " +
@@ -1259,17 +1476,16 @@ class DownloadRepositoryTest {
             0,
         )
         val firstPayload = byteArrayOf(31, 41, 59)
-        val secondPayload = byteArrayOf(26, 53, 58, 97)
         val requests = java.util.concurrent.atomic.AtomicInteger(0)
         val client = HttpClient(MockEngine) {
             engine {
                 addHandler { request ->
                     assertTrue(request.url.encodedPath.endsWith("/history_failure_retry.jpg"))
-                    val payload = if (requests.incrementAndGet() == 1) firstPayload else secondPayload
+                    requests.incrementAndGet()
                     respond(
-                        content = ByteReadChannel(payload),
+                        content = ByteReadChannel(firstPayload),
                         status = HttpStatusCode.OK,
-                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
+                        headers = headersOf(HttpHeaders.ContentLength, firstPayload.size.toString()),
                     )
                 }
             }
@@ -1308,13 +1524,12 @@ class DownloadRepositoryTest {
 
             driver.execute(null, "DROP TRIGGER reject_retry_success", 0)
             driver.execute(null, "DROP TRIGGER reject_retry_success_update", 0)
-            val secondTask = repo.retry(original)
-            assertEquals(DownloadStatus.Success, secondTask.status, "历史恢复后必须仍可重试同一记录")
-            assertEquals(2, requests.get(), "历史回写失败后不能残留重试占用")
-            assertContentEquals(secondPayload, saved.readBytes())
+            assertFailsWith<IllegalStateException> { repo.retry(original) }
+            assertEquals(1, requests.get(), "成功历史回写失败后，过期状态快照不得触发重复下载")
+            assertContentEquals(firstPayload, saved.readBytes())
             val recovered = historyRepo.getAllTasks(10).single()
             assertEquals(original.id, recovered.id)
-            assertEquals(DownloadStatus.Success, recovered.status)
+            assertEquals(DownloadStatus.Downloading, recovered.status)
             assertTrue(tempFileLeftovers().isEmpty(), "重试结束后不得残留临时文件")
         } finally {
             client.close()

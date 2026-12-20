@@ -105,6 +105,32 @@ class DownloadHistoryRepository(
         }
     }
 
+    /** Transition an existing retry row to Downloading and report whether the row still exists. */
+    internal suspend fun markRetryStarted(task: DownloadTaskHistory): Boolean = withContext(Dispatchers.IO) {
+        require(task.id > 0L) { "重试必须基于已持久化的下载历史" }
+        require(task.status == DownloadStatus.Failed || task.status == DownloadStatus.Success) {
+            "只有成功或失败的下载历史可以重试"
+        }
+        writeMutex.withLock {
+            queries.transactionWithResult {
+                queries.startRetryById(
+                    id = task.id,
+                    title = task.title,
+                    user_name = task.userName,
+                    url = task.remoteUrl,
+                    sanity_level = task.sanityLevel?.toLong(),
+                    illust_id = task.illustId,
+                    user_id = task.userId,
+                    expected_status = task.status.toDbValue(),
+                    downloading = DownloadStatus.Downloading.toDbValue(),
+                    file_name = task.fileName,
+                    medium = task.medium,
+                )
+                queries.affectedRows().executeAsOne() > 0L
+            }
+        }
+    }
+
     /**
      * 将 [DownloadTask] 与作品信息转换为历史记录并保存或更新。
      *
@@ -125,7 +151,7 @@ class DownloadHistoryRepository(
      */
     suspend fun getAllTasks(limit: Long = HISTORY_QUERY_LIMIT): List<DownloadTaskHistory> = withContext(Dispatchers.IO) {
         queries.selectAllPagedDesc(
-            value_ = limit,
+            value_ = limit.coerceAtLeast(0L),
             value__ = 0L,
         ).executeAsList().map { it.toHistory() }
     }
@@ -141,7 +167,7 @@ class DownloadHistoryRepository(
         queries.selectByStatusPagedDesc(
             status = status.toDbValue(),
             maxId = maxId,
-            pageSize = limit,
+            pageSize = limit.coerceAtLeast(0L),
         ).executeAsList().map { it.toHistory() }
     }
 
@@ -182,7 +208,9 @@ class DownloadHistoryRepository(
     private fun Task.toHistory(): DownloadTaskHistory = DownloadTaskHistory(
         id = id,
         illustId = illust_id,
-        pageIndex = parsePageIndexFromFileName(file_name),
+        pageIndex = parsePageIndexFromName(file_name)
+            ?: parsePageIndexFromName(url)
+            ?: 0,
         title = title,
         userName = user_name,
         remoteUrl = url,
@@ -194,15 +222,23 @@ class DownloadHistoryRepository(
     )
 
     /**
-     * 从保存文件名中提取页码。
+     * 从保存文件名或原图 URL 文件名中提取页码。
      *
-     * 文件名格式由 [DownloadRepository.buildFileName] 生成：`{title}_p{index}.{ext}`。
+     * 常规文件名优先；脚本自定义名缺少页码时回退到原图 URL。
      */
-    private fun parsePageIndexFromFileName(fileName: String): Int {
-        return fileName
-            .substringAfterLast("_p", "0")
-            .substringBefore(".", "0")
-            .toIntOrNull() ?: 0
+    private fun parsePageIndexFromName(value: String): Int? {
+        val leafName = value
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .substringBefore('?')
+            .substringBefore('#')
+        val nameWithoutExtension = leafName.substringBeforeLast('.', leafName)
+        val pageMarkerIndex = nameWithoutExtension.lastIndexOf("_p")
+        if (pageMarkerIndex < 0) return null
+        return nameWithoutExtension
+            .substring(pageMarkerIndex + 2)
+            .toIntOrNull()
+            ?.takeIf { it >= 0 }
     }
 
     /**

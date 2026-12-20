@@ -74,6 +74,23 @@ class DownloadHistoryRepositoryTest {
     }
 
     @Test
+    fun `自定义文件名没有页码时从原图 URL 恢复页码`() = runBlocking {
+        val customName = repository.saveTask(
+            task(0, "https://i.pximg.net/img-original/100_p3.jpg", DownloadStatus.Downloading)
+                .copy(pageIndex = 3, fileName = "script-output.jpg"),
+        )
+        val filenamePage = repository.saveTask(
+            task(0, "https://i.pximg.net/img-original/200_p4.jpg", DownloadStatus.Downloading)
+                .copy(pageIndex = 5, fileName = "custom_p5.jpg"),
+        )
+
+        val loaded = repository.getAllTasks().associateBy { it.id }
+
+        assertEquals(3, loaded.getValue(customName.id).pageIndex, "脚本自定义名应回退到原图 URL 页码")
+        assertEquals(5, loaded.getValue(filenamePage.id).pageIndex, "文件名显式页码优先于 URL 页码")
+    }
+
+    @Test
     fun `getAllTasks 按时间倒序且 limit 上限生效`() = runBlocking {
         for (i in 1..5) {
             repository.saveTask(task(0, "u$i", marker = i))
@@ -99,6 +116,18 @@ class DownloadHistoryRepositoryTest {
 
         val limitedRunning = repository.getTasksByStatus(DownloadStatus.Downloading, limit = 1)
         assertEquals(1, limitedRunning.size)
+    }
+
+    @Test
+    fun `非正历史 limit 不得把 SQLite 负 limit 解释为无限查询`() = runBlocking {
+        repository.saveTask(task(0, "u1", DownloadStatus.Downloading))
+
+        assertTrue(repository.getAllTasks(limit = 0).isEmpty(), "limit 为 0 应返回空列表")
+        assertTrue(repository.getAllTasks(limit = -1).isEmpty(), "负 limit 不得变成 SQLite 的无限查询")
+        assertTrue(
+            repository.getTasksByStatus(DownloadStatus.Downloading, limit = -1).isEmpty(),
+            "状态筛选查询也不得将负 limit 变为无限查询",
+        )
     }
 
     @Test

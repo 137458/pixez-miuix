@@ -2,9 +2,14 @@ package com.perol.pixez.shared.data.local
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.perol.pixez.shared.data.local.banillustid.BanIllustIdDatabase
+import com.perol.pixez.shared.data.local.bantag.BanTagDatabase
+import com.perol.pixez.shared.data.local.banuserid.BanUserIdDatabase
 import com.perol.pixez.shared.data.local.glanceillustpersist.GlanceIllustPersistDatabase
 import com.perol.pixez.shared.data.local.illustpersist.IllustPersistDatabase
+import com.perol.pixez.shared.data.local.novelpersist.NovelPersistDatabase
 import com.perol.pixez.shared.data.local.task.TaskDatabase
 import com.perol.pixez.shared.testutil.TestSqlDriverFactory
 import org.junit.After
@@ -78,6 +83,19 @@ class LegacyMigrationTest {
         driver.close()
         return columns
     }
+
+    private fun indexNames(driver: SqlDriver, table: String): Set<String> =
+        driver.executeQuery(
+            identifier = null,
+            sql = "PRAGMA index_list($table)",
+            mapper = { cursor: SqlCursor ->
+                val names = mutableSetOf<String>()
+                while (cursor.next().value) cursor.getString(1)?.let(names::add)
+                QueryResult.Value(names)
+            },
+            parameters = 0,
+            binders = null,
+        ).value
 
     @Test
     fun `illustpersist 旧库补齐 title 与 user_name 列并写入版本号`() {
@@ -159,5 +177,75 @@ class LegacyMigrationTest {
         assertEquals("标题", row.title, "已有列的数据在迁移后不应丢失")
         assertEquals("画师", row.user_name)
         factory.closeDriver(driver)
+    }
+
+    @Test
+    fun `novelpersist user_version 为零的旧库创建阅读进度表并保留历史`() {
+        createLegacyV1Database(
+            "Novelpersist.db",
+            listOf(
+                "CREATE TABLE novelpersist (id INTEGER PRIMARY KEY AUTOINCREMENT, novel_id INTEGER NOT NULL, user_id INTEGER NOT NULL, picture_url TEXT NOT NULL, title TEXT NOT NULL, user_name TEXT NOT NULL, time INTEGER NOT NULL)",
+                "INSERT INTO novelpersist (novel_id, user_id, picture_url, title, user_name, time) VALUES (42, 7, 'cover', '标题', '作者', 111)",
+            ),
+        )
+        val factory = TestSqlDriverFactory(testRoot)
+
+        val driver = factory.createDriver(NovelPersistDatabase.Schema, "Novelpersist.db")
+        val queries = NovelPersistDatabase(driver).novelPersistQueries
+
+        val history = queries.selectAllDesc(100).executeAsList().single()
+        assertEquals(42L, history.novel_id)
+        assertEquals("标题", history.title)
+        assertEquals(null, queries.selectReadingProgress(42L).executeAsOneOrNull())
+
+        queries.insertReadingProgress(42L, 3L, 18L, 222L)
+        val progress = queries.selectReadingProgress(42L).executeAsOne()
+        assertEquals(3L, progress.block_index)
+        assertEquals(18L, progress.block_offset)
+        assertEquals(222L, progress.updated_at)
+        assertEquals(
+            setOf("idx_novelpersist_novel_id", "idx_novelpersist_time"),
+            indexNames(driver, "novelpersist"),
+        )
+
+        factory.closeDriver(driver)
+    }
+
+    @Test
+    fun `user_version 为零的旧屏蔽库补齐查询索引`() {
+        val legacyTables = listOf(
+            "CREATE TABLE banillustid (id INTEGER PRIMARY KEY AUTOINCREMENT, illust_id TEXT NOT NULL, name TEXT NOT NULL)",
+            "CREATE TABLE banuserid (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, name TEXT NOT NULL)",
+            "CREATE TABLE bantag (id INTEGER PRIMARY KEY AUTOINCREMENT, translate_name TEXT NOT NULL, name TEXT NOT NULL)",
+        )
+        legacyTables.forEachIndexed { index, createTable ->
+            val fileName = listOf("banillustid.db", "banuserid.db", "bantag.db")[index]
+            createLegacyV1Database(fileName, listOf(createTable))
+        }
+        val factory = TestSqlDriverFactory(testRoot)
+
+        val illustDriver = factory.createDriver(
+            BanIllustIdDatabase.Schema,
+            "banillustid.db",
+        )
+        val userDriver = factory.createDriver(
+            BanUserIdDatabase.Schema,
+            "banuserid.db",
+        )
+        val tagDriver = factory.createDriver(
+            BanTagDatabase.Schema,
+            "bantag.db",
+        )
+
+        assertEquals(setOf("idx_banillustid_illust_id"), indexNames(illustDriver, "banillustid"))
+        assertEquals(setOf("idx_banuserid_user_id"), indexNames(userDriver, "banuserid"))
+        assertEquals(
+            setOf("idx_bantag_name", "idx_bantag_translate_name"),
+            indexNames(tagDriver, "bantag"),
+        )
+
+        factory.closeDriver(illustDriver)
+        factory.closeDriver(userDriver)
+        factory.closeDriver(tagDriver)
     }
 }

@@ -225,7 +225,7 @@ class DownloadRepository internal constructor(
             notifyProgress = singlePageTask,
             notifyFinishedResult = singlePageTask,
             throwOnFailure = false,
-            startWriteTolerant = false,
+            requireExistingHistory = false,
         ) {
             // 在 runTask 的异常边界内结束该页，记录稳定的 Failed 结果并释放保活、历史与通知。
             metadataFailure?.let { throw it }
@@ -333,7 +333,7 @@ class DownloadRepository internal constructor(
                 notifyProgress = false,
                 notifyFinishedResult = false,
                 throwOnFailure = true,
-                startWriteTolerant = true,
+                requireExistingHistory = true,
             ) {
                 val tempPath = downloadToTempFile(history.remoteUrl, prefix = "dl_retry_${history.illustId}_${history.pageIndex}_")
                 try {
@@ -550,7 +550,7 @@ class DownloadRepository internal constructor(
             notifyProgress = true,
             notifyFinishedResult = true,
             throwOnFailure = true,
-            startWriteTolerant = false,
+            requireExistingHistory = false,
         ) {
             saveAction(fileName, subDir, customBasePath)
                 .also { Napier.d("动图 Zip 保存完成 path=$it") }
@@ -565,7 +565,7 @@ class DownloadRepository internal constructor(
      * - [notifyProgress]：是否发送进度/取消通知（重试保持静默）
      * - [notifyFinishedResult]：是否由本次执行发送结束通知（批量只在聚合层发一次）
      * - [throwOnFailure]：失败向上抛出（重试/动图）还是返回 Failed 任务（信息流下载）
-     * - [startWriteTolerant]：起始历史写入失败是否可容忍（重试基于已有行，写失败不中止下载）
+     * - [requireExistingHistory]：重试必须更新现存行，行不存在或状态写入失败时在网络前终止
      */
     private suspend fun runTask(
         history: DownloadTaskHistory,
@@ -574,7 +574,7 @@ class DownloadRepository internal constructor(
         notifyProgress: Boolean,
         notifyFinishedResult: Boolean,
         throwOnFailure: Boolean,
-        startWriteTolerant: Boolean,
+        requireExistingHistory: Boolean,
         saveAction: suspend () -> String,
     ): TaskOutcome {
         startupRecovery.await()
@@ -591,21 +591,27 @@ class DownloadRepository internal constructor(
 
         // 历史记录 ID；初始写入失败时保持原值（0 表示无法回写状态）。
         var historyId = history.id
+        var ownsHistoryAttempt = false
         // 文件保存完成后，后续收尾异常不得再进入下载失败分支覆盖终态。
         var completedSavePath: String? = null
         return try {
             // 初始通知也处于保活释放与失败状态机之内，系统通知异常不得阻断历史创建。
             if (notifyProgress) notifyProgressBestEffort(illustId, history.title, 0, 1)
-            val startedHistory = history.copy(status = DownloadStatus.Downloading)
-            if (startWriteTolerant) {
-                suspendRunCatchingNonCancel { historyRepository?.saveTask(startedHistory)?.id }
-                    .onSuccess { writtenId -> if (writtenId != null && writtenId > 0) historyId = writtenId }
-                    .onFailure { Napier.e("回写下载历史失败 historyId=${history.id}", it) }
+            if (requireExistingHistory) {
+                val repository = checkNotNull(historyRepository) { "重试功能需要数据库依赖" }
+                val started = withContext(NonCancellable) {
+                    repository.markRetryStarted(history)
+                }
+                check(started) { "下载历史已删除，无法重试: id=${history.id}" }
+                ownsHistoryAttempt = true
             } else {
                 // 新行一旦提交，取消也可能在返回值送达前截断协程；在安全区取得并保存行号，
                 // 后续取消/失败才能把这条 Downloading 记录结束为 Failed，而不是留下无主记录。
                 withContext(NonCancellable) {
-                    historyRepository?.saveTask(startedHistory)?.let { historyId = it.id }
+                    historyRepository?.saveTask(history.copy(status = DownloadStatus.Downloading))?.let {
+                        historyId = it.id
+                        ownsHistoryAttempt = it.id > 0L
+                    }
                 }
             }
             notifyTaskChanged()
@@ -646,7 +652,7 @@ class DownloadRepository internal constructor(
         } catch (e: CancellationException) {
             if (completedSavePath != null) throw e
             // 协程取消时把已创建的 Downloading 历史记录标为 Failed，防止任务永久卡在 Downloading 态，再原样上抛取消信号。
-            if (historyId > 0) {
+            if (ownsHistoryAttempt && historyId > 0) {
                 withContext(NonCancellable) {
                     suspendRunCatchingNonCancel {
                         historyRepository?.saveTask(history.copy(id = historyId, status = DownloadStatus.Failed))
@@ -666,7 +672,7 @@ class DownloadRepository internal constructor(
                 // 高-6b：task.error 只存稳定错误码（原始异常细节仅供上方 Napier 日志）。
                 error = (e as? PixivApiException)?.errorKind?.code ?: errorCode,
             )
-            if (historyId > 0) {
+            if (ownsHistoryAttempt && historyId > 0) {
                 // 回写失败需记录并附加到原始异常，避免失败状态静默丢失。
                 suspendRunCatchingNonCancel {
                     historyRepository?.saveTask(history.copy(id = historyId, status = DownloadStatus.Failed))

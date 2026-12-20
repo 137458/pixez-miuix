@@ -129,6 +129,15 @@ class NovelHistoryRepositoryTest {
     }
 
     @Test
+    fun `非正历史 limit 不得把 SQLite 负 limit 解释为无限查询`() = runBlocking {
+        repository.insert(novel(1))
+
+        assertTrue(repository.getAllDesc(limit = 0).isEmpty(), "limit 为 0 应返回空列表")
+        assertTrue(repository.getAllDesc(limit = -1).isEmpty(), "负 limit 不得变成 SQLite 的无限查询")
+        assertTrue(repository.getAll(limit = -1).isEmpty(), "导出查询也不得将负 limit 变为无限查询")
+    }
+
+    @Test
     fun `deleteById 仅删除目标主键行`() = runBlocking {
         repository.insert(novel(1))
         repository.insert(novel(2))

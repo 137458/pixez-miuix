@@ -7,6 +7,7 @@ import com.perol.pixez.shared.data.local.account.AccountDatabase
 import com.perol.pixez.shared.data.local.glanceillustpersist.GlanceIllustPersistDatabase
 import com.perol.pixez.shared.data.local.illustpersist.IllustPersistDatabase
 import com.perol.pixez.shared.data.local.kvpair.KVPairDatabase
+import com.perol.pixez.shared.data.local.novelpersist.NovelPersistDatabase
 import com.perol.pixez.shared.data.local.task.TaskDatabase
 import org.junit.Test
 import kotlin.test.assertTrue
@@ -67,6 +68,29 @@ class SqlDelightSchemaIndexesTest {
             val idx = indexNames(legacyIllustDriver, "illustpersist")
             assertTrue("idx_illustpersist_illust_id" in idx, "illustpersist v1->v2 迁移应建立 idx_illustpersist_illust_id: $idx")
             assertTrue("idx_illustpersist_time" in idx, "illustpersist v1->v2 迁移应建立 idx_illustpersist_time: $idx")
+        }
+
+        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { novelDriver ->
+            novelDriver.execute(
+                null,
+                """
+                CREATE TABLE novelpersist (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    novel_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    picture_url TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    user_name TEXT NOT NULL,
+                    time INTEGER NOT NULL
+                );
+                """.trimIndent(),
+                0,
+                null,
+            )
+            NovelPersistDatabase.Schema.migrate(novelDriver, 1, 2)
+            val idx = indexNames(novelDriver, "novelpersist")
+            assertTrue("idx_novelpersist_novel_id" in idx, "novelpersist v1->v2 迁移应建立 idx_novelpersist_novel_id: $idx")
+            assertTrue("idx_novelpersist_time" in idx, "novelpersist v1->v2 迁移应建立 idx_novelpersist_time: $idx")
         }
     }
 }

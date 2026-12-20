@@ -79,6 +79,15 @@ class ThreadSafeLruCacheTest {
     }
 
     @Test
+    fun testGetKeepsStoredNullValueInNullableCache() = runBlocking {
+        val cache = ThreadSafeLruCache<String, String?>(maxCapacity = 2)
+        cache.put("nullable", null)
+
+        assertNull(cache.get("nullable"))
+        assertTrue(cache.snapshot().containsKey("nullable"), "读取 null 值不能把已存在的键当成缓存未命中并删除")
+    }
+
+    @Test
     fun testSnapshotImmutability() = runBlocking {
         val cache = ThreadSafeLruCache<Int, String>(maxCapacity = 3)
         cache.put(1, "one")

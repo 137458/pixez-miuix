@@ -134,6 +134,19 @@ class PixivisionRepositoryTest {
     }
 
     @Test
+    fun `空白 nextUrl 按首页处理并写入缓存`() = runBlocking {
+        apiResponseBody = spotlightJson(listOf(11), nextUrl = null)
+
+        val first = repository.getSpotlightArticles("all", nextUrl = "   ")
+        val second = repository.getSpotlightArticles("all")
+
+        assertEquals(listOf(11L), first.spotlightArticles.map { it.id })
+        assertEquals(listOf(11L), second.spotlightArticles.map { it.id })
+        assertEquals(1, apiCaptured.size, "空白 nextUrl 应等价于首页并允许后续命中缓存")
+        assertEquals(listOf(11L), repository.getCachedSpotlightArticles("all")?.spotlightArticles?.map { it.id })
+    }
+
+    @Test
     fun `REST Spotlight 翻页只返回当页响应且不合并进仓库缓存`() = runBlocking {
         val nextPageUrl = "https://app-api.pixiv.net/v1/spotlight/articles?offset=30"
         apiResponseBody = spotlightJson(listOf(1, 2), nextUrl = nextPageUrl)

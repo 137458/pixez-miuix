@@ -21,12 +21,15 @@ import com.perol.pixez.shared.data.local.task.TaskDatabase
  *   打开时按「已存在优先」探测，仅作读取兼容，不再作为新建文件名。
  * @property legacyRequiredColumns 旧 v1 结构缺少的表 → 列清单（均为可空列），
  *   打开旧库时按 PRAGMA table_info 补 ALTER TABLE。
+ * @property legacyRequiredSql 旧库打开时还需要创建的幂等 SQL 对象，例如新增表。
+ * @property legacyRequiredIndexSql 旧库打开时需要补齐的查询索引。
  */
 class LocalDatabase internal constructor(
     val fileName: String,
     val schema: SqlSchema<QueryResult.Value<Unit>>,
     val legacyFileNames: List<String> = emptyList(),
     val legacyRequiredColumns: Map<String, List<String>> = emptyMap(),
+    val legacyRequiredSql: List<String> = emptyList(),
     val legacyRequiredIndexSql: List<String> = emptyList(),
 ) {
     /** 该库在用户设备上可能存在的全部文件名：权威主名优先，历史别名次之。 */
@@ -66,18 +69,28 @@ object LocalDatabases {
     val banIllustId = LocalDatabase(
         fileName = "banillustid.db",
         schema = BanIllustIdDatabase.Schema,
+        legacyRequiredIndexSql = listOf(
+            "CREATE INDEX IF NOT EXISTS idx_banillustid_illust_id ON banillustid(illust_id)",
+        ),
     )
 
     /** 屏蔽画师库。 */
     val banUserId = LocalDatabase(
         fileName = "banuserid.db",
         schema = BanUserIdDatabase.Schema,
+        legacyRequiredIndexSql = listOf(
+            "CREATE INDEX IF NOT EXISTS idx_banuserid_user_id ON banuserid(user_id)",
+        ),
     )
 
     /** 屏蔽标签库。 */
     val banTag = LocalDatabase(
         fileName = "bantag.db",
         schema = BanTagDatabase.Schema,
+        legacyRequiredIndexSql = listOf(
+            "CREATE INDEX IF NOT EXISTS idx_bantag_name ON bantag(name)",
+            "CREATE INDEX IF NOT EXISTS idx_bantag_translate_name ON bantag(translate_name)",
+        ),
     )
 
     /** 插画浏览历史库。 */
@@ -95,6 +108,13 @@ object LocalDatabases {
     val novelPersist = LocalDatabase(
         fileName = "Novelpersist.db",
         schema = NovelPersistDatabase.Schema,
+        legacyRequiredSql = listOf(
+            "CREATE TABLE IF NOT EXISTS novel_reading_progress (novel_id INTEGER NOT NULL PRIMARY KEY, block_index INTEGER NOT NULL, block_offset INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+        ),
+        legacyRequiredIndexSql = listOf(
+            "CREATE INDEX IF NOT EXISTS idx_novelpersist_novel_id ON novelpersist(novel_id)",
+            "CREATE INDEX IF NOT EXISTS idx_novelpersist_time ON novelpersist(time)",
+        ),
     )
 
     /** 小组件推荐缓存库。 */
