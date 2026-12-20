@@ -105,7 +105,7 @@ internal object VivoCardTransition {
             radius: Float,
             enabled: Boolean,
             blurEnabled: Boolean,
-        ) {
+        ): Boolean {
             returnPhase = null
             suppressReturn = !enabled
             pendingReturn = if (enabled && bounds != null) {
@@ -114,13 +114,15 @@ internal object VivoCardTransition {
             if (pendingReturn == null) {
                 pendingReturn = Bundle()
                 Napier.w(tag = TAG) { "OneShot 返回参数不可用，交还普通窗口返回" }
+                return false
             }
+            return enabled && bounds != null
         }
 
         /** finish 已提交后才覆盖正在收集的返回转场。 */
-        fun afterFinish(target: Activity) {
-            if (!target.isFinishing) return
-            val bundle = pendingReturn ?: return
+        fun afterFinish(target: Activity): Boolean {
+            if (!target.isFinishing) return false
+            val bundle = pendingReturn ?: return false
             pendingReturn = null
             try {
                 protocol!!.overrideOptions.invoke(target, bundle)
@@ -128,11 +130,13 @@ internal object VivoCardTransition {
                     @Suppress("DEPRECATION")
                     target.overridePendingTransition(0, 0)
                 }
+                return !suppressReturn
             } catch (error: ReflectiveOperationException) {
                 Napier.w(tag = TAG, throwable = cause(error)) { "OneShot 返回提交失败" }
             } catch (error: SecurityException) {
                 Napier.w(tag = TAG, throwable = error) { "系统拒绝 OneShot 返回提交" }
             }
+            return false
         }
 
         fun abandon() {

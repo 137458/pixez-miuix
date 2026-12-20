@@ -9,6 +9,7 @@ import com.perol.pixez.shared.ui.navigation.RootComponent
 import com.perol.pixez.shared.ui.navigation.isPrimaryContentWindow
 import com.perol.pixez.shared.ui.navigation.animation.system.SystemIllustCardTransition
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -21,11 +22,13 @@ internal fun attachIllustWindowInterceptor(
     settingsRepository: SettingsRepository,
 ) {
     var latestRequestId = 0L
+    var pendingOpen: Job? = null
     var stackInitialized = false
     val stackSubscription = rootComponent.stack.subscribe {
         if (stackInitialized) {
             // 栈发生切页/出栈时使在途异步 tryOpen 失效，避免慢速回退 fallback() 劫持后续页面。
             latestRequestId++
+            pendingOpen?.cancel()
         } else {
             stackInitialized = true
         }
@@ -38,13 +41,13 @@ internal fun attachIllustWindowInterceptor(
         },
     )
     rootComponent.cardWindowInterceptor = { config, fallback ->
+        val requestId = ++latestRequestId
+        pendingOpen?.cancel()
         val preference = settingsRepository.systemCardTransitionPreference
         if (!SystemIllustCardTransition.canAttempt(activity, config, preference)) {
-            latestRequestId++
             false
         } else {
-            val requestId = ++latestRequestId
-            activity.lifecycleScope.launch {
+            pendingOpen = activity.lifecycleScope.launch {
                 val launched = try {
                     SystemIllustCardTransition.tryOpen(
                         activity = activity,

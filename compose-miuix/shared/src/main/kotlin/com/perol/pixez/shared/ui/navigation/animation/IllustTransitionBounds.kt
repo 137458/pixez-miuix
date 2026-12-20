@@ -1,10 +1,6 @@
 package com.perol.pixez.shared.ui.navigation.animation
 
 import android.os.SystemClock
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import com.perol.pixez.shared.ui.navigation.Config
@@ -166,26 +162,9 @@ private fun Modifier.transitionTargetBounds(
         }
         val captureGuard = remember(source) { SystemCardLayerCaptureGuard() }
         val captureScope = rememberCoroutineScope()
-        val landingScale = remember(source) { Animatable(1f) }
         SideEffect {
             source.cornerRadiusPx = cornerRadiusPx
             source.backgroundColorArgb = backgroundColorArgb
-            source.onReturnLanding = {
-                captureScope.launch {
-                    landingScale.stop()
-                    landingScale.animateTo(
-                        targetValue = RETURN_LANDING_SCALE_DIP,
-                        animationSpec = tween(durationMillis = RETURN_LANDING_DIP_MS),
-                    )
-                    landingScale.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                    )
-                }
-            }
         }
         DisposableEffect(source) {
             SystemIllustCardAnchorRegistry.attach(source)
@@ -196,13 +175,6 @@ private fun Modifier.transitionTargetBounds(
             }
         }
         Modifier
-            .graphicsLayer {
-                val scale = landingScale.value
-                if (scale != 1f) {
-                    scaleX = scale
-                    scaleY = scale
-                }
-            }
             .onPlaced { source.coordinates = it }
             .pointerInput(source, captureGuard) {
                 var clearJob: kotlinx.coroutines.Job? = null
@@ -334,8 +306,6 @@ private fun Modifier.transitionTargetBounds(
 }
 
 private const val LAYER_PRESS_SETTLE_GUARD_MS = 450L
-private const val RETURN_LANDING_SCALE_DIP = 0.975f
-private const val RETURN_LANDING_DIP_MS = 65
 
 /**
  * 在手指按压及按压反馈回弹期间冻结系统转场离屏图层录制，

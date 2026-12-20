@@ -48,8 +48,6 @@ internal class SystemIllustCardSource(
     var coordinates: LayoutCoordinates? = null
     @Volatile
     var preCapturedSnapshot: Deferred<ImageBitmap?>? = null
-    @Volatile
-    var onReturnLanding: (() -> Unit)? = null
 
     fun bounds(windowCoordinates: Boolean, allowPartial: Boolean = false): AndroidRect? {
         val coords = coordinates?.takeIf { it.isAttached } ?: return null
@@ -217,14 +215,6 @@ internal class SystemIllustCardAnchor(source: SystemIllustCardSource) {
         }
         return current
     }
-
-    /** 系统收回动画结束时触发来源卡片的轻量微弹落地反馈。 */
-    fun requestReturnLanding() {
-        reference.get()
-            ?.takeIf { SystemIllustCardAnchorRegistry.isAttached(it) }
-            ?.onReturnLanding
-            ?.invoke()
-    }
 }
 
 internal object SystemIllustCardAnchorRegistry {
@@ -238,7 +228,6 @@ internal object SystemIllustCardAnchorRegistry {
     fun detach(source: SystemIllustCardSource) {
         sources.remove(source)
         source.coordinates = null
-        source.onReturnLanding = null
         if (lastTouched?.get() === source) lastTouched = null
     }
 
