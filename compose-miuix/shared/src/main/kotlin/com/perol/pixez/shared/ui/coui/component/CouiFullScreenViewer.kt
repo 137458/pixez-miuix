@@ -1050,12 +1050,7 @@ private fun CouiViewerCircleButton(
     val source = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .accessibleTouchTarget(44.dp)
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.56f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-            .couiButtonFeedback(dark = true, interactionSource = source, list = false)
+            .accessibleTouchTarget()
             .clickable(
                 interactionSource = source,
                 indication = null,
@@ -1064,12 +1059,22 @@ private fun CouiViewerCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = Color.White,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.56f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                .couiButtonFeedback(dark = true, interactionSource = source, list = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

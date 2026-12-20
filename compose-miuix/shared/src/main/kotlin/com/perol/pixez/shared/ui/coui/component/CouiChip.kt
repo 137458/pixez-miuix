@@ -5,13 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.text.CouiTextKind
@@ -44,13 +49,18 @@ internal fun CouiAssistChip(
             .clip(CouiCapsuleShape)
             .background(if (selected) scheme.accent else scheme.container)
             .couiPressFeedback(pressInteraction, list = false)
+            .semantics(mergeDescendants = true) {
+                toggleableState = if (selected) ToggleableState.On else ToggleableState.Off
+            }
             .combinedClickable(
                 interactionSource = pressInteraction,
                 indication = null,
-                role = Role.Button,
+                role = Role.Checkbox,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

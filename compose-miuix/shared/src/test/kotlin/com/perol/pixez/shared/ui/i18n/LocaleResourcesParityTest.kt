@@ -4,6 +4,7 @@ import com.perol.pixez.shared.platform.APP_LANGUAGE_CODES
 import com.perol.pixez.shared.platform.isRtlLanguage
 import com.perol.pixez.shared.platform.languageTagForNum
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -104,6 +105,40 @@ class LocaleResourcesParityTest {
         assertTrue(isRtlLanguage(12), "序号 12 必须是 RTL 语言（fa），否则 RTL 布局守护失效")
         assertEquals("fa", languageTagForNum(12), "序号 12 的语言标签应为 fa")
     }
+
+    @Test
+    fun androidManifestAndLocaleConfigExposeTheSupportedLocalesAndRtl() {
+        val manifest = LocaleResourceSources.parseXml(LocaleResourceSources.androidManifestFile())
+        val application = manifest.getElementsByTagName("application").item(0) as org.w3c.dom.Element
+        assertEquals(
+            "true",
+            application.getAttributeNS(LocaleResourceSources.ANDROID_NAMESPACE, "supportsRtl"),
+            "Android application 必须启用 RTL 布局支持",
+        )
+        assertEquals(
+            "@xml/locales_config",
+            application.getAttributeNS(LocaleResourceSources.ANDROID_NAMESPACE, "localeConfig"),
+            "Android application 必须引用声明支持语言的 locale config",
+        )
+
+        val localeConfig = LocaleResourceSources.parseXml(LocaleResourceSources.localeConfigFile())
+        val configuredLanguages = localeConfig.getElementsByTagName("locale")
+            .let { nodes ->
+                (0 until nodes.length).map { index ->
+                    (nodes.item(index) as org.w3c.dom.Element)
+                        .getAttributeNS(LocaleResourceSources.ANDROID_NAMESPACE, "name")
+                }.toSet()
+            }
+        val expectedLanguages = APP_LANGUAGE_CODES.toSet() + "en"
+
+        assertEquals(
+            expectedLanguages,
+            configuredLanguages,
+            "locale config 应覆盖应用语言码，并保留 Android 资源使用的基础 en 标签",
+        )
+        assertTrue("fa" in configuredLanguages, "locale config 必须声明波斯语 fa")
+        assertTrue(isRtlLanguage(12), "波斯语 fa 必须使用 RTL 布局方向")
+    }
 }
 
 /**
@@ -113,6 +148,7 @@ private object LocaleResourceSources {
 
     private const val ANDROID_RES = "compose-miuix/composeApp/src/main/res"
     private const val SHARED_SRC = "compose-miuix/shared/src"
+    const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
 
     /**
      * Android 资源目录名 → 语言码。
@@ -143,6 +179,17 @@ private object LocaleResourceSources {
         val dir = File(repoRoot, ANDROID_RES)
         assertTrue(dir.isDirectory, "未找到 Android 资源目录：" + dir.absolutePath)
         return dir
+    }
+
+    fun androidManifestFile(): File = File(repoRoot, "compose-miuix/composeApp/src/main/AndroidManifest.xml")
+
+    fun localeConfigFile(): File = File(androidResDir(), "xml/locales_config.xml")
+
+    fun parseXml(file: File): org.w3c.dom.Document {
+        assertTrue(file.isFile, "未找到 XML 文件：" + file.absolutePath)
+        return DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(file)
     }
 
     /** res 下全部 values* 目录名（不含 values-night 之类的非语言限定符例外，出现即视为不一致）。 */

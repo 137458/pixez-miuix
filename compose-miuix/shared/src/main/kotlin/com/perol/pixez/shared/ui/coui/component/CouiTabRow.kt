@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +53,19 @@ internal fun resolveCouiChipTabKey(selectedKey: String, chips: List<CouiFilterCh
     return if (chips.any { it.key == selectedKey }) selectedKey else chips.first().key
 }
 
+/** COUI 的 SegmentedControl 仅在 API 34+ 可调用。 */
+internal fun shouldUseCouiSegmentedControl(sdkInt: Int): Boolean =
+    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+/** 官方 ChipTabRow 要求 key 唯一；保留首个定义以兼容上游重复分类。 */
+internal fun normalizeCouiFilterChips(chips: List<CouiFilterChip>): List<CouiFilterChip> =
+    buildList {
+        val seenKeys = HashSet<String>()
+        chips.forEach { chip ->
+            if (seenKeys.add(chip.key)) add(chip)
+        }
+    }
+
 /**
  * 分段栏外观变体：尺寸档位与是否采样正文玻璃。
  * 同一屏的所有分段栏必须使用同一个变体，上下两行才会呈现同样的高度、颜色、文字与按压反馈。
@@ -76,8 +92,8 @@ internal fun resolveCouiSegmentVariant(
 )
 
 /**
- * 所有版本使用 [SegmentedControl]。仅 API 34+ 且 [variant] 允许采样正文时启用模糊，
- * 无可用采样源或渲染器时使用组件自带的普通填色。
+ * API 34+ 使用 [SegmentedControl]，较低版本使用语义等价的 COUI 填色分段栏。
+ * 仅 API 34+ 且 [variant] 允许采样正文时启用模糊，无可用采样源或渲染器时使用普通填色。
  */
 @Composable
 internal fun CouiSegmentedTabs(
@@ -91,13 +107,46 @@ internal fun CouiSegmentedTabs(
 ) {
     val clampedIndex = clampCouiTabIndex(selectedIndex, items.size)
     if (clampedIndex < 0) return
+    if (!shouldUseCouiSegmentedControl(Build.VERSION.SDK_INT)) {
+        CouiFallbackSegmentedTabs(
+            items = items,
+            selectedIndex = clampedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+            small = variant.small,
+            enabled = enabled,
+        )
+        return
+    }
+    CouiApi34SegmentedTabs(
+        items = items,
+        selectedIndex = clampedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        variant = variant,
+        enabled = enabled,
+        commitOnRelease = commitOnRelease,
+    )
+}
+
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+@Composable
+private fun CouiApi34SegmentedTabs(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier,
+    variant: CouiSegmentVariant,
+    enabled: Boolean,
+    commitOnRelease: Boolean,
+) {
     // 只有变体允许采样时才读取正文采样源：采样内容内部的分段栏读到的源包含自身，不能使用。
-    val backdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && variant.sampleBackdrop) {
+    val backdrop = if (variant.sampleBackdrop) {
         LocalCouiSharedBackdrop.current
     } else {
         null
     }
-    val renderer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && backdrop != null) {
+    val renderer = if (backdrop != null) {
         rememberPooledCouiFloatingRenderer()
     } else {
         null
@@ -105,7 +154,7 @@ internal fun CouiSegmentedTabs(
     SegmentedControl(
         modifier = modifier.fillMaxWidth(),
         labels = items,
-        selectedIndex = clampedIndex,
+        selectedIndex = selectedIndex,
         onSelected = onSelect,
         backdrop = if (renderer != null) backdrop else null,
         dark = CouiTheme.isDark,
@@ -114,6 +163,59 @@ internal fun CouiSegmentedTabs(
         commitOnRelease = commitOnRelease,
         renderer = renderer,
     )
+}
+
+@Composable
+private fun CouiFallbackSegmentedTabs(
+    items: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier,
+    small: Boolean,
+    enabled: Boolean,
+) {
+    val colors = CouiTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (small) 32.dp else 40.dp)
+            .clip(CouiCapsuleShape)
+            .background(colors.container)
+            .selectableGroup()
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CouiCapsuleShape)
+                    .background(if (selected) colors.accent else Color.Transparent)
+                    .couiPressFeedback(interaction, enabled = enabled, list = false)
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { if (index != selectedIndex) onSelect(index) },
+                    )
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = label,
+                    style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
+                    color = { if (selected) colors.onAccent else colors.onSurface },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -158,12 +260,13 @@ internal fun CouiChipTabRow(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val effectiveKey = resolveCouiChipTabKey(selectedKey, chips) ?: return
+    val normalizedChips = normalizeCouiFilterChips(chips)
+    val effectiveKey = resolveCouiChipTabKey(selectedKey, normalizedChips) ?: return
     val backdrop = LocalCouiSharedBackdrop.current
     val display = LocalView.current.display
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && backdrop != null && display != null) {
         CouiLibraryChipTabRow(
-            chips = chips,
+            chips = normalizedChips,
             selectedKey = effectiveKey,
             onSelect = onSelect,
             backdrop = backdrop,
@@ -172,7 +275,7 @@ internal fun CouiChipTabRow(
         return
     }
     CouiFallbackChipTabRow(
-        chips = chips,
+        chips = normalizedChips,
         selectedKey = effectiveKey,
         onSelect = onSelect,
         modifier = modifier,

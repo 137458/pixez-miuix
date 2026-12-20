@@ -28,11 +28,12 @@ import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiContentColor
 import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
+import com.perol.pixez.shared.ui.utils.accessibleTouchTarget
 
-/** 动作按钮族：行内按钮、浮层按钮与文字按钮共用 40dp 触控面积与 COUI 按压反馈，页面只挑形态。 */
+/** 动作按钮族：图标视觉尺寸为 40dp，触控范围至少 48dp，并共用 COUI 按压反馈。 */
 
 /**
- * 顶栏动作图标：官方 TopAppBarButton 的图标形态（40dp 触区、circleShape、iconSize 24dp），
+ * 顶栏动作图标：官方 TopAppBarButton 的视觉形态（40dp circleShape、iconSize 24dp），外围触控区至少 48dp。
  * 不依赖原厂按钮的 API 34 窗口特性。图标色跟随外层内容色，缺省回落页面主文字色；
  * 按压反馈走库的 couiButtonFeedback：hover/focus/press 蒙层与顶栏按钮同口径，
  * 点击指示器置空，避免在圆形实底上再叠一层涟漪。
@@ -54,9 +55,7 @@ internal fun CouiActionButton(
     }
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .clip(CouiTopAppBarButtonDefaults.circleShape)
-            .couiPressFeedback(interactionSource, enabled = enabled, list = false)
+            .accessibleTouchTarget()
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -66,12 +65,20 @@ internal fun CouiActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier.size(CouiPageDefaults.iconSize),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CouiTopAppBarButtonDefaults.circleShape)
+                .couiPressFeedback(interactionSource, enabled = enabled, list = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(CouiPageDefaults.iconSize),
+            )
+        }
     }
 }
 
@@ -90,10 +97,7 @@ internal fun CouiOverlayActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .clip(CouiTopAppBarButtonDefaults.circleShape)
-            .background(Color.Black.copy(alpha = 0.38f))
-            .couiPressFeedback(interactionSource, enabled = enabled, list = false)
+            .accessibleTouchTarget()
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -103,12 +107,21 @@ internal fun CouiOverlayActionButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else tint.copy(alpha = 0.5f),
-            modifier = Modifier.size(CouiPageDefaults.iconSize),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CouiTopAppBarButtonDefaults.circleShape)
+                .background(Color.Black.copy(alpha = 0.38f))
+                .couiPressFeedback(interactionSource, enabled = enabled, list = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) tint else tint.copy(alpha = 0.5f),
+                modifier = Modifier.size(CouiPageDefaults.iconSize),
+            )
+        }
     }
 }
 

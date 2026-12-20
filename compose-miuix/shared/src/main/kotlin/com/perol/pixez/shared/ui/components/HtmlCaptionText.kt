@@ -154,10 +154,15 @@ internal fun unwrapPixivJumpUrl(url: String): String {
     val queryIndex = url.indexOf('?', jumpIndex)
     if (queryIndex < 0 || queryIndex + 1 >= url.length) return url
     val queryString = url.substring(queryIndex + 1)
-    val rawTarget = if (queryString.startsWith("url=", ignoreCase = true)) {
-        queryString.substring(4)
+    val firstParameter = queryString.substringBefore('&')
+    val rawTarget = if (firstParameter.substringBefore('=').equals("url", ignoreCase = true)) {
+        queryString.substringAfter('=')
     } else {
         queryString
+            .split('&')
+            .firstOrNull { it.substringBefore('=').equals("url", ignoreCase = true) }
+            ?.substringAfter('=')
+            ?: queryString
     }
     val decoded = decodeUrlPercent(rawTarget).trim()
     return if (decoded.isNotBlank()) decoded else url
@@ -404,10 +409,10 @@ private val MULTI_NEWLINE_PATTERN = Regex("""\n{3,}""")
 /** HTML 简介分词：链接、粗体、斜体、下划线、删除线与未识别标签。 */
 private val CAPTION_TOKEN_PATTERN = Regex(
     """<a\s+[^>]*href=(?:["']([^"']*)["']|([^\s>]+))[^>]*>(.*?)</a>""" +
-    """|<(b|strong)>(.*?)</\3>""" +
-    """|<(i|em)>(.*?)</\5>""" +
-    """|<(u|ins)>(.*?)</\7>""" +
-    """|<(s|strike|del)>(.*?)</\9>""" +
+    """|<(b|strong)>(.*?)</\4>""" +
+    """|<(i|em)>(.*?)</\6>""" +
+    """|<(u|ins)>(.*?)</\8>""" +
+    """|<(s|strike|del)>(.*?)</\10>""" +
     """|<[^>]+>""",
     setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
 )

@@ -160,7 +160,8 @@ internal fun resolveViewerDismissOutcome(
         dragOffsetY >= height * VIEWER_DISMISS_DOWN_RATIO -> ViewerDismissOutcome.COMMIT
         dragOffsetY > 0f && velocityY >= VIEWER_DISMISS_DOWN_VELOCITY -> ViewerDismissOutcome.COMMIT
         abs(dragOffsetY) >= height * VIEWER_DISMISS_UP_RATIO -> ViewerDismissOutcome.COMMIT
-        abs(velocityY) >= VIEWER_DISMISS_ANY_VELOCITY && abs(dragOffsetY) > 24f -> ViewerDismissOutcome.COMMIT
+        dragOffsetY > 24f && velocityY >= VIEWER_DISMISS_ANY_VELOCITY -> ViewerDismissOutcome.COMMIT
+        dragOffsetY < -24f && velocityY <= -VIEWER_DISMISS_ANY_VELOCITY -> ViewerDismissOutcome.COMMIT
         else -> ViewerDismissOutcome.CANCEL
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,7 +49,7 @@ internal fun CouiTextButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     filled: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") horizontalPadding: Dp = 20.dp,
+    horizontalPadding: Dp = 20.dp,
 ) {
     val dark = CouiTheme.isDark
     val scheme = CouiTheme.colorSchemeFor(dark)
@@ -64,6 +65,7 @@ internal fun CouiTextButton(
             content = scheme.accent,
         )
     }
+    val defaultContentPadding = CouiButtonDefaults.contentPadding
     Button(
         onClick = onClick,
         modifier = modifier,
@@ -71,6 +73,12 @@ internal fun CouiTextButton(
         dark = dark,
         style = style,
         colors = colors,
+        contentPadding = PaddingValues(
+            start = horizontalPadding,
+            top = defaultContentPadding.calculateTopPadding(),
+            end = horizontalPadding,
+            bottom = defaultContentPadding.calculateBottomPadding(),
+        ),
     ) {
         Text(text = text, kind = CouiTextKind.Button)
     }

@@ -4,11 +4,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.i18n.LocalStrings
@@ -35,7 +33,7 @@ fun AddTagDialog(
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
-    var name by remember(show) { mutableStateOf("") }
+    val name = remember(show) { TextFieldState() }
 
     GlassDialog(
         show = show,
@@ -45,8 +43,7 @@ fun AddTagDialog(
         summary = summary,
     ) {
         TextField(
-            value = name,
-            onValueChange = { name = it },
+            state = name,
             label = strings.tags,
             modifier = Modifier
                 .fillMaxWidth()
@@ -58,7 +55,7 @@ fun AddTagDialog(
             onSecondaryClick = onDismiss,
             primaryText = if (isLoading) strings.btnAdding else strings.btnAdd,
             onPrimaryClick = {
-                val trimmed = name.trim()
+                val trimmed = name.text.toString().trim()
                 if (trimmed.isNotBlank()) {
                     onConfirm(trimmed)
                 }

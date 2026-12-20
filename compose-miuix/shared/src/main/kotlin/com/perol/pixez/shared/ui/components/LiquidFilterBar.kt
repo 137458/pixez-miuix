@@ -2,7 +2,6 @@ package com.perol.pixez.shared.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -11,10 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,9 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -49,6 +46,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *    导致的抗锯齿裂缝与曲率不匹配问题。
  * 3. 交互反馈：具备物理弹簧按下缩放动效（0.93x）与系统触感振动反馈。
  * 4. 模式支持：支持固定均分模式 ([isScrollable] = false，使用权重均分) 与横向滚动模式 ([isScrollable] = true)。
+ * 滚动模式可通过 [itemKey] 提供稳定唯一的条目键，默认使用条目值，空值时回退到当前位置。
+ *
+ * @param itemKey 滚动条目的稳定唯一键；数据值不能直接作为唯一键时应显式提供。
  */
 @Composable
 fun <T> LiquidFilterBar(
@@ -62,35 +62,21 @@ fun <T> LiquidFilterBar(
     cornerRadius: Dp = 16.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    itemKey: ((T) -> Any)? = null,
 ) {
     if (isScrollable) {
-        val listState = rememberLazyListState()
         LazyRow(
-            state = listState,
-            modifier = modifier
-                .fillMaxWidth()
-                .pointerInput(listState) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type == PointerEventType.Scroll) {
-                                val delta = event.changes.firstOrNull()?.scrollDelta
-                                if (delta != null && delta.y != 0f && delta.x == 0f) {
-                                    listState.dispatchRawDelta(delta.y * 64f)
-                                }
-                            }
-                        }
-                    }
-                },
+            modifier = modifier.fillMaxWidth(),
             contentPadding = contentPadding,
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(
-                items = items,
-                key = { it.hashCode() },
+                count = items.size,
+                key = { index -> itemKey?.invoke(items[index]) ?: (items[index] as? Any) ?: index },
                 contentType = { "liquid_filter_chip" },
-            ) { item ->
+            ) { index ->
+                val item = items[index]
                 val isSelected = item == selectedItem
                 LiquidFilterChip(
                     text = labelProvider(item),
@@ -230,9 +216,11 @@ fun LiquidFilterChip(
                 color = itemBorderColor,
                 cornerRadius = cornerRadius,
             )
-            .clickable(
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Tab,
                 onClick = {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                     onClick()

@@ -34,7 +34,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -235,7 +238,10 @@ internal fun CouiLinearProgressBar(
                 .fillMaxWidth()
                 .height(height)
                 .clip(CouiCapsuleShape)
-                .background(trackColor),
+                .background(trackColor)
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                },
         ) {
             Box(
                 modifier = Modifier
@@ -263,7 +269,10 @@ internal fun CouiLinearProgressBar(
                 .fillMaxWidth()
                 .height(height)
                 .clip(CouiCapsuleShape)
-                .background(trackColor),
+                .background(trackColor)
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
         ) {
             val width = size.width * sweepWidth
             val left = if (isRtl) size.width * (1f - sweep) - width else size.width * sweep

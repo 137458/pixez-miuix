@@ -62,6 +62,16 @@ class LongPressSaveConfirmTest {
             cardSource.contains("onDismiss = { showSaveConfirm = false }"),
             "取消/点击外部/返回键只能关闭确认框，不得继续保存",
         )
+        assertTrue(
+            Regex("IllustActionMenu\\([\\s\\S]*?show\\s*=\\s*showActionMenu").containsMatchIn(cardSource),
+            "MIUIX GlassBottomSheet 必须持续组合并通过 show 驱动退出动画",
+        )
+        assertTrue(
+            Regex("ConfirmDialog\\([\\s\\S]*?show\\s*=\\s*showSaveConfirm").containsMatchIn(cardSource),
+            "MIUIX GlassDialog 必须持续组合并通过 show 驱动退出动画",
+        )
+        assertFalse(cardSource.contains("if (showActionMenu)"), "MIUIX GlassBottomSheet 不得因关闭而提前离开组合")
+        assertFalse(cardSource.contains("if (showSaveConfirm)"), "MIUIX GlassDialog 不得因关闭而提前离开组合")
     }
 
     @Test

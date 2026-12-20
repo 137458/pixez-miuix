@@ -281,6 +281,8 @@ internal sealed interface MarkdownBlock {
     object Divider : MarkdownBlock
 }
 
+private val MARKDOWN_NUMBERED_ITEM_PATTERN = Regex("""^\d+\.\s+.*""")
+
 internal fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
     val lines = markdown.lines()
     val blocks = mutableListOf<MarkdownBlock>()
@@ -308,7 +310,7 @@ internal fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
             line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") -> {
                 blocks.add(MarkdownBlock.BulletItem(text = line.substring(2).trim()))
             }
-            line.matches(Regex("""^\d+\.\s+.*""")) -> {
+            line.matches(MARKDOWN_NUMBERED_ITEM_PATTERN) -> {
                 val num = line.substringBefore('.')
                 val content = line.substringAfter('.').trim()
                 blocks.add(MarkdownBlock.NumberedItem(number = num, text = content))

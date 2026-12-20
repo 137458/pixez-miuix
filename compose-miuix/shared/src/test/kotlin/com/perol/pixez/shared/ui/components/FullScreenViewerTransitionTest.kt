@@ -49,6 +49,21 @@ class FullScreenViewerTransitionTest {
             ViewerDismissOutcome.CANCEL,
             resolveViewerDismissOutcome(dragOffsetY = 120f, velocityY = 200f, containerHeightPx = 2000f),
         )
+        assertEquals(
+            ViewerDismissOutcome.CANCEL,
+            resolveViewerDismissOutcome(dragOffsetY = 60f, velocityY = -2200f, containerHeightPx = 2000f),
+            "向下位移后反向上滑释放不得按速度关闭查看器",
+        )
+        assertEquals(
+            ViewerDismissOutcome.CANCEL,
+            resolveViewerDismissOutcome(dragOffsetY = -60f, velocityY = 2200f, containerHeightPx = 2000f),
+            "向上位移后反向下滑释放不得按速度关闭查看器",
+        )
+        assertEquals(
+            ViewerDismissOutcome.COMMIT,
+            resolveViewerDismissOutcome(dragOffsetY = -60f, velocityY = -2200f, containerHeightPx = 2000f),
+            "快速向上拖拽仍应支持关闭查看器",
+        )
     }
 
     @Test

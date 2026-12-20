@@ -1,6 +1,9 @@
 package com.perol.pixez.shared.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -27,8 +30,36 @@ class HtmlCaptionTextTest {
         val jumpUrl2 = "https://www.pixiv.net/jump.php?https%3A%2F%2Ffanbox.cc%2F%40artist"
         assertEquals("https://fanbox.cc/@artist", unwrapPixivJumpUrl(jumpUrl2))
 
+        val reorderedParameters = "https://www.pixiv.net/jump.php?ref=profile&url=https%3A%2F%2Ffanbox.cc%2F%40artist"
+        assertEquals("https://fanbox.cc/@artist", unwrapPixivJumpUrl(reorderedParameters))
+
+        val rawTargetQuery = "https://www.pixiv.net/jump.php?url=https://example.com/path?x=1&y=2"
+        assertEquals("https://example.com/path?x=1&y=2", unwrapPixivJumpUrl(rawTargetQuery))
+
         val normalUrl = "https://example.com/test"
         assertEquals(normalUrl, unwrapPixivJumpUrl(normalUrl))
+    }
+
+    @Test
+    fun testParseHtmlInlineFormattingTags() {
+        val input = "<b>bold</b> <strong>strong</strong> <i>italic</i> <em>emphasis</em> " +
+            "<u>underlined</u> <ins>inserted</ins> <s>struck</s> <strike>stricken</strike> <del>deleted</del>"
+        val annotated = parseHtmlCaption(input, linkColor = Color.Blue, onLinkClick = {})
+
+        assertEquals("bold strong italic emphasis underlined inserted struck stricken deleted", annotated.text)
+        val styledText = annotated.spanStyles.map { range ->
+            annotated.text.substring(range.start, range.end) to range.item
+        }
+        assertEquals(listOf("bold", "strong"), styledText.filter { it.second.fontWeight == FontWeight.Bold }.map { it.first })
+        assertEquals(listOf("italic", "emphasis"), styledText.filter { it.second.fontStyle == FontStyle.Italic }.map { it.first })
+        assertEquals(
+            listOf("underlined", "inserted"),
+            styledText.filter { it.second.textDecoration == TextDecoration.Underline }.map { it.first },
+        )
+        assertEquals(
+            listOf("struck", "stricken", "deleted"),
+            styledText.filter { it.second.textDecoration == TextDecoration.LineThrough }.map { it.first },
+        )
     }
 
     @Test

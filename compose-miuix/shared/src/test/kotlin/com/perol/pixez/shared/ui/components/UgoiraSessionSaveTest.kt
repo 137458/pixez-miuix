@@ -26,6 +26,7 @@ import okio.Path.Companion.toPath
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
@@ -194,6 +195,22 @@ class UgoiraSessionSaveTest {
             runCatching { FileSystem.SYSTEM.deleteRecursively(workDir) }
             apiClient.close()
             downloadClient.close()
+        }
+    }
+
+    @Test
+    fun `同作品同一毫秒启动的保存使用不同临时路径`() {
+        val firstPath = newUgoiraSaveTempPath(illustId = 888003L, timestampMillis = 1234L)
+        val secondPath = newUgoiraSaveTempPath(illustId = 888003L, timestampMillis = 1234L)
+
+        try {
+            assertNotEquals(firstPath, secondPath, "同毫秒并发保存不得共享临时文件")
+            assertEquals(firstPath.parent, secondPath.parent, "独立临时文件仍应落在相同缓存目录")
+            assertTrue(FileSystem.SYSTEM.exists(firstPath), "分配临时路径时应原子创建首个文件")
+            assertTrue(FileSystem.SYSTEM.exists(secondPath), "分配临时路径时应原子创建第二个文件")
+        } finally {
+            if (FileSystem.SYSTEM.exists(firstPath)) FileSystem.SYSTEM.delete(firstPath)
+            if (FileSystem.SYSTEM.exists(secondPath)) FileSystem.SYSTEM.delete(secondPath)
         }
     }
 }

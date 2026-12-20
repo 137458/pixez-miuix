@@ -35,6 +35,7 @@ private const val BOOK_TAG_SELECT_LIST_MAX_HEIGHT_DP = 320
 @Composable
 internal fun MiuixBookTagSelectDialog(
     tags: List<String>,
+    show: Boolean,
     onConfirm: (List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -42,7 +43,7 @@ internal fun MiuixBookTagSelectDialog(
     var selected by remember(tags) { mutableStateOf(emptySet<String>()) }
 
     GlassDialog(
-        show = true,
+        show = show,
         onDismissRequest = onDismiss,
         backdrop = LocalBackdrop.current,
         title = strings.settingBookTags,

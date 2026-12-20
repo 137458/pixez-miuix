@@ -8,6 +8,8 @@ import com.perol.pixez.shared.data.model.ImageUrls
 import com.perol.pixez.shared.ui.coui.component.CouiFilterChip
 import com.perol.pixez.shared.ui.coui.component.clampCouiTabIndex
 import com.perol.pixez.shared.ui.coui.component.resolveCouiChipTabKey
+import com.perol.pixez.shared.ui.coui.component.normalizeCouiFilterChips
+import com.perol.pixez.shared.ui.coui.component.shouldUseCouiSegmentedControl
 import com.perol.pixez.shared.ui.coui.page.CouiIllustBadge
 import com.perol.pixez.shared.ui.coui.page.CouiIllustBadgeKind
 import com.perol.pixez.shared.ui.coui.page.resolveCouiIllustBadges
@@ -21,6 +23,31 @@ import org.junit.Test
 import java.io.File
 
 class CouiTabRowAndDetailLogicTest {
+
+    @Test
+    fun segmentedControlIsOnlyUsedOnApisSupportedByOfficialCouiWidget() {
+        assertFalse(shouldUseCouiSegmentedControl(33))
+        assertTrue(shouldUseCouiSegmentedControl(34))
+        assertTrue(shouldUseCouiSegmentedControl(35))
+    }
+
+    @Test
+    fun normalizeCouiFilterChipsDropsDuplicateKeysWithoutChangingOrder() {
+        val chips = listOf(
+            CouiFilterChip(key = "day", label = "Day"),
+            CouiFilterChip(key = "day", label = "Duplicate"),
+            CouiFilterChip(key = "week", label = "Week"),
+            CouiFilterChip(key = "week", label = "Duplicate week"),
+        )
+
+        assertEquals(
+            listOf(
+                CouiFilterChip(key = "day", label = "Day"),
+                CouiFilterChip(key = "week", label = "Week"),
+            ),
+            normalizeCouiFilterChips(chips),
+        )
+    }
 
     @Test
     fun clampCouiTabIndexHandlesEmptyAndOutOfRangeValues() {

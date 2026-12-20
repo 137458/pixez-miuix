@@ -24,7 +24,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.FileSystem
 import okio.Path
+import okio.Path.Companion.toPath
 import okio.buffer
+import java.nio.file.Files
 import kotlin.math.roundToInt
 
 /**
@@ -546,8 +548,15 @@ internal suspend fun saveUgoiraIllust(
 }
 
 /** 为一次 ugoira 保存分配独立的临时 zip 路径，避免同作品并发保存互相覆盖。 */
-private fun newUgoiraSaveTempPath(illustId: Long): Path =
-    getAppCacheDirectory() / "ugoira_save_${illustId}_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}.zip"
+internal fun newUgoiraSaveTempPath(
+    illustId: Long,
+    timestampMillis: Long = kotlinx.datetime.Clock.System.now().toEpochMilliseconds(),
+): Path =
+    Files.createTempFile(
+        java.nio.file.Paths.get(getAppCacheDirectory().toString()),
+        "ugoira_save_${illustId}_${timestampMillis}_",
+        ".zip",
+    ).toString().toPath()
 
 /** 兜底清理保存用临时 zip：保存成功时来源已被平台实现消费删除，此处仅清理失败路径残留。 */
 private suspend fun cleanupUgoiraSaveTemp(tempPath: Path) {

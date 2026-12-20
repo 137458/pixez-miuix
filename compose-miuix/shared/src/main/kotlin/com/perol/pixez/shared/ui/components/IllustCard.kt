@@ -85,43 +85,38 @@ fun IllustCard(
     // 若挂在 showActionMenu 条件组内，菜单关闭瞬间作用域随之取消，
     // 长按后发起的下载/复制图片协程会被中途取消。
     val quickActions = rememberIllustQuickActions(illust) { showActionMenu = false }
-    if (showActionMenu) {
-        IllustActionMenu(
-            show = true,
-            showBan = true,
-            onDismissRequest = { showActionMenu = false },
-            onDownload = {
-                when (resolveLongPressSaveGate(settings.longPressSaveConfirm)) {
-                    LongPressSaveGate.SaveNow -> quickActions.onDownload()
-                    LongPressSaveGate.RequireConfirm -> {
-                        showActionMenu = false
-                        showSaveConfirm = true
-                    }
+    IllustActionMenu(
+        show = showActionMenu,
+        showBan = true,
+        onDismissRequest = { showActionMenu = false },
+        onDownload = {
+            when (resolveLongPressSaveGate(settings.longPressSaveConfirm)) {
+                LongPressSaveGate.SaveNow -> quickActions.onDownload()
+                LongPressSaveGate.RequireConfirm -> {
+                    showActionMenu = false
+                    showSaveConfirm = true
                 }
-            },
-            onCopyInfo = quickActions.onCopyInfo,
-            onCopyImage = quickActions.onCopyImage,
-            onCopyLink = quickActions.onCopyLink,
-            onShareLink = quickActions.onShareLink,
-            onBan = quickActions.onBan,
-        )
-    }
+            }
+        },
+        onCopyInfo = quickActions.onCopyInfo,
+        onCopyImage = quickActions.onCopyImage,
+        onCopyLink = quickActions.onCopyLink,
+        onShareLink = quickActions.onShareLink,
+        onBan = quickActions.onBan,
+    )
 
     // 长按保存确认：只有显式点「确定」才继续保存，取消、点击外部与返回键一律中止。
-    // 条件组合：卡片在网格里成批出现，弹窗只在真正需要确认时才进入组合。
-    if (showSaveConfirm) {
-        ConfirmDialog(
-            show = true,
-            title = strings.download,
-            summary = illust.title,
-            confirmText = strings.confirm,
-            onConfirm = {
-                showSaveConfirm = false
-                quickActions.onDownload()
-            },
-            onDismiss = { showSaveConfirm = false },
-        )
-    }
+    ConfirmDialog(
+        show = showSaveConfirm,
+        title = strings.download,
+        summary = illust.title,
+        confirmText = strings.confirm,
+        onConfirm = {
+            showSaveConfirm = false
+            quickActions.onDownload()
+        },
+        onDismiss = { showSaveConfirm = false },
+    )
 
     val illustA11yDescription = remember(illust.title, illust.user.name, illust.pageCount, showAIBadge, isNsfw) {
         buildString {
