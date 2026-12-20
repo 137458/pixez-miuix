@@ -257,8 +257,15 @@ private fun Modifier.transitionTargetBounds(
         Modifier
     }
 
-    val registryModifier = remember(registry, kind, id, view) {
-        val owner = Any()
+    val owner = remember(registry, kind, id, view) { Any() }
+    DisposableEffect(registry, kind, id, owner) {
+        val target = id?.takeIf { it > 0L }?.let { TransitionTarget(kind, it) }
+        onDispose {
+            target?.let { registry.removeTargetOwner(it, owner) }
+        }
+    }
+
+    val registryModifier = remember(registry, kind, id, view, owner) {
         var latestCoordinates: LayoutCoordinates? = null
         val safeViewportProvider: () -> Rect? = {
             if (currentRespectSafeViewport) {

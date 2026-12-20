@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.skin
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.perol.pixez.shared.data.model.SpotlightArticle
@@ -43,6 +44,7 @@ internal interface SkinPages {
         selectedIndex: Int,
         isFloating: Boolean,
         onSelect: (Int) -> Unit,
+        pagerState: PagerState,
         onLeftAccessoryClick: (() -> Unit)? = null,
         onRightAccessoryClick: (() -> Unit)? = null,
         modifier: Modifier = Modifier,

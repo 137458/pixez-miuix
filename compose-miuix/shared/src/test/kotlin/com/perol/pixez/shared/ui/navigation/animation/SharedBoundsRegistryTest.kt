@@ -3,9 +3,11 @@ package com.perol.pixez.shared.ui.navigation.animation
 import androidx.compose.ui.geometry.Rect
 import com.arkivanov.decompose.extensions.compose.stack.animation.Direction
 import com.perol.pixez.shared.ui.navigation.ContainerTargetIds
+import com.perol.pixez.shared.ui.state.StateSourceReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * [SharedBoundsRegistry] 的登记 / 读取 / 注销行为验证。
@@ -493,5 +495,19 @@ class SharedBoundsRegistryTest {
         assertEquals(bottomLeftRect, registry.getTarget(settingsTarget)?.rect)
         registry.removeTargetOwner(settingsTarget, bottomLeftOwner)
         assertNull(registry.getTarget(settingsTarget))
+    }
+
+    @Test
+    fun `transition target modifier disposes its registry owner`() {
+        val source = StateSourceReader.readUi("navigation/animation/IllustTransitionBounds.kt")
+
+        assertTrue(
+            source.contains("DisposableEffect(registry, kind, id, owner)"),
+            "the target owner must be tied to the modifier composition lifecycle",
+        )
+        assertTrue(
+            source.contains("registry.removeTargetOwner(it, owner)"),
+            "disposing the modifier must remove its target geometry",
+        )
     }
 }

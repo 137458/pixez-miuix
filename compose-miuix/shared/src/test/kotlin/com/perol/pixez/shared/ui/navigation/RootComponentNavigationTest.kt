@@ -69,7 +69,7 @@ class RootComponentNavigationTest {
             "default" to Config.Main(RootComponent.MainTab.Hello),
             "rank" to Config.Main(RootComponent.MainTab.Ranking),
             "quick_view" to Config.Main(RootComponent.MainTab.New),
-            "search" to Config.Main(RootComponent.MainTab.Search),
+            "search" to Config.Search(""),
             "setting" to Config.Settings,
         )
         cases.forEachIndexed { index, (type, expected) ->
@@ -293,7 +293,7 @@ class RootComponentNavigationTest {
     }
 
     @Test
-    fun `搜索深链有关键词入栈空关键词回退搜索标签`() {
+    fun `搜索深链无论关键词是否为空都入栈搜索页`() {
         val withKeyword = createComponent(newSettings("com/perol/pixez/test/nav/deep/search-word"))
         val word = assertNotNull(DeepLinkParser.parse("pixez://search?word=miku"), "带关键词搜索深链应可解析")
         DeepLinkParser.dispatch(word, withKeyword) {}
@@ -304,11 +304,10 @@ class RootComponentNavigationTest {
         val empty = assertNotNull(DeepLinkParser.parse("pixez://search"), "空关键词搜索深链应可解析")
         DeepLinkParser.dispatch(empty, blank) {}
         assertEquals(
-            RootComponent.MainTab.Search,
-            blank.selectedTab.value,
-            "空关键词搜索深链应回退为切换搜索标签",
+            Config.Search(query = ""),
+            blank.stack.value.active.configuration,
+            "空关键词搜索深链应打开独立搜索页，与 COUI 搜索入口保持一致",
         )
-        assertEquals(Config.Main(RootComponent.MainTab.Hello), blank.stack.value.active.configuration)
     }
 
     @Test

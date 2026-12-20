@@ -303,6 +303,40 @@ class MiuixPredictiveBackGestureHandlerTest {
     }
 
     @Test
+    fun testRejectedDragCommitDoesNotConfirmPendingSystemGesture() = runFixture {
+        handler.onBackStarted(event(0f))
+        handler.onDragStarted(event(0f))
+        handler.onDragCommit()
+        scope.advanceUntilIdle()
+
+        assertTrue(backInvoked.isEmpty(), "a rejected drag must not pop the pending system gesture")
+        assertTrue(animatables.isEmpty())
+
+        handler.onBackProgressed(event(0.4f))
+        scope.advanceUntilIdle()
+
+        assertEquals(1, animatables.size, "the pending system gesture must remain activatable")
+        assertEquals(2, handler.items.size)
+    }
+
+    @Test
+    fun testRejectedDragCancelPreservesPendingSystemGesture() = runFixture {
+        handler.onBackStarted(event(0f))
+        handler.onDragStarted(event(0f))
+        handler.onDragCancel()
+        scope.advanceUntilIdle()
+
+        assertTrue(backInvoked.isEmpty())
+        assertTrue(animatables.isEmpty())
+
+        handler.onBackProgressed(event(0.4f))
+        scope.advanceUntilIdle()
+
+        assertEquals(1, animatables.size, "drag cancellation must preserve the system start event")
+        assertEquals(2, handler.items.size)
+    }
+
+    @Test
     fun testSystemEventsAreIgnoredDuringDragSession() = runFixture {
         handler.onDragStarted(event(0f))
         handler.onDragProgressed(event(0.4f))

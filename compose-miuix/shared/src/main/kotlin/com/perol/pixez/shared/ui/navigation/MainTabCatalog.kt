@@ -83,12 +83,13 @@ internal val MAIN_TAB_DESCRIPTORS: List<MainTabDescriptor> = listOf(
         tab = RootComponent.MainTab.New,
         label = { it.tabNew },
         icon = MiuixIcons.Symbol.Recent.toImageVector(),
-        content = { component, _ ->
+        content = { component, feedRestore ->
             NewScreen(
                 onIllustClick = component::onIllustClicked,
                 onUserClick = component::onUserClicked,
                 onLoginClick = component::onLoginClicked,
                 onSeriesClick = component::onIllustSeriesClicked,
+                feedRestore = feedRestore.newFeed,
                 reselectFlow = remember(component) {
                     component.reselectFlowOf(RootComponent.MainTab.New)
                 },

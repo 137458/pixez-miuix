@@ -2,13 +2,12 @@ package com.perol.pixez.shared.ui.navigation
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,8 +81,8 @@ import com.perol.pixez.shared.ui.screens.WidgetRecommendSettingScreen
  */
 @Composable
 internal fun MainContent(
-    initialTab: RootComponent.MainTab,
     component: RootComponent,
+    pagerState: PagerState,
     // 高-5：跨页恢复容器，由 createChild 在 Main child 组件初始化时接线（consume/register
     // 只执行一次）；快照存原始 ID 列表，恢复经仓库 illustsCache 回查。
     feedRestore: MainFeedRestore,
@@ -96,57 +95,46 @@ internal fun MainContent(
     val selectedTab by component.selectedTab.collectAsState()
     val mainLoginPromptedState = rememberSaveable { mutableStateOf(false) }
 
-    key(isCouiSkin) {
-        val initialTarget = if (selectedTab in visibleDescriptors.map { it.tab }) selectedTab else initialTab
-        val initialIndex = remember(visibleDescriptors) {
-            resolveMainTabIndex(visibleDescriptors, initialTarget)
-        }
-        val pagerState = rememberPagerState(
-            initialPage = initialIndex,
-            pageCount = { visibleDescriptors.size },
-        )
-
-        // 响应外部或底部导航栏点击驱动 Pager 平滑滚动
-        LaunchedEffect(selectedTab, visibleDescriptors) {
-            val targetIndex = visibleDescriptors.indexOfFirst { it.tab == selectedTab }
-            if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
-                if (kotlin.math.abs(pagerState.currentPage - targetIndex) > 1) {
-                    pagerState.scrollToPage(targetIndex)
-                } else {
-                    pagerState.animateScrollToPage(targetIndex)
-                }
+    // 响应外部或底部导航栏点击驱动 Pager 平滑滚动
+    LaunchedEffect(selectedTab, visibleDescriptors) {
+        val targetIndex = visibleDescriptors.indexOfFirst { it.tab == selectedTab }
+        if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
+            if (kotlin.math.abs(pagerState.currentPage - targetIndex) > 1) {
+                pagerState.scrollToPage(targetIndex)
+            } else {
+                pagerState.animateScrollToPage(targetIndex)
             }
         }
+    }
 
-        // 响应用户手势滑动 Pager 同步组件状态
-        LaunchedEffect(pagerState.currentPage, visibleDescriptors) {
-            val currentTab = visibleDescriptors.getOrNull(pagerState.currentPage)?.tab ?: return@LaunchedEffect
-            if (component.selectedTab.value != currentTab) {
-                component.onPageSwiped(currentTab)
-            }
+    // 响应用户手势滑动 Pager 同步组件状态
+    LaunchedEffect(pagerState.currentPage, visibleDescriptors) {
+        val currentTab = visibleDescriptors.getOrNull(pagerState.currentPage)?.tab ?: return@LaunchedEffect
+        if (component.selectedTab.value != currentTab) {
+            component.onPageSwiped(currentTab)
         }
+    }
 
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = (visibleDescriptors.size - 1).coerceAtLeast(0),
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            val descriptor = visibleDescriptors[page]
-            // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源与触发首次登录引导。
-            CompositionLocalProvider(
-                LocalMainTabPageActive provides (page == pagerState.currentPage),
-                LocalMainLoginPromptedState provides mainLoginPromptedState,
-            ) {
-                if (skinPages != null) {
-                    // 皮肤接缝收敛在页面宿主：COUI 标签走皮肤实现，皮肤关闭时走下方 else 分支的 MIUIX 页面。
-                    skinPages.mainTabPage(
-                        tab = descriptor.tab,
-                        component = component,
-                        feedRestore = feedRestore,
-                    )
-                } else {
-                    descriptor.content(component, feedRestore)
-                }
+    HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = (visibleDescriptors.size - 1).coerceAtLeast(0),
+        modifier = Modifier.fillMaxSize(),
+    ) { page ->
+        val descriptor = visibleDescriptors[page]
+        // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源与触发首次登录引导。
+        CompositionLocalProvider(
+            LocalMainTabPageActive provides (page == pagerState.currentPage),
+            LocalMainLoginPromptedState provides mainLoginPromptedState,
+        ) {
+            if (skinPages != null) {
+                // 皮肤接缝收敛在页面宿主：COUI 标签走皮肤实现，皮肤关闭时走下方 else 分支的 MIUIX 页面。
+                skinPages.mainTabPage(
+                    tab = descriptor.tab,
+                    component = component,
+                    feedRestore = feedRestore,
+                )
+            } else {
+                descriptor.content(component, feedRestore)
             }
         }
     }

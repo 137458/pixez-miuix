@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.perol.pixez.shared.data.model.SpotlightArticle
@@ -76,6 +77,7 @@ internal object CouiSkinPages : SkinPages {
         selectedIndex: Int,
         isFloating: Boolean,
         onSelect: (Int) -> Unit,
+        pagerState: PagerState,
         onLeftAccessoryClick: (() -> Unit)?,
         onRightAccessoryClick: (() -> Unit)?,
         modifier: Modifier,
@@ -86,6 +88,7 @@ internal object CouiSkinPages : SkinPages {
             selectedIndex = selectedIndex,
             isFloating = isFloating,
             onSelect = onSelect,
+            pagerState = pagerState,
             onLeftAccessoryClick = onLeftAccessoryClick,
             onRightAccessoryClick = onRightAccessoryClick,
             modifier = modifier,
@@ -202,6 +205,7 @@ internal object CouiSkinPages : SkinPages {
                     onUserClick = component::onUserClicked,
                     onLoginClick = component::onLoginClicked,
                     onSeriesClick = component::onIllustSeriesClicked,
+                    feedRestore = feedRestore.newFeed,
                     reselectFlow = reselectFlow,
                 )
             }

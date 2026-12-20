@@ -16,7 +16,9 @@ import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.state.IllustFeedRestoreCache
 import com.perol.pixez.shared.ui.state.IllustFeedSnapshot
 import com.perol.pixez.shared.ui.state.MainFeedRestore
+import com.perol.pixez.shared.ui.state.NewFeedSnapshot
 import com.perol.pixez.shared.ui.state.NovelBrowsePageState
+import com.perol.pixez.shared.ui.state.NewFeedRestoreCache
 import com.perol.pixez.shared.ui.state.RankingFeedRestoreCache
 import com.perol.pixez.shared.ui.state.RankingFeedSnapshot
 import kotlinx.serialization.builtins.serializer
@@ -590,7 +592,7 @@ private fun resolveWelcomePageConfig(settingsRepository: SettingsRepository): Co
         "rank" -> Config.Main(RootComponent.MainTab.Ranking)
         "quick_view" -> Config.Main(RootComponent.MainTab.New)
         "spotlight" -> Config.Main(RootComponent.MainTab.Spotlight)
-        "search" -> Config.Main(RootComponent.MainTab.Search)
+        "search" -> Config.Search("")
         "setting" -> Config.Settings
         else -> Config.Main(RootComponent.MainTab.Hello)
     }
@@ -599,6 +601,7 @@ private fun resolveWelcomePageConfig(settingsRepository: SettingsRepository): Co
 /** Main child 跨页恢复快照（高-5）的 stateKeeper / InstanceKeeper key。 */
 internal const val KEY_MAIN_HELLO_FEED = "key_main_hello_feed"
 internal const val KEY_MAIN_RANKING_FEED = "key_main_ranking_feed"
+internal const val KEY_MAIN_NEW_FEED = "key_main_new_feed"
 internal const val KEY_NOVEL_BROWSE_PAGE_STATE = "key_novel_browse_page_state"
 
 /**
@@ -609,7 +612,7 @@ internal const val KEY_NOVEL_BROWSE_PAGE_STATE = "key_novel_browse_page_state"
  *
  * 两级恢复语义：InstanceKeeper 实例跨组合与 Activity 重建保留运行时快照；
  * stateKeeper 快照（supplier 每次保存读取最新值）仅用于进程死亡恢复——以保存态注入
- * [IllustFeedRestoreCache] / [RankingFeedRestoreCache] 初始值，恢复后经仓库 illustsCache
+ * [IllustFeedRestoreCache] / [RankingFeedRestoreCache] / [NewFeedRestoreCache] 初始值，恢复后经仓库 illustsCache
  * 按 ID 回查原始数据。
  */
 internal fun createMainFeedRestore(
@@ -632,5 +635,13 @@ internal fun createMainFeedRestore(
         RankingFeedSnapshot(pages = ranking.snapshot())
     }
 
-    return MainFeedRestore(hello = hello, ranking = ranking)
+    val newFeedSaved = stateKeeper.consume(KEY_MAIN_NEW_FEED, NewFeedSnapshot.serializer())
+    val newFeed = instanceKeeper.getOrCreateSimple(KEY_MAIN_NEW_FEED) {
+        NewFeedRestoreCache(newFeedSaved?.pages.orEmpty())
+    }
+    stateKeeper.register(KEY_MAIN_NEW_FEED, NewFeedSnapshot.serializer()) {
+        NewFeedSnapshot(pages = newFeed.snapshot())
+    }
+
+    return MainFeedRestore(hello = hello, ranking = ranking, newFeed = newFeed)
 }

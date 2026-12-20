@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.MutableState
@@ -699,6 +701,16 @@ private fun MainChildSection(
     val visibleDescriptors = remember(isCouiSkin) {
         resolveVisibleMainTabDescriptors(isCouiSkin)
     }
+    val initialTarget = if (activeTab in visibleDescriptors.map { it.tab }) activeTab else tab
+    val initialIndex = remember(visibleDescriptors) {
+        resolveMainTabIndex(visibleDescriptors, initialTarget)
+    }
+    val pagerState = key(isCouiSkin) {
+        rememberPagerState(
+            initialPage = initialIndex,
+            pageCount = { visibleDescriptors.size },
+        )
+    }
     val couiNavItems = remember(visibleDescriptors, strings) {
         visibleDescriptors.map { descriptor ->
             SkinNavItem(
@@ -786,8 +798,8 @@ private fun MainChildSection(
                         LocalCouiFloatingBarPageBackdropNeeded provides couiFloatingBarBackdropNeeded,
                     ) {
                         MainContent(
-                            initialTab = tab,
                             component = component,
+                            pagerState = pagerState,
                             feedRestore = feedRestore,
                         )
                     }
@@ -801,6 +813,7 @@ private fun MainChildSection(
                             selectedIndex = selectedNavIndex,
                             isFloating = effectiveFloatingBottomBar,
                             onSelect = onNavIndexSelected,
+                            pagerState = pagerState,
                             onLeftAccessoryClick = component::onSettingsClicked,
                             onRightAccessoryClick = { component.onSearchClicked("") },
                             modifier = Modifier

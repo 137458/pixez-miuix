@@ -58,6 +58,7 @@ class MainFeedRestoreTest {
         val liveRestore = createMainFeedRestore(liveDispatcher, InstanceKeeperDispatcher())
         liveRestore.hello.update(listOf(illust(1L), illust(2L)), "helloNext")
         liveRestore.ranking.update("day_", listOf(illust(3L)), null)
+        liveRestore.newFeed.update("all", listOf(illust(4L)), "newNext")
 
         // container 为一次性消费体（SerializableContainer.consume 清空 data），
         // 只能交给一个恢复侧 dispatcher，对齐生产中父级 save() 产物只被子级反序列化一次的行为。
@@ -69,6 +70,8 @@ class MainFeedRestoreTest {
         assertEquals(listOf(1L, 2L), restored.hello.snapshot?.illustIds, "进程死亡恢复：推荐快照应经 stateKeeper 往返")
         assertEquals("helloNext", restored.hello.snapshot?.nextUrl)
         assertEquals(listOf(3L), restored.ranking.get("day_")?.illustIds, "进程死亡恢复：排行快照应经 stateKeeper 往返")
+        assertEquals(listOf(4L), restored.newFeed.get("all")?.illustIds, "进程死亡恢复：动态快照应经 stateKeeper 往返")
+        assertEquals("newNext", restored.newFeed.get("all")?.nextUrl)
     }
 
     @Test

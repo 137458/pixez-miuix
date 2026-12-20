@@ -63,6 +63,7 @@ import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.NewFeedRestrict
 import com.perol.pixez.shared.ui.state.NewFeedState
+import com.perol.pixez.shared.ui.state.NewFeedRestoreCache
 import com.perol.pixez.shared.ui.state.PagingFooterPhase
 import com.perol.pixez.shared.ui.state.PagingFooterState
 import com.perol.pixez.shared.ui.state.rememberNewFeedState
@@ -82,11 +83,12 @@ internal fun CouiNewScreen(
     onUserClick: (Long) -> Unit,
     onLoginClick: () -> Unit,
     onSeriesClick: (Long) -> Unit,
+    feedRestore: NewFeedRestoreCache,
     reselectFlow: Flow<Unit>?,
 ) {
     val strings = LocalStrings.current
     val toast = LocalToastSink.current
-    val feed = rememberNewFeedState(reselectFlow = reselectFlow, onLoginClick = onLoginClick)
+    val feed = rememberNewFeedState(feedRestore, reselectFlow = reselectFlow, onLoginClick = onLoginClick)
     val mainTabLabels = remember(strings) {
         listOf(strings.tabNew, strings.watchlistTitle)
     }

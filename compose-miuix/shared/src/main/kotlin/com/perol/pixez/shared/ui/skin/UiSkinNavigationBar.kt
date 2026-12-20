@@ -1,6 +1,7 @@
 package com.perol.pixez.shared.ui.skin
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.perol.pixez.shared.ui.coui.component.CouiNavigationRail
@@ -43,6 +44,7 @@ internal fun CouiSkinNavigationBar(
     selectedIndex: Int,
     isFloating: Boolean,
     onSelect: (Int) -> Unit,
+    pagerState: PagerState,
     onLeftAccessoryClick: (() -> Unit)?,
     onRightAccessoryClick: (() -> Unit)?,
     modifier: Modifier,
@@ -70,6 +72,7 @@ internal fun CouiSkinNavigationBar(
         selectedIndex = selectedIndex,
         isFloating = isFloating,
         onSelect = onSelect,
+        pagerState = pagerState,
         leftAccessory = leftAccessory,
         rightAccessory = rightAccessory,
         modifier = modifier,

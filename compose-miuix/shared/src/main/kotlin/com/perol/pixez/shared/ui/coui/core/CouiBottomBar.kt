@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
@@ -227,6 +228,7 @@ internal fun CouiBottomBar(
     items: List<CouiBarItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    pagerState: PagerState,
     modifier: Modifier = Modifier,
     isFloating: Boolean = true,
     visible: Boolean = true,
@@ -266,8 +268,8 @@ internal fun CouiBottomBar(
         ) {
             CouiOfficialNavigationBar(
                 items = items,
-                selectedIndex = safeIndex,
                 onSelect = onSelect,
+                pagerState = pagerState,
                 backdrop = backdrop,
                 renderer = renderer,
                 visible = visible,
@@ -427,8 +429,8 @@ private fun CouiOfficialAccessoryAnchors(
 @Composable
 private fun CouiOfficialNavigationBar(
     items: List<CouiBarItem>,
-    selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    pagerState: PagerState,
     backdrop: CouiBackdrop,
     renderer: CouiFloatingRenderer,
     visible: Boolean,
@@ -515,8 +517,9 @@ private fun CouiOfficialNavigationBar(
                 backdrop = backdrop,
                 renderer = renderer,
                 items = navItems,
-                selectedIndex = selectedIndex,
+                selectedIndex = pagerState.targetPage,
                 showSelectionIndicator = true,
+                pagerState = pagerState,
                 hapticFeedbackEnabled = true,
                 visible = visible,
                 leftAction = leftAccessory?.toNavigationBarAction(

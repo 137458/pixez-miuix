@@ -393,11 +393,13 @@ internal class MiuixPredictiveBackGestureHandler<C : Any, T : Any>(
 
     /** 应用内拖拽确认（位移/速度越阈值松手）：以松手速度连续交接收尾并出栈。 */
     fun onDragCommit(velocityFractionPerSec: Float = 0f) {
+        if (!isDragSession) return
         finishWithVelocity(velocityFractionPerSec)
     }
 
     /** 应用内拖拽取消（未达阈值松手）：以松手速度连续交接回弹。 */
     fun onDragCancel(velocityFractionPerSec: Float = 0f) {
+        if (!isDragSession) return
         cancelWithVelocity(velocityFractionPerSec)
     }
 
