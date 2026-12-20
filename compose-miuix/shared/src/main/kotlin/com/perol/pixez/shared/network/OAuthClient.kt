@@ -7,6 +7,8 @@ import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.Parameters
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -42,12 +44,14 @@ interface OAuthClient {
 class DefaultOAuthClient(
     private val httpClient: HttpClient,
 ) : OAuthClient {
-    // 维护最近生成的 verifier 列表（保留最近 10 个），采用 Volatile 不可变快照保障跨端原子性
+    private val exchangeMutex = Mutex()
+
+    // 浏览器授权回调不携带客户端状态，因此在交换成功前保留唯一待处理 PKCE 对。
     @kotlin.concurrent.Volatile
-    private var verifiers: List<String> = emptyList()
+    private var pendingPkcePair: OAuthClient.PkcePair? = null
 
     override val lastCodeVerifier: String?
-        get() = verifiers.lastOrNull()
+        get() = pendingPkcePair?.codeVerifier
 
     /**
      * 生成新的 PKCE code_verifier 并计算对应的 code_challenge。
@@ -55,12 +59,13 @@ class DefaultOAuthClient(
      * 调用后可通过 [lastCodeVerifier] 获取刚生成的 verifier，供 token 交换时使用。
      */
     @OptIn(ExperimentalEncodingApi::class)
+    @Synchronized
     override fun generatePkcePair(): OAuthClient.PkcePair {
+        pendingPkcePair?.let { return it }
         val verifier = generateCodeVerifier()
-        verifiers = (verifiers + verifier).takeLast(10)
         val challenge = sha256(verifier.encodeToByteArray())
         val challengeBase64 = Base64.UrlSafe.encode(challenge).trimEnd { it == '=' }
-        return OAuthClient.PkcePair(verifier, challengeBase64)
+        return OAuthClient.PkcePair(verifier, challengeBase64).also { pendingPkcePair = it }
     }
 
     /**
@@ -88,19 +93,28 @@ class DefaultOAuthClient(
     override suspend fun exchangeCodeForToken(
         code: String,
         codeVerifier: String?,
-    ): Account {
+    ): Account = exchangeMutex.withLock {
         val cleanCode = code.trim()
         require(cleanCode.isNotBlank()) { "授权码 code 不能为空。" }
 
         val targetVerifier = if (!codeVerifier.isNullOrBlank()) {
             codeVerifier.trim()
         } else {
-            verifiers.lastOrNull()
+            pendingPkcePair?.codeVerifier
                 ?: throw IllegalArgumentException("缺少 code_verifier，无法交换 token。请重新在应用内点击“使用浏览器登录”。")
         }
 
         // Pixiv 授权码 code 为单次消费凭据，一次性使用正确的 verifier 交换，避免重试作废凭据
-        return requestTokenWithCode(cleanCode, targetVerifier)
+        val account = requestTokenWithCode(cleanCode, targetVerifier)
+        clearPendingPkcePair(targetVerifier)
+        account
+    }
+
+    @Synchronized
+    private fun clearPendingPkcePair(usedVerifier: String) {
+        if (pendingPkcePair?.codeVerifier == usedVerifier) {
+            pendingPkcePair = null
+        }
     }
 
     private suspend fun requestTokenWithCode(code: String, verifier: String): Account {

@@ -11,9 +11,16 @@ import com.perol.pixez.shared.data.repository.ThreadSafeLruCache
  * [com.perol.pixez.shared.data.repository.SearchRepository]）只依赖本模块，
  * 不再把 `IllustRepository?` 当缓存句柄跨模块传递（可空即「忘传就静默不写」）。
  */
-class IllustMemoryCache(capacity: Int = DEFAULT_CAPACITY) {
+class IllustMemoryCache(
+    capacity: Int = DEFAULT_CAPACITY,
+    sessionCache: SessionCache? = null,
+) {
 
     private val cache = ThreadSafeLruCache<Long, Illust>(capacity)
+
+    init {
+        sessionCache?.register { clear() }
+    }
 
     /** 写入单个作品（按作品 ID 去重，超出容量时淘汰最久未访问项）。 */
     suspend fun put(illust: Illust) {

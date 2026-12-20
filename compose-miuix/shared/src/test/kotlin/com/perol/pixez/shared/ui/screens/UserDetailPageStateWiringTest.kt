@@ -35,8 +35,8 @@ class UserDetailPageStateWiringTest {
         val source = uiDir().resolve("screens/UserDetailScreen.kt").readText()
 
         assertTrue(
-            "pageState.userDetail?.let { Result.success(it) }" in source,
-            "produceState 的用户资料初值应取 pageState.userDetail，重建后首帧直接展示内容",
+            "pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) }" in source,
+            "produceState 只应以当前账号会话缓存资料作为用户详情初值",
         )
     }
 

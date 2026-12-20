@@ -171,6 +171,7 @@ class AccountRepositoryTest {
 
     private var capturedPath: String? = null
     private var editResponseBody: String = """{"error":false,"message":"","body":{"is_succeed":true,"validation_errors":{}}}"""
+    private var beforeEditResponse: suspend () -> Unit = {}
     private lateinit var accountClient: HttpClient
 
     @Before
@@ -190,6 +191,7 @@ class AccountRepositoryTest {
                     }
                     capturedPath = request.url.encodedPath
                     capturedForm = params
+                    beforeEditResponse()
                     respond(editResponseBody, HttpStatusCode.OK, headersOf("Content-Type", ContentType.Application.Json.toString()))
                 }
             }
@@ -580,13 +582,15 @@ class AccountRepositoryTest {
 
     @Test
     fun `editAccount 空当前密码抛非法参数异常`() = runBlocking<Unit> {
-        assertFailsWith<IllegalArgumentException> { repository.editAccount("", null, null) }
+        assertFailsWith<IllegalArgumentException> {
+            repository.editAccount("", null, null, expectedUserId = "9")
+        }
     }
 
     @Test
     fun `editAccount 未登录抛非法状态异常`() = runBlocking {
         try {
-            repository.editAccount("pwd", null, null)
+            repository.editAccount("pwd", null, null, expectedUserId = "9")
             fail("未登录应抛出异常")
         } catch (e: IllegalStateException) {
             assertEquals("没有登录账号，无法编辑账号信息", e.message)
@@ -598,13 +602,68 @@ class AccountRepositoryTest {
         storage.rows.add(rowFixture("9"))
         storage.activeUserId = "9"
 
-        repository.editAccount(currentPassword = "old", newPassword = "new", newMailAddress = "new@m")
+        repository.editAccount(
+            currentPassword = "old",
+            newPassword = "new",
+            newMailAddress = "new@m",
+            expectedUserId = "9",
+        )
 
         assertEquals("/api/account/edit", capturedPath)
         assertEquals("old", capturedForm["current_password"])
         assertEquals("new", capturedForm["new_password"])
         assertEquals("new@m", capturedForm["new_mail_address"])
         assertEquals("9", storage.transformAppliedTo, "编辑成功后应回写当前账号缓存")
+    }
+
+    @Test
+    fun `editAccount 账号已切换时拒绝发送账号修改请求`() = runBlocking {
+        storage.rows.add(rowFixture("9"))
+        storage.rows.add(rowFixture("10"))
+        storage.activeUserId = "10"
+
+        assertFailsWith<IllegalStateException> {
+            repository.editAccount(
+                currentPassword = "old",
+                newPassword = "new",
+                newMailAddress = "old-account@example.com",
+                expectedUserId = "9",
+            )
+        }
+
+        assertNull(capturedPath, "账号身份不符时不得调用账号修改 API")
+        assertEquals(0, storage.updateCurrentAccountCalls, "拒绝请求时不得改写本地账号")
+    }
+
+    @Test
+    fun `editAccount 不得把旧账号响应写入同 id 重建的新账号`() = runBlocking {
+        storage.rows.add(rowFixture("1").copy(id = 42L, password = "old-password"))
+        storage.activeUserId = "1"
+        val requestStarted = CompletableDeferred<Unit>()
+        val allowResponse = CompletableDeferred<Unit>()
+        beforeEditResponse = {
+            requestStarted.complete(Unit)
+            allowResponse.await()
+        }
+        val edit = async {
+            runCatching {
+                repository.editAccount(
+                    currentPassword = "old",
+                    newPassword = "new",
+                    newMailAddress = null,
+                    expectedUserId = "1",
+                )
+            }
+        }
+
+        requestStarted.await()
+        storage.rows.clear()
+        storage.rows.add(rowFixture("2").copy(id = 42L, password = "other-password"))
+        storage.activeUserId = "2"
+        allowResponse.complete(Unit)
+
+        assertTrue(edit.await().exceptionOrNull() is IllegalStateException)
+        assertEquals("other-password", storage.rows.single().password)
     }
 
     @Test

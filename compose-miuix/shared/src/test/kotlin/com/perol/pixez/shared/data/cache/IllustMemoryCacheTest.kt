@@ -88,4 +88,15 @@ class IllustMemoryCacheTest {
         assertNull(cache.get(1L))
         assertNull(cache.get(2L))
     }
+
+    @Test
+    fun `cache 在使用仓库之前也随会话失效`() = runTest {
+        val sessionCache = SessionCache()
+        val cache = IllustMemoryCache(sessionCache = sessionCache)
+        cache.put(illust(42L))
+
+        sessionCache.invalidateAll()
+
+        assertNull(cache.get(42L), "账号缓存应在所属会话失效时清理，即使 IllustRepository 尚未初始化")
+    }
 }

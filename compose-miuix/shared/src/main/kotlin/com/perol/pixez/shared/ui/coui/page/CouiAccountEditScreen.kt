@@ -50,6 +50,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
 import com.perol.pixez.shared.ui.coui.core.CouiTextButton
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.LocalAccountRepository
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.screens.EMAIL_REGEX
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
@@ -69,30 +70,38 @@ internal fun CouiAccountEditScreen(
     onBack: () -> Unit,
 ) {
     val accountRepository = LocalAccountRepository.current
+    val accountSession = rememberAccountSession()
     val strings = LocalStrings.current
     val toastSink = LocalToastSink.current
     val coroutineScope = rememberCoroutineScope()
     val clipboard = remember { IllustClipboard() }
 
-    var account by remember { mutableStateOf<AccountPersist?>(null) }
+    var account by remember(accountSession.user?.userId, accountSession.isLoggedIn) {
+        mutableStateOf<AccountPersist?>(null)
+    }
 
     // 密码使用 remember：避免明文密码进入 Saved Instance State。
-    var currentPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
+    var currentPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
+    var newPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
     // 邮箱属于账号敏感信息，同样不写入 Saved Instance State。
-    var email by remember { mutableStateOf("") }
-    var currentPasswordVisible by rememberSaveable { mutableStateOf(false) }
-    var newPasswordVisible by rememberSaveable { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-    var showDeletionConfirm by remember { mutableStateOf(false) }
+    var email by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
+    var currentPasswordVisible by rememberSaveable(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
+    var newPasswordVisible by rememberSaveable(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
+    var isSaving by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
+    var showDeletionConfirm by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(accountRepository, accountSession.user?.userId, accountSession.isLoggedIn) {
+        val expectedUserId = accountSession.user?.userId
+        if (expectedUserId == null || accountSession.isLoggedIn != true) return@LaunchedEffect
+
         suspendRunCatchingNonCancel {
             accountRepository.currentAccount()
         }
             .onSuccess { active ->
-                account = active
-                email = active?.mailAddress.orEmpty()
+                if (active?.userId == expectedUserId) {
+                    account = active
+                    email = active.mailAddress.orEmpty()
+                }
             }
             .onFailure { e ->
                 Napier.e("加载账号信息失败", e)
@@ -102,6 +111,7 @@ internal fun CouiAccountEditScreen(
 
     fun save() {
         if (isSaving) return
+        val formAccount = account ?: return
         if (currentPassword.isBlank()) {
             toastSink(ToastData(strings.accountEditInputCurrentPassword, ToastType.Error))
             return
@@ -123,6 +133,7 @@ internal fun CouiAccountEditScreen(
                         currentPassword = currentPassword,
                         newPassword = newPassword.takeIf { it.isNotBlank() },
                         newMailAddress = email.takeIf { it.isNotBlank() },
+                        expectedUserId = formAccount.userId,
                     )
                 }.onSuccess {
                     toastSink(ToastData(strings.accountEditSaveSuccess, ToastType.Success))
@@ -185,7 +196,7 @@ internal fun CouiAccountEditScreen(
                         text = if (isSaving) strings.accountEditSaving else strings.accountEditSave,
                         onClick = ::save,
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !isSaving,
+                        enabled = !isSaving && account != null,
                     )
                 }
             }

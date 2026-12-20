@@ -61,6 +61,7 @@ import androidx.compose.foundation.background
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.ShieldAiPreferenceLoad
 import com.perol.pixez.shared.ui.state.loadShieldAiPreference
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.state.rememberShieldBansState
 
 /**
@@ -88,6 +89,8 @@ fun ShieldScreen(
     val userRepository = LocalUserRepository.current
     val accountRepository = LocalAccountRepository.current
     val coroutineScope = rememberCoroutineScope()
+    val accountSession = rememberAccountSession()
+    val accountSessionKey = accountSession.user?.userId to accountSession.isLoggedIn
 
     // 敏感内容过滤与 AI 开关状态。
     var hIsNotAllow by remember { mutableStateOf(settingsRepository.hIsNotAllow) }
@@ -97,10 +100,10 @@ fun ShieldScreen(
 
     // 账号级 AI 作品显示偏好：原独立二级页并入本页，避免只有一个设置项的跳转层级。
     // null 表示未登录或尚未加载完成，此时不展示选项；更新期间禁用选项防止重复提交。
-    var showAI by remember { mutableStateOf<Boolean?>(null) }
-    var aiLoadError by remember { mutableStateOf<Throwable?>(null) }
+    var showAI by remember(accountSessionKey) { mutableStateOf<Boolean?>(null) }
+    var aiLoadError by remember(accountSessionKey) { mutableStateOf<Throwable?>(null) }
     var aiLoadAttempt by remember { mutableIntStateOf(0) }
-    var isUpdatingAI by remember { mutableStateOf(false) }
+    var isUpdatingAI by remember(accountSessionKey) { mutableStateOf(false) }
 
     // 分组操作加载态；三张屏蔽列表及读取加载态由共享状态维护。
     var isAddingTag by remember { mutableStateOf(false) }
@@ -125,7 +128,7 @@ fun ShieldScreen(
         toastSink(ToastData(PixivApiErrorFormatter.format(error, strings), ToastType.Error))
     }
 
-    LaunchedEffect(aiLoadAttempt) {
+    LaunchedEffect(accountSessionKey, aiLoadAttempt) {
         aiLoadError = null
         when (val loaded = loadShieldAiPreference(accountRepository, userRepository)) {
             is ShieldAiPreferenceLoad.Loaded -> showAI = loaded.showAI

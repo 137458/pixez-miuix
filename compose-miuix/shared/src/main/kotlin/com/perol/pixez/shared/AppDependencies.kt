@@ -246,7 +246,7 @@ class AppDependencies(
     /**
      * 作品内存缓存模块：3 个仓库共享同一实例，容量与清理规则由模块独占（架构审查 DN3）。
      */
-    private val illustCache = IllustMemoryCache()
+    private val illustCache = IllustMemoryCache(sessionCache = sessionCache)
 
     val accountRepository: AccountRepository by lazy {
         AccountRepository(

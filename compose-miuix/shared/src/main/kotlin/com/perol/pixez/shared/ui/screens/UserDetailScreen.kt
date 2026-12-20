@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.UserDetail
 import com.perol.pixez.shared.data.repository.BanRepository
 import com.perol.pixez.shared.data.repository.BookmarkRepository
@@ -69,10 +68,11 @@ import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.GridScrollPosition
 import com.perol.pixez.shared.ui.state.UserDetailHeaderCollapseState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
+import com.perol.pixez.shared.ui.state.UserDetailSessionIdentity
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.state.resolveBlurredBarHeightPx
 import com.perol.pixez.shared.ui.state.resolveUserDetailContentOffset
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import io.github.aakira.napier.Napier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -120,18 +120,11 @@ fun UserDetailScreen(
     var retryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
     val strings = LocalStrings.current
 
-    val currentAccountState = produceState<AccountPersist?>(initialValue = null, accountRepository) {
-        value = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-            .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "加载当前账号失败(UserDetailScreen)" } }
-            .getOrNull()
-        accountRepository.loginEventFlow.collect {
-            value = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-                .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "登录事件后加载当前账号失败(UserDetailScreen)" } }
-                .getOrNull()
-        }
-    }
-    val isCurrentUser = remember(currentAccountState.value, userId) {
-        val currentId = currentAccountState.value?.userId?.toLongOrNull()
+    val accountSession = rememberAccountSession()
+    val currentAccount = accountSession.user
+    val sessionIdentity = UserDetailSessionIdentity(currentAccount?.userId, accountSession.isLoggedIn)
+    val isCurrentUser = remember(currentAccount, userId) {
+        val currentId = currentAccount?.userId?.toLongOrNull()
         currentId != null && currentId == userId
     }
 
@@ -139,16 +132,17 @@ fun UserDetailScreen(
     // 个人收藏页返回空白修复：初值取保留状态里的最近资料，栈换层重建组合后首帧即渲染内容，
     // 出栈收回动画的落点因此不会落到加载占位上。
     val detailState = produceState<Result<UserDetail>?>(
-        initialValue = pageState.userDetail?.let { Result.success(it) },
+        initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
         userId,
         repository,
         retryCount,
+        sessionIdentity,
     ) {
         // 当前处于 produceState 挂起上下文，需要调用挂起函数，使用 suspendRunCatchingNonCancel 捕获异常并保留取消语义。
         val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
-        val cached = pageState.userDetail
+        val cached = pageState.userDetailFor(sessionIdentity)
         if (loaded.isSuccess) {
-            pageState.userDetail = loaded.getOrNull()
+            loaded.getOrNull()?.let { pageState.cacheUserDetail(sessionIdentity, it) }
             value = loaded
         } else {
             // 重建后回源失败时沿用已展示过的资料，避免整页退回错误态。
@@ -158,7 +152,7 @@ fun UserDetailScreen(
 
     val result = detailState.value
     val userDetail = result?.getOrNull()
-    var isFollowed by rememberSaveable(userDetail) {
+    var isFollowed by rememberSaveable(userDetail, currentAccount?.userId, accountSession.isLoggedIn) {
         mutableStateOf(userDetail?.user?.isFollowed ?: false)
     }
     // 进行中标志使用 remember 而非 rememberSaveable：进程恢复后协程不会恢复，避免关注按钮被永久禁用。

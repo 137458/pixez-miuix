@@ -51,7 +51,6 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
-import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.Illust
 import com.perol.pixez.shared.data.model.UserDetail
 import com.perol.pixez.shared.data.repository.BanRepository
@@ -93,11 +92,12 @@ import com.perol.pixez.shared.ui.state.IllustPagedListState
 import com.perol.pixez.shared.ui.state.IllustPagedPage
 import com.perol.pixez.shared.ui.state.UserDetailHeaderCollapseState
 import com.perol.pixez.shared.ui.state.UserDetailPageState
+import com.perol.pixez.shared.ui.state.UserDetailSessionIdentity
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.state.sanitizeBookmarkRestrictIndex
 import com.perol.pixez.shared.ui.state.visibleBookmarkRestrictCount
 import com.perol.pixez.shared.ui.utils.openSafeUrl
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
-import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
 
 /**
@@ -132,32 +132,26 @@ internal fun CouiUserDetailScreen(
     // 重试计数：顶栏刷新与错误占位重试都经此触发资料重新加载。
     var retryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
 
-    val currentAccountState = produceState<AccountPersist?>(initialValue = null, accountRepository) {
-        value = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-            .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "加载当前账号失败(CouiUserDetailScreen)" } }
-            .getOrNull()
-        accountRepository.loginEventFlow.collect {
-            value = suspendRunCatchingNonCancel { accountRepository.currentAccount() }
-                .onFailure { Napier.w(tag = "CurrentAccount", throwable = it) { "登录事件后加载当前账号失败(CouiUserDetailScreen)" } }
-                .getOrNull()
-        }
-    }
-    val isCurrentUser = remember(currentAccountState.value, userId) {
-        val currentId = currentAccountState.value?.userId?.toLongOrNull()
+    val accountSession = rememberAccountSession()
+    val currentAccount = accountSession.user
+    val sessionIdentity = UserDetailSessionIdentity(currentAccount?.userId, accountSession.isLoggedIn)
+    val isCurrentUser = remember(currentAccount, userId) {
+        val currentId = currentAccount?.userId?.toLongOrNull()
         currentId != null && currentId == userId
     }
 
     // 初值取保留状态里的最近资料：栈换层重建组合后首帧即渲染内容，避免出栈动画落点空白。
     val detailState = produceState<Result<UserDetail>?>(
-        initialValue = pageState.userDetail?.let { Result.success(it) },
+        initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
         userId,
         repository,
         retryCount,
+        sessionIdentity,
     ) {
         val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
-        val cached = pageState.userDetail
+        val cached = pageState.userDetailFor(sessionIdentity)
         if (loaded.isSuccess) {
-            pageState.userDetail = loaded.getOrNull()
+            loaded.getOrNull()?.let { pageState.cacheUserDetail(sessionIdentity, it) }
             value = loaded
         } else {
             value = cached?.let { Result.success(it) } ?: loaded
@@ -166,7 +160,7 @@ internal fun CouiUserDetailScreen(
 
     val result = detailState.value
     val userDetail = result?.getOrNull()
-    var isFollowed by rememberSaveable(userDetail) {
+    var isFollowed by rememberSaveable(userDetail, currentAccount?.userId, accountSession.isLoggedIn) {
         mutableStateOf(userDetail?.user?.isFollowed ?: false)
     }
     // 进行中标志用 remember：进程恢复后协程不会恢复，避免关注按钮被永久禁用。

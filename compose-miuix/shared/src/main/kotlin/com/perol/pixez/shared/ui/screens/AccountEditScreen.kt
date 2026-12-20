@@ -40,6 +40,7 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.runClipboardShare
 import com.perol.pixez.shared.ui.components.actionFailureMessage
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
@@ -81,43 +82,51 @@ fun AccountEditScreen(
 ) {
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val accountRepository = LocalAccountRepository.current
+    val accountSession = rememberAccountSession()
     val coroutineScope = rememberCoroutineScope()
     val clipboard = remember { IllustClipboard() }
 
-    // 当前账号信息，进入页面时从仓库异步加载。
-    var account by remember { mutableStateOf<AccountPersist?>(null) }
+    // Form state is scoped to the account that supplied its initial values.
+    var account by remember(accountSession.user?.userId, accountSession.isLoggedIn) {
+        mutableStateOf<AccountPersist?>(null)
+    }
 
     // 表单输入状态：当前密码、新密码、邮箱。
     // 密码使用 remember 而非 rememberSaveable，避免明文密码进入 Saved Instance State。
-    var currentPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
+    var currentPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
+    var newPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
     // 邮箱使用 remember 而非 rememberSaveable：邮箱属于账号敏感信息，不写入 Saved Instance State；
     // 配置变更后页面会重新加载当前账号并回填邮箱，避免信息泄露。
-    var email by remember { mutableStateOf("") }
+    var email by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
 
     // 密码框显示/隐藏切换状态。
-    var currentPasswordVisible by rememberSaveable { mutableStateOf(false) }
-    var newPasswordVisible by rememberSaveable { mutableStateOf(false) }
+    var currentPasswordVisible by rememberSaveable(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
+    var newPasswordVisible by rememberSaveable(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
 
     // 操作中的 loading 状态。
-    var isSaving by remember { mutableStateOf(false) }
+    var isSaving by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
 
     // 是否显示注销确认对话框。
-    var showDeletionConfirm by remember { mutableStateOf(false) }
+    var showDeletionConfirm by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
 
     // 统一的全局 Toast 通道。
     val toastSink = LocalToastSink.current
 
     val strings = LocalStrings.current
 
-    // 进入页面时异步加载当前账号。
-    LaunchedEffect(Unit) {
+    // 每次账号身份变化都重新加载邮箱，并立即以 keyed state 清掉旧账号表单和密码。
+    LaunchedEffect(accountRepository, accountSession.user?.userId, accountSession.isLoggedIn) {
+        val expectedUserId = accountSession.user?.userId
+        if (expectedUserId == null || accountSession.isLoggedIn != true) return@LaunchedEffect
+
         suspendRunCatchingNonCancel {
             accountRepository.currentAccount()
         }
             .onSuccess { active ->
-                account = active
-                email = active?.mailAddress.orEmpty()
+                if (active?.userId == expectedUserId) {
+                    account = active
+                    email = active.mailAddress.orEmpty()
+                }
             }
             .onFailure { e ->
                 Napier.e("加载账号信息失败", e)
@@ -215,6 +224,7 @@ fun AccountEditScreen(
                             Button(
                                 onClick = {
                                     if (isSaving) return@Button
+                                    val formAccount = account ?: return@Button
                                     if (currentPassword.isBlank()) {
                                         toastSink(ToastData(strings.accountEditInputCurrentPassword, ToastType.Error))
                                         return@Button
@@ -236,6 +246,7 @@ fun AccountEditScreen(
                                                     currentPassword = currentPassword,
                                                     newPassword = newPassword.takeIf { it.isNotBlank() },
                                                     newMailAddress = email.takeIf { it.isNotBlank() },
+                                                    expectedUserId = formAccount.userId,
                                                 )
                                             }.onSuccess {
                                                 toastSink(ToastData(strings.accountEditSaveSuccess, ToastType.Success))
@@ -250,7 +261,7 @@ fun AccountEditScreen(
                                         }
                                     }
                                 },
-                                enabled = !isSaving,
+                                enabled = !isSaving && account != null,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(text = if (isSaving) strings.accountEditSaving else strings.accountEditSave)

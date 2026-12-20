@@ -45,6 +45,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.state.ShieldAiPreferenceLoad
 import com.perol.pixez.shared.ui.state.loadShieldAiPreference
+import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.ui.state.rememberShieldBansState
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -86,6 +87,8 @@ internal fun CouiShieldScreen(
     val coroutineScope = rememberCoroutineScope()
     val strings = LocalStrings.current
     val toastSink = LocalToastSink.current
+    val accountSession = rememberAccountSession()
+    val accountSessionKey = accountSession.user?.userId to accountSession.isLoggedIn
 
     var hIsNotAllow by remember { mutableStateOf(settingsRepository.hIsNotAllow) }
     var nsfwMask by remember { mutableStateOf(settingsRepository.nsfwMask) }
@@ -93,10 +96,10 @@ internal fun CouiShieldScreen(
     var feedAIBadge by remember { mutableStateOf(settingsRepository.feedAIBadge) }
 
     // 账号级 AI 显示偏好：原独立二级页并入本页，未登录或未加载完成时不展示选项。
-    var showAI by remember { mutableStateOf<Boolean?>(null) }
-    var aiLoadError by remember { mutableStateOf<Throwable?>(null) }
+    var showAI by remember(accountSessionKey) { mutableStateOf<Boolean?>(null) }
+    var aiLoadError by remember(accountSessionKey) { mutableStateOf<Throwable?>(null) }
     var aiLoadAttempt by remember { mutableIntStateOf(0) }
-    var isUpdatingAI by remember { mutableStateOf(false) }
+    var isUpdatingAI by remember(accountSessionKey) { mutableStateOf(false) }
 
     val shieldState = rememberShieldBansState(banRepository) { error ->
         Napier.e("加载屏蔽数据失败", error)
@@ -108,7 +111,7 @@ internal fun CouiShieldScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<CouiShieldDeleteTarget?>(null) }
 
-    LaunchedEffect(aiLoadAttempt) {
+    LaunchedEffect(accountSessionKey, aiLoadAttempt) {
         aiLoadError = null
         when (val loaded = loadShieldAiPreference(accountRepository, userRepository)) {
             is ShieldAiPreferenceLoad.Loaded -> showAI = loaded.showAI

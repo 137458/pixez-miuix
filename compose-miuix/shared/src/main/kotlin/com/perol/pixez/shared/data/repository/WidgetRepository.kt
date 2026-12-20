@@ -58,9 +58,11 @@ class WidgetRepository(
      */
     suspend fun getOrFetchWidgetIllust(targetType: String): Glanceillustpersist? = withContext(Dispatchers.IO) {
         val type = targetType.ifBlank { "recom" }
-        refreshMutexFor(type).withLock {
+        val accountId = settingsRepository.activeUserId
+        val cacheType = cacheTypeFor(type, accountId)
+        refreshMutexFor(cacheType).withLock {
             val cached = try {
-                glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+                glanceDatabase.glanceIllustPersistQueries.selectByType(cacheType).executeAsList().firstOrNull()
             } catch (e: CancellationException) {
                 // 取消必须中止整个刷新，不能当成缓存未命中继续访问网络。
                 throw e
@@ -74,16 +76,19 @@ class WidgetRepository(
             }
 
             val fetchedList = fetchFromRemote(type)
+            if (isAccountScopedType(type) && settingsRepository.activeUserId != accountId) {
+                return@withLock null
+            }
             if (fetchedList.isNotEmpty()) {
                 val now = Clock.System.now().toEpochMilliseconds()
                 // 写入失败只记告警、不影响返回内存数据（降级语义与原先 try/catch 一致）；
                 // 用 suspendRunCatchingNonCancel 而非常规 runCatching，避免协程取消被吞成"保存失败"。
                 val saveResult = suspendRunCatchingNonCancel {
                     glanceDatabase.glanceIllustPersistQueries.transaction {
-                        // 先清理同类型旧行再写入，避免每次刷新净增一整页导致库无限膨胀。
-                        glanceDatabase.glanceIllustPersistQueries.deleteByType(type)
+                        // 先清理同缓存身份旧行再写入，避免每次刷新净增一整页导致库无限膨胀。
+                        glanceDatabase.glanceIllustPersistQueries.deleteByType(cacheType)
                         fetchedList.forEach { illust ->
-                            val row = illust.toWidgetCacheRow(type, now)
+                            val row = illust.toWidgetCacheRow(cacheType, now)
                             glanceDatabase.glanceIllustPersistQueries.insertOrReplace(
                                 id = null,
                                 illust_id = row.illust_id,
@@ -103,18 +108,29 @@ class WidgetRepository(
                     saveResult.exceptionOrNull()?.let { error ->
                         Napier.w("Failed to save widget illusts to db: ${error.message}", tag = "WidgetRepository")
                     }
-                    return@withLock fetchedList.first().toWidgetCacheRow(type, now)
+                    return@withLock fetchedList.first().toWidgetCacheRow(cacheType, now)
                 }
                 val persisted = suspendRunCatchingNonCancel {
-                    glanceDatabase.glanceIllustPersistQueries.selectByType(type).executeAsList().firstOrNull()
+                    glanceDatabase.glanceIllustPersistQueries.selectByType(cacheType).executeAsList().firstOrNull()
                 }.onFailure { error ->
                     Napier.w("Failed to read back widget illusts: ${error.message}", tag = "WidgetRepository")
                 }.getOrNull()
-                return@withLock persisted ?: fetchedList.first().toWidgetCacheRow(type, now)
+                return@withLock persisted ?: fetchedList.first().toWidgetCacheRow(cacheType, now)
             }
             null
         }
     }
+
+    private fun cacheTypeFor(type: String, accountId: String?): String =
+        if (isAccountScopedType(type)) {
+            val accountScope = accountId?.let { "account:$it" } ?: "signed-out"
+            "${SettingsRepository.WIDGET_ILLUST_TYPE_FOLLOW}|$accountScope"
+        } else {
+            type
+        }
+
+    private fun isAccountScopedType(type: String): Boolean =
+        type == SettingsRepository.WIDGET_ILLUST_TYPE_FOLLOW || type == "news" || type == "follow"
 
     private fun Illust.toWidgetCacheRow(type: String, ctime: Long): Glanceillustpersist =
         Glanceillustpersist(

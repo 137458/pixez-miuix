@@ -10,6 +10,28 @@ import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+
+internal suspend fun observeAccountSessionChanges(events: Flow<Unit>, refresh: suspend () -> Unit) = coroutineScope {
+    val pendingRefreshes = Channel<Unit>(Channel.CONFLATED)
+    val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+        events.collect { pendingRefreshes.trySend(Unit) }
+    }
+
+    try {
+        refresh()
+        for (event in pendingRefreshes) {
+            refresh()
+        }
+    } finally {
+        eventCollector.cancel()
+        pendingRefreshes.close()
+    }
+}
 
 /**
  * 当前账号身份：[user] 是最近一次读到的账号（未登录为 null），[isLoggedIn] 为 null 表示尚未读取完成。
@@ -46,8 +68,7 @@ internal fun rememberAccountSession(): AccountSession {
             user = suspendRunCatchingNonCancel { accountRepository.currentAccount() }.getOrNull()
             isLoggedIn = user.isLoggedIn
         }
-        refresh()
-        accountRepository.loginEventFlow.collect { refresh() }
+        observeAccountSessionChanges(accountRepository.loginEventFlow, ::refresh)
     }
 
     return AccountSession(user = user, isLoggedIn = isLoggedIn)

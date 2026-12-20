@@ -127,6 +127,39 @@ class WidgetRepositoryCacheTest {
     }
 
     @Test
+    fun `关注动态缓存随当前账号隔离`() = runBlocking {
+        val settings = SettingsRepository(InMemorySettings()).also {
+            it.activeUserId = "101"
+        }
+        var fetchCount = 0
+        val scopedRepository = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(File(testRoot, "account-scoped")),
+            settingsRepository = settings,
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ ->
+                fetchCount++
+                val illustId = if (settings.activeUserId == "101") 101L else 202L
+                listOf(fetchedIllust(id = illustId))
+            },
+        )
+
+        val firstAccountResult = scopedRepository.getOrFetchWidgetIllust("follow_illust")
+        settings.activeUserId = "202"
+        val secondAccountResult = scopedRepository.getOrFetchWidgetIllust("follow_illust")
+
+        assertEquals(101L, firstAccountResult?.illust_id)
+        assertEquals(202L, secondAccountResult?.illust_id, "切号后必须重新拉取新账号的关注动态")
+        assertEquals(2, fetchCount, "每个账号应独立命中自己的关注动态缓存")
+
+        val publicResult = scopedRepository.getOrFetchWidgetIllust("recom")
+        settings.activeUserId = "303"
+        val sharedPublicResult = scopedRepository.getOrFetchWidgetIllust("recom")
+
+        assertEquals(publicResult?.illust_id, sharedPublicResult?.illust_id, "公共推荐缓存仍应跨账号共享")
+        assertEquals(3, fetchCount, "公共推荐在切号后应复用原缓存")
+    }
+
+    @Test
     fun `同类型新旧行共存时返回最新一行`() = runBlocking {
         val now = System.currentTimeMillis()
         val db = openDb()

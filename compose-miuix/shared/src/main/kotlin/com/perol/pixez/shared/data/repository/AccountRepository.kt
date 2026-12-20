@@ -333,12 +333,14 @@ class AccountRepository(
      * @param currentPassword 当前密码，用于接口鉴权。
      * @param newPassword 新密码，为空表示不修改。
      * @param newMailAddress 新邮箱地址，为空表示不修改。
+     * @param expectedUserId 页面加载时的账号 ID，身份变化后拒绝发送旧表单。
      * @throws IllegalStateException 当前未登录时抛出。
      */
     suspend fun editAccount(
         currentPassword: String,
         newPassword: String?,
         newMailAddress: String?,
+        expectedUserId: String,
     ) = networkCall("编辑账号信息失败") {
         // 边界校验：当前密码不能为空，避免将空密码发送到服务端。
         require(currentPassword.isNotBlank()) { "当前密码不能为空" }
@@ -347,6 +349,9 @@ class AccountRepository(
         // 否则 Authorization 注入/Token 刷新会再次访问 tokenStorage 形成自锁死锁。
         val current = tokenStorage.getCurrentAccount()
             ?: throw IllegalStateException("没有登录账号，无法编辑账号信息")
+        check(current.user_id == expectedUserId) {
+            "账号已切换，请重新加载编辑页面后再试"
+        }
         val response = accountClient.post("/api/account/edit") {
             header("Content-Type", "application/x-www-form-urlencoded")
             setBody(
@@ -373,7 +378,9 @@ class AccountRepository(
         withAccountCommit {
             tokenStorage.updateCurrentAccount { latest ->
                 val account = latest ?: throw IllegalStateException("账号已退出登录")
-                require(account.id == current.id) { "账号在编辑期间已切换，请重试" }
+                check(account.id == current.id && account.user_id == current.user_id) {
+                    "账号在编辑期间已切换，请重试"
+                }
                 account.copy(
                     password = if (!newPassword.isNullOrBlank()) newPassword else account.password,
                     mail_address = if (!newMailAddress.isNullOrBlank()) newMailAddress else account.mail_address,

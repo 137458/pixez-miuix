@@ -114,8 +114,12 @@ class AccountSwitchPagedListResetWiringTest {
                 "${page.fileName} 应经 rememberAccountSession() 读取账号，禁止各自复制读取与订阅样板",
             )
             assertTrue(
-                "loadedForAccount != " in source,
-                "${page.fileName} 应以 loadedForAccount != 账号对象 跟踪账号身份变化",
+                if (page.fileName == "SearchResultsState.kt") {
+                    "didSearchAccountChange(" in source
+                } else {
+                    "loadedForAccount != " in source
+                },
+                "${page.fileName} 应按账号身份而非凭证字段变化跟踪切号",
             )
         }
     }
@@ -138,7 +142,7 @@ class AccountSwitchPagedListResetWiringTest {
             "AccountSession.kt 应读取 LocalAccountRepository.current",
         )
         assertTrue(
-            "loginEventFlow.collect" in source,
+            "accountRepository.loginEventFlow" in source && "events.collect" in source,
             "AccountSession.kt 应收集 loginEventFlow（登录/登出/切号信号源）",
         )
         assertTrue(

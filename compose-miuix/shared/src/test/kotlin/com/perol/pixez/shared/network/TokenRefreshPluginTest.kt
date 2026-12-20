@@ -10,6 +10,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodedPath
@@ -218,7 +219,7 @@ class TokenRefreshPluginTest {
     }
 
     private fun buildClient(
-        storage: FakeAuthTokenStorage,
+        storage: AuthTokenStorage,
         oauth: FakeOAuthClient,
         authExpirySignal: AuthExpirySignal? = null,
         handler: MockRequestHandler,
@@ -271,6 +272,32 @@ class TokenRefreshPluginTest {
             "普通请求应注入 Bearer 凭证，walkthrough 匿名接口不应注入 Authorization",
         )
         assertEquals(0, oauth.refreshCalls, "200 响应不应触发刷新")
+    }
+
+    @Test
+    fun `显式 Authorization 请求不被当前账号令牌刷新流程覆盖`() {
+        val storage = FakeAuthTokenStorage().apply { login(STALE_ACCESS_TOKEN, STALE_REFRESH_TOKEN) }
+        val oauth = FakeOAuthClient().apply {
+            refreshResult = accountFixture(FRESH_ACCESS_TOKEN, FRESH_REFRESH_TOKEN)
+        }
+        val requests = mutableListOf<Pair<String, String?>>()
+        val client = buildClient(storage, oauth) { request ->
+            requests.add(request.url.encodedPath to request.headers["Authorization"])
+            respond(OAUTH_EXPIRED_BODY, HttpStatusCode.Unauthorized, jsonHeaders)
+        }
+
+        val result = client.use {
+            runBlocking {
+                client.get("$API_HOST/explicit-auth") {
+                    header("Authorization", "Bearer caller-owned-token")
+                }.status
+            }
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, result)
+        assertEquals(listOf<Pair<String, String?>>("/explicit-auth" to "Bearer caller-owned-token"), requests)
+        assertEquals(0, oauth.refreshCalls)
+        assertEquals(STALE_ACCESS_TOKEN, runBlocking { storage.getCurrentAccount() }?.access_token)
     }
 
     @Test
@@ -549,6 +576,39 @@ class TokenRefreshPluginTest {
             storage.rowOf("100")?.refresh_token,
             "软失效必须保留 refresh_token 供下次启动静默恢复",
         )
+    }
+
+    @Test
+    fun `持久化失效凭证失败时不留下熔断状态或失效事件`() {
+        val backingStorage = FakeAuthTokenStorage().apply { login(STALE_ACCESS_TOKEN, STALE_REFRESH_TOKEN) }
+        val storage = object : AuthTokenStorage by backingStorage {
+            override suspend fun expireAccessToken(userId: String) {
+                throw IllegalStateException("simulated token persistence failure")
+            }
+        }
+        val signal = AuthExpirySignal()
+        val oauth = FakeOAuthClient().apply {
+            refreshError = PixivApiException(statusCode = 400, message = "invalid_grant")
+        }
+        val events = mutableListOf<AuthExpiredEvent>()
+        val client = buildClient(storage, oauth, signal) {
+            respond(OAUTH_EXPIRED_BODY, HttpStatusCode.Unauthorized, jsonHeaders)
+        }
+
+        client.use {
+            runBlocking {
+                val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                    signal.events.collect { events += it }
+                }
+                assertFailsWith<IllegalStateException> { client.get("$API_HOST/failed-expiry-write") }
+                collector.cancel()
+            }
+        }
+
+        assertEquals(STALE_ACCESS_TOKEN, backingStorage.rowOf("100")?.access_token)
+        assertEquals(STALE_REFRESH_TOKEN, backingStorage.rowOf("100")?.refresh_token)
+        assertTrue(events.isEmpty())
+        assertTrue(!TokenRefreshPlugin.isRefreshBreakerActive("100"))
     }
 
     @Test

@@ -201,12 +201,14 @@ class TokenRefreshPlugin(
                     "确认失效：清空全部凭证（$reason）"
                 },
         )
-        expiredUsers[userId] = TimeSource.Monotonic.markNow()
         if (soft) {
             tokenStorage.expireAccessToken(userId)
         } else {
             tokenStorage.invalidateCredentials(userId)
         }
+        // Only close the breaker after credential cleanup succeeds. Otherwise an unchanged
+        // token row would be short-circuited for the breaker window without an auth signal.
+        expiredUsers[userId] = TimeSource.Monotonic.markNow()
         if (tokenStorage.getCurrentAccount()?.user_id == userId) {
             authExpirySignal?.emit(userId)
         }
@@ -282,11 +284,15 @@ class TokenRefreshPlugin(
                 if (!isAnonymousEndpoint(context.url.encodedPath)) {
                     val snapshot = plugin.getAuthorizationSnapshot()
                     if (snapshot != null) {
-                        context.headers {
-                            if (!contains("Authorization")) {
+                        val providedAuthorization = context.headers["Authorization"]
+                        if (providedAuthorization.isNullOrBlank()) {
+                            context.headers {
+                                remove("Authorization")
                                 append("Authorization", snapshot.header)
-                                context.attributes.put(REQUEST_AUTH_KEY, snapshot)
                             }
+                            context.attributes.put(REQUEST_AUTH_KEY, snapshot)
+                        } else if (providedAuthorization == snapshot.header) {
+                            context.attributes.put(REQUEST_AUTH_KEY, snapshot)
                         }
                     }
                 }
@@ -301,8 +307,12 @@ class TokenRefreshPlugin(
                     return@intercept call
                 }
                 val target = request.attributes.getOrNull(REQUEST_AUTH_KEY)
-                val hasRequestCredentials = target != null ||
-                    !request.headers["Authorization"].isNullOrBlank()
+                // Only plugin-injected credentials or an exact match to the current account
+                // are eligible for refresh. A caller-owned Authorization header may belong to
+                // another identity and must pass through untouched.
+                val hasRequestCredentials = target != null
+                val hasCallerSuppliedAuthorization =
+                    !request.headers["Authorization"].isNullOrBlank() && target == null
                 val status = call.response.status
                 if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.BadRequest) {
                     call = call.save()
@@ -316,6 +326,9 @@ class TokenRefreshPlugin(
                     }
                     when (resolveAuthRefreshDecision(status, bodyText)) {
                         AuthRefreshDecision.REFRESH -> {
+                            if (hasCallerSuppliedAuthorization) {
+                                return@intercept call
+                            }
                             if (!hasRequestCredentials) {
                                 // 未携带凭证时：仅当当前活跃账号仍在 30s 熔断期内才快失败，
                                 // 其余状态（冷启动软失效 / 冷却期已过）直接放行原响应，不刷新不熔断不发信号。
