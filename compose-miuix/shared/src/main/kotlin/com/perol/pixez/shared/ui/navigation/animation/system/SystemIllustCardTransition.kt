@@ -271,6 +271,7 @@ object SystemIllustCardTransition {
         return coordinator.requestOpen(
             sourceReady = sourceReady(activity),
             isCurrent = isCurrent,
+            fallbackDuringOpening = true,
             onWaitingChanged = { request, waiting ->
                 feedbackAnchor?.updateQueuedOpenRequest(request, waiting)
             },

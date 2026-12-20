@@ -7,10 +7,62 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SystemCardTransitionCoordinatorTest {
+    @Test
+    fun `system opening falls back immediately for the next request`() = runTest {
+        val coordinator = SystemCardTransitionCoordinator()
+        val events = mutableListOf<String>()
+        assertTrue(coordinator.beginOpening("old"))
+
+        val request = async {
+            val handled = coordinator.requestOpen(
+                sourceReady = MutableStateFlow(true),
+                isCurrent = { true },
+                fallbackDuringOpening = true,
+            ) {
+                events += "system"
+                true
+            }
+            if (!handled) events += "fallback"
+            handled
+        }
+        runCurrent()
+        assertEquals(listOf("fallback"), events)
+        assertFalse(request.await())
+        assertTrue(coordinator.isBusy)
+    }
+
+    @Test
+    fun `request during return still waits for the return callback`() = runTest {
+        val coordinator = SystemCardTransitionCoordinator()
+        val events = mutableListOf<String>()
+        assertTrue(coordinator.beginOpening("old"))
+        coordinator.openEnded("old")
+        coordinator.beginReturn("old", expectsCallback = true)
+
+        val request = async {
+            val handled = coordinator.requestOpen(
+                sourceReady = MutableStateFlow(true),
+                isCurrent = { true },
+                fallbackDuringOpening = true,
+            ) {
+                events += "system"
+                true
+            }
+            if (!handled) events += "fallback"
+            handled
+        }
+        runCurrent()
+        assertEquals(emptyList(), events)
+        coordinator.returnEnded("old")
+        assertTrue(request.await())
+        assertEquals(listOf("system"), events)
+    }
+
     @Test
     fun `return completion and window focus hand off only the last click`() = runTest {
         val coordinator = SystemCardTransitionCoordinator()

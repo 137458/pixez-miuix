@@ -14,6 +14,9 @@ internal class SystemCardTransitionCoordinator {
 
     val isBusy: Boolean get() = motions.value.isNotEmpty()
 
+    private val hasOpeningInFlight: Boolean
+        get() = motions.value.values.any { it.opening && !it.returnExpected }
+
     fun beginOpening(token: String): Boolean {
         if (isBusy) return false
         motions.value = mapOf(token to Motion(opening = true))
@@ -74,10 +77,12 @@ internal class SystemCardTransitionCoordinator {
     suspend fun requestOpen(
         sourceReady: Flow<Boolean>,
         isCurrent: () -> Boolean,
+        fallbackDuringOpening: Boolean = false,
         onWaitingChanged: (request: Any, waiting: Boolean) -> Unit = { _, _ -> },
         attempt: suspend (() -> Boolean) -> Boolean,
     ): Boolean {
         if (!isCurrent()) return true
+        if (fallbackDuringOpening && hasOpeningInFlight) return false
         val request = Any()
         latestRequest.value = request
         val current = { latestRequest.value === request && isCurrent() }
