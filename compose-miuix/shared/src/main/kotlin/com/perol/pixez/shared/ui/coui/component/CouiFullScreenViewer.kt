@@ -123,9 +123,9 @@ import com.perol.pixez.shared.ui.components.ZoomableUgoiraViewer
 import com.perol.pixez.shared.ui.components.formatUgoiraLoadingLabel
 import com.perol.pixez.shared.ui.components.fullScreenViewerContentTransform
 import com.perol.pixez.shared.ui.components.fullScreenViewerDismissContainer
+import com.perol.pixez.shared.ui.components.fullScreenViewerScrim
 import com.perol.pixez.shared.ui.components.rememberFullScreenViewerTransitionState
 import com.perol.pixez.shared.ui.components.resolveViewerZoomActive
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import com.perol.pixez.shared.ui.components.executeViewerDownload
 import com.perol.pixez.shared.ui.components.preloadViewerAdjacentPages
@@ -351,12 +351,6 @@ private fun CouiFullScreenViewer(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { viewerContainerCoords = it }
-            .drawBehind {
-                val alpha = transitionState.currentTransform().backgroundAlpha
-                if (alpha > 0.001f) {
-                    drawRect(Color.Black.copy(alpha = alpha))
-                }
-            }
             .fullScreenViewerDismissContainer(transitionState)
             .focusRequester(focusRequester)
             .focusable()
@@ -415,6 +409,7 @@ private fun CouiFullScreenViewer(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .fullScreenViewerScrim(transitionState)
                 .fullScreenViewerContentTransform(transitionState),
         )
 

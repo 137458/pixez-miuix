@@ -164,6 +164,15 @@ internal fun substitutePixivImagePlaceholder(
  *
  * 支持通过 [loadOriginalSize] 强制按图片真实原始分辨率解码，防止大图查看器在缩放时因下采样模糊失真。
  */
+/** 判定是否应启用缩略图占位：原图解码使用独立内存缓存键，同 URL 时也需复用标准缓存。 */
+internal fun shouldUsePixivThumbnailPlaceholder(
+    transformedModel: Any?,
+    transformedThumbnailCacheKey: Any?,
+    loadOriginalSize: Boolean,
+): Boolean = transformedThumbnailCacheKey != null &&
+    transformedThumbnailCacheKey.toString().isNotBlank() &&
+    (loadOriginalSize || transformedThumbnailCacheKey != transformedModel)
+
 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
 @Composable
 fun PixivAsyncImage(
@@ -193,9 +202,11 @@ fun PixivAsyncImage(
         sanitizeRemoteImageModel(mapped, settings.pictureSource)
     }
 
-    val hasThumbnail = transformedThumbnailCacheKey != null &&
-        transformedThumbnailCacheKey != transformedModel &&
-        transformedThumbnailCacheKey.toString().isNotBlank()
+    val hasThumbnail = shouldUsePixivThumbnailPlaceholder(
+        transformedModel = transformedModel,
+        transformedThumbnailCacheKey = transformedThumbnailCacheKey,
+        loadOriginalSize = loadOriginalSize,
+    )
 
     val decodeDimension = if (loadOriginalSize) {
         AppConstants.Image.MAX_DECODE_DIMENSION
@@ -240,7 +251,7 @@ fun PixivAsyncImage(
             .precision(Precision.INEXACT)
             .apply {
                 val thumbKey = transformedThumbnailCacheKey?.toString()
-                if (!thumbKey.isNullOrBlank() && thumbKey != transformedModel?.toString()) {
+                if (hasThumbnail && !thumbKey.isNullOrBlank()) {
                     placeholderMemoryCacheKey(thumbKey)
                 }
             }

@@ -39,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
@@ -206,7 +205,7 @@ fun IllustFullScreenViewer(
     val platformContext = LocalPlatformContext.current
 
     val internalBackdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = Color.Black)
+        rememberLayerBackdrop()
     } else null
     val effectiveBackdrop = internalBackdrop ?: detailBackdrop
     val effectiveLayerBackdrop = internalBackdrop ?: (detailBackdrop as? LayerBackdrop)
@@ -247,12 +246,6 @@ fun IllustFullScreenViewer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind {
-                val alpha = transitionState.currentTransform().backgroundAlpha
-                if (alpha > 0.001f) {
-                    drawRect(Color.Black.copy(alpha = alpha))
-                }
-            }
             .fullScreenViewerDismissContainer(transitionState)
             .focusRequester(focusRequester)
             .focusable()
@@ -303,26 +296,32 @@ fun IllustFullScreenViewer(
                 } else false
             },
     ) {
-        ViewerPagesSection(
-            illust = illust,
-            illustRepository = illustRepository,
-            pageCount = pageCount,
-            pagerState = pagerState,
-            verticalListState = verticalListState,
-            isVerticalScrollMode = isVerticalScrollMode,
-            zoomQuality = zoomQuality,
-            initialPage = initialPage,
-            previewUrl = previewUrl,
-            internalBackdrop = internalBackdrop,
-            onTap = { showControls = !showControls },
-            onLongPress = { windowOffset ->
-                moreMenuAnchorBounds = resolveViewerLongPressAnchorBounds(windowOffset)
-                showMoreMenu = true
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .fullScreenViewerContentTransform(transitionState),
-        )
+                .blurBackdropSource(internalBackdrop)
+                .fullScreenViewerScrim(transitionState),
+        ) {
+            ViewerPagesSection(
+                illust = illust,
+                illustRepository = illustRepository,
+                pageCount = pageCount,
+                pagerState = pagerState,
+                verticalListState = verticalListState,
+                isVerticalScrollMode = isVerticalScrollMode,
+                zoomQuality = zoomQuality,
+                initialPage = initialPage,
+                previewUrl = previewUrl,
+                onTap = { showControls = !showControls },
+                onLongPress = { windowOffset ->
+                    moreMenuAnchorBounds = resolveViewerLongPressAnchorBounds(windowOffset)
+                    showMoreMenu = true
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .fullScreenViewerContentTransform(transitionState),
+            )
+        }
 
         // 顶部浮层：由皮肤定制时走 topOverlay，否则走 MIUIX 液态玻璃浮层
         if (topOverlay != null) {
@@ -441,18 +440,13 @@ private fun ViewerPagesSection(
     zoomQuality: Int,
     initialPage: Int,
     previewUrl: String?,
-    internalBackdrop: LayerBackdrop?,
     onTap: () -> Unit,
     onLongPress: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalPlatformContext.current
     val settings = LocalSettingsRepository.current
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .blurBackdropSource(internalBackdrop),
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         if (IllustType.isUgoira(illust.type) && illustRepository != null) {
             // 动图为单页作品：其画面由帧序列驱动，不存在多 P 翻页与相邻页预加载，
             // 因此这里优先于 pageCount 分支；页码指示与翻页让渡对其不适用。

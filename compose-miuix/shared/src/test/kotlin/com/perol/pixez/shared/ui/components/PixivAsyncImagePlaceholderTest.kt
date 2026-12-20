@@ -86,4 +86,33 @@ class PixivAsyncImagePlaceholderTest {
             "intrinsicSize 为 Unspecified 的未就绪占位画家严禁注入，否则 CrossfadePainter.intrinsicSize 会永久退化为 Unspecified",
         )
     }
+
+    @Test
+    fun sameUrlOriginalSizeReusesStandardCacheAsThumbnailPlaceholder() {
+        val url = "https://i.pximg.net/img-master/img/2026/01/01/12345_p0_master1200.jpg"
+        assertTrue(
+            shouldUsePixivThumbnailPlaceholder(
+                transformedModel = url,
+                transformedThumbnailCacheKey = url,
+                loadOriginalSize = true,
+            ),
+            "原图解码使用独立 #original 内存缓存键，同 URL 也应复用标准缓存做首帧占位",
+        )
+        assertFalse(
+            shouldUsePixivThumbnailPlaceholder(
+                transformedModel = url,
+                transformedThumbnailCacheKey = url,
+                loadOriginalSize = false,
+            ),
+            "非原图模式同 URL 共享同一内存缓存键，无需重复缩略图占位",
+        )
+        assertFalse(
+            shouldUsePixivThumbnailPlaceholder(
+                transformedModel = url,
+                transformedThumbnailCacheKey = "   ",
+                loadOriginalSize = true,
+            ),
+            "空白缩略图键不得启用占位",
+        )
+    }
 }

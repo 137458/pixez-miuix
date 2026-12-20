@@ -22,8 +22,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,7 +50,25 @@ private const val VIEWER_DISMISS_ANY_VELOCITY = 1800f
 @Stable
 class DetailImageBoundsTracker internal constructor() {
     private val boundsByPage = mutableMapOf<Int, Rect>()
+    private var hiddenOwner: Any? = null
     var viewportBounds: Rect = Rect.Zero
+    var hiddenPageIndex by mutableStateOf<Int?>(null)
+        private set
+
+    /** 记录或解除当前由全屏看图器接管而应暂时隐藏的详情页图片索引。 */
+    fun setHiddenPage(owner: Any, pageIndex: Int?) {
+        if (pageIndex != null) {
+            hiddenOwner = owner
+            hiddenPageIndex = pageIndex
+        } else if (hiddenOwner === owner) {
+            hiddenOwner = null
+            hiddenPageIndex = null
+        }
+    }
+
+    fun clearHiddenPage(owner: Any) {
+        setHiddenPage(owner, null)
+    }
 
     fun updatePageBounds(pageIndex: Int, rect: Rect) {
         boundsByPage[pageIndex] = rect
@@ -83,7 +103,11 @@ internal fun Modifier.detailImageBounds(
     DisposableEffect(tracker, pageIndex) {
         onDispose { tracker.removePageBounds(pageIndex) }
     }
-    return onGloballyPositioned { coordinates ->
+    return this
+        .graphicsLayer {
+            alpha = if (tracker.hiddenPageIndex == pageIndex) 0f else 1f
+        }
+        .onGloballyPositioned { coordinates ->
         if (coordinates.isAttached && coordinates.size.width > 0 && coordinates.size.height > 0) {
             val topLeft = coordinates.localToWindow(Offset.Zero)
             val bottomRight = coordinates.localToWindow(
@@ -230,6 +254,7 @@ internal class FullScreenViewerTransitionState(
     var containerBounds by mutableStateOf(Rect.Zero)
 
     private var hasPlayedOpen by mutableStateOf(false)
+    private var openHasOrigin by mutableStateOf(false)
     private var openStartTransform by mutableStateOf<FullScreenViewerTransform?>(null)
     private val openProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
 
@@ -238,6 +263,8 @@ internal class FullScreenViewerTransitionState(
     private var dragOffsetY by mutableFloatStateOf(0f)
 
     private var isClosing by mutableStateOf(false)
+    private var closeHasOrigin by mutableStateOf(false)
+    private var closeTargetPage by mutableIntStateOf(initialPage)
     private var isCanceling by mutableStateOf(false)
     private var closeStartTransform by mutableStateOf(FullScreenViewerTransform())
     private var closeEndTransform by mutableStateOf(FullScreenViewerTransform())
@@ -246,11 +273,16 @@ internal class FullScreenViewerTransitionState(
     private var cancelStartTransform by mutableStateOf(FullScreenViewerTransform())
 
     private fun aspectRatioFor(page: Int): Float? =
-        imageAspectRatioProvider?.invoke(page) ?: imageAspectRatio
+        if (imageAspectRatioProvider != null) {
+            imageAspectRatioProvider.invoke(page)
+        } else {
+            imageAspectRatio
+        }
 
     fun startOpenIfReady(): Boolean {
         if (hasPlayedOpen || containerBounds.width <= 1f || containerBounds.height <= 1f) return false
         val origin = originBoundsProvider(currentPage)
+        openHasOrigin = origin != null
         openStartTransform = if (origin != null) {
             resolveViewerOriginEndpoint(origin, containerBounds, aspectRatioFor(currentPage))
         } else {
@@ -289,13 +321,15 @@ internal class FullScreenViewerTransitionState(
     suspend fun requestDismiss() {
         if (isClosing) return
         closeStartTransform = currentTransform()
+        closeTargetPage = currentPage
         isDragging = false
         isCanceling = false
         isClosing = true
         try {
-            val origin = originBoundsProvider(currentPage)
+            val origin = originBoundsProvider(closeTargetPage)
+            closeHasOrigin = origin != null && containerBounds.width > 1f
             closeEndTransform = if (origin != null && containerBounds.width > 1f) {
-                resolveViewerOriginEndpoint(origin, containerBounds, aspectRatioFor(currentPage))
+                resolveViewerOriginEndpoint(origin, containerBounds, aspectRatioFor(closeTargetPage))
             } else {
                 FullScreenViewerTransform(
                     translationY = closeStartTransform.translationY + 120f,
@@ -315,6 +349,19 @@ internal class FullScreenViewerTransitionState(
 
     fun canInterceptVerticalDrag(): Boolean =
         !isClosing && !isZoomedState.value && !isVerticalScrollMode
+
+    /** 当前转场期间应暂时隐藏的详情页来源页索引；返回 null 表示不隐藏。 */
+    fun hiddenOriginPage(): Int? {
+        if (!hasPlayedOpen) return null
+        if (isClosing) return if (closeHasOrigin) closeTargetPage else null
+        if (isDragging || isCanceling) {
+            return currentPage.takeIf { originBoundsProvider(it) != null }
+        }
+        if (openProgress.value < 0.999f) {
+            return if (openHasOrigin) currentPage.takeIf { originBoundsProvider(it) != null } else null
+        }
+        return currentPage.takeIf { originBoundsProvider(it) != null }
+    }
 
     fun currentTransform(): FullScreenViewerTransform {
         if (!hasPlayedOpen) {
@@ -361,15 +408,28 @@ internal fun rememberFullScreenViewerTransitionState(
         FullScreenViewerTransitionState(
             initialPage = initialPage,
             imageAspectRatioProvider = { page ->
-                currentAspectRatioProvider?.invoke(page) ?: currentAspectRatio
+                if (currentAspectRatioProvider != null) {
+                    currentAspectRatioProvider?.invoke(page)
+                } else {
+                    currentAspectRatio
+                }
             },
             originBoundsProvider = { page -> tracker?.visibleBoundsFor(page) },
             onDismissComplete = { currentOnDismiss() },
         )
     }
+    LaunchedEffect(state, tracker) {
+        snapshotFlow { state.hiddenOriginPage() }.collect { page ->
+            tracker?.setHiddenPage(state, page)
+        }
+    }
+    DisposableEffect(state, tracker) {
+        onDispose { tracker?.clearHiddenPage(state) }
+    }
     LaunchedEffect(state) {
         snapshotFlow { state.containerBounds }.first { it.width > 1f && it.height > 1f }
         if (state.startOpenIfReady()) {
+            tracker?.setHiddenPage(state, state.hiddenOriginPage())
             state.runOpenAnimation()
         }
     }
@@ -455,6 +515,16 @@ internal fun Modifier.fullScreenViewerDismissContainer(
                 }
             }
         }
+}
+
+/** 在图片变换外绘制固定于视口的黑色遮罩。 */
+internal fun Modifier.fullScreenViewerScrim(
+    transitionState: FullScreenViewerTransitionState,
+): Modifier = drawBehind {
+    val alpha = transitionState.currentTransform().backgroundAlpha
+    if (alpha > 0.001f) {
+        drawRect(Color.Black, alpha = alpha)
+    }
 }
 
 /** 应用全屏看图器缩放、平移与圆角变换到内容层。 */

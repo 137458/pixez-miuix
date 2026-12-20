@@ -2,6 +2,7 @@ package com.perol.pixez.shared.ui.components
 
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.ui.geometry.Rect
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -13,6 +14,39 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FullScreenViewerTransitionTest {
+
+    @Test
+    fun `MIUIX viewer backdrop does not bake in a black rectangle`() {
+        val suffix = "src/main/kotlin/com/perol/pixez/shared/ui/components/IllustFullScreenViewer.kt"
+        val viewerSource = generateSequence(File("").absoluteFile) { it.parentFile }
+            .flatMap { dir ->
+                sequenceOf(File(dir, suffix), File(dir, "shared/$suffix"), File(dir, "compose-miuix/shared/$suffix"))
+            }
+            .first { it.isFile }
+            .readText()
+        val opaqueCapture = Regex("""rememberLayerBackdrop\(\s*backgroundColor\s*=\s*Color\.Black""")
+            .find(viewerSource)
+        assertNull(opaqueCapture?.value, "Viewer black must come from the fading scrim")
+    }
+
+    @Test
+    fun `MIUIX viewer backdrop capture stays outside artwork transform`() {
+        val suffix = "src/main/kotlin/com/perol/pixez/shared/ui/components/IllustFullScreenViewer.kt"
+        val viewerSource = generateSequence(File("").absoluteFile) { it.parentFile }
+            .flatMap { dir ->
+                sequenceOf(File(dir, suffix), File(dir, "shared/$suffix"), File(dir, "compose-miuix/shared/$suffix"))
+            }
+            .first { it.isFile }
+            .readText()
+        val fixedViewerLayer = Regex(
+            """Box\(\s*modifier = Modifier\s*\.fillMaxSize\(\)\s*\.blurBackdropSource\(internalBackdrop\)\s*\.fullScreenViewerScrim\(transitionState\)\s*,\s*\)\s*\{\s*ViewerPagesSection""",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+        assertTrue(
+            fixedViewerLayer.containsMatchIn(viewerSource),
+            "Backdrop and scrim must belong to the fixed viewer layer",
+        )
+    }
 
     @Test
     fun `DetailImageBoundsTracker 过滤视口外卡片并返回可见页矩形`() {
@@ -125,5 +159,110 @@ class FullScreenViewerTransitionTest {
         job.cancel(CancellationException("test cancel"))
         job.join()
         assertEquals(1, dismissedCount, "关闭协程被取消时也应通过 finally 完成回调")
+    }
+
+    @Test
+    fun `DetailImageBoundsTracker 按归属令牌管理隐藏页防止旧看图器误清`() {
+        val tracker = DetailImageBoundsTracker()
+        val firstOwner = Any()
+        val secondOwner = Any()
+
+        assertNull(tracker.hiddenPageIndex)
+        tracker.setHiddenPage(firstOwner, 0)
+        assertEquals(0, tracker.hiddenPageIndex)
+
+        tracker.setHiddenPage(secondOwner, 2)
+        assertEquals(2, tracker.hiddenPageIndex)
+
+        // 旧看图器释放时不得清除新看图器持有的隐藏状态
+        tracker.clearHiddenPage(firstOwner)
+        assertEquals(2, tracker.hiddenPageIndex)
+
+        tracker.clearHiddenPage(secondOwner)
+        assertNull(tracker.hiddenPageIndex)
+    }
+
+    @Test
+    fun `FullScreenViewerTransitionState 在有锚点打开拖拽和回落期间隐藏源页并在无锚点时保持可见`() = runBlocking {
+        val visibleBounds = mapOf(
+            0 to Rect(0f, 120f, 1080f, 1200f),
+            2 to Rect(0f, 200f, 1080f, 1400f),
+        )
+        val state = FullScreenViewerTransitionState(
+            initialPage = 0,
+            imageAspectRatio = 1f,
+            originBoundsProvider = { page -> visibleBounds[page] },
+            onDismissComplete = {},
+        )
+        state.containerBounds = Rect(0f, 0f, 1080f, 2400f)
+
+        // 首帧未启动前 contentAlpha == 0，不得提前隐藏源图造成白洞
+        assertNull(state.hiddenOriginPage())
+
+        // 有锚点打开立即隐藏初始源页
+        assertTrue(state.startOpenIfReady())
+        assertEquals(0, state.hiddenOriginPage())
+
+        // 翻到另一个可见页后，隐藏目标同步切换，下拉拖拽仍隐藏该页
+        state.currentPage = 2
+        assertEquals(2, state.hiddenOriginPage())
+        state.updateDrag(androidx.compose.ui.geometry.Offset(0f, 180f))
+        assertEquals(2, state.hiddenOriginPage())
+
+        // 翻到视口外不可见页后，关闭走无锚点淡出，不隐藏任何底图
+        state.currentPage = 1
+        assertNull(state.hiddenOriginPage())
+
+        val clock = BroadcastFrameClock()
+        val dismissInvisible = launch(clock, start = CoroutineStart.UNDISPATCHED) {
+            state.requestDismiss()
+        }
+        assertNull(state.hiddenOriginPage())
+        dismissInvisible.cancel()
+        dismissInvisible.join()
+
+        // 回到可见页执行有锚点关闭时，应全程锁定隐藏该落点页
+        val anchoredState = FullScreenViewerTransitionState(
+            initialPage = 0,
+            imageAspectRatio = 1f,
+            originBoundsProvider = { page -> visibleBounds[page] },
+            onDismissComplete = {},
+        )
+        anchoredState.containerBounds = Rect(0f, 0f, 1080f, 2400f)
+        assertTrue(anchoredState.startOpenIfReady())
+        anchoredState.currentPage = 2
+        val dismissAnchored = launch(clock, start = CoroutineStart.UNDISPATCHED) {
+            anchoredState.requestDismiss()
+        }
+        assertEquals(2, anchoredState.hiddenOriginPage())
+        dismissAnchored.cancel()
+        dismissAnchored.join()
+
+        // 无锚点打开时不隐藏底图
+        val unanchoredState = FullScreenViewerTransitionState(
+            initialPage = 0,
+            imageAspectRatio = 1f,
+            originBoundsProvider = { null },
+            onDismissComplete = {},
+        )
+        unanchoredState.containerBounds = Rect(0f, 0f, 1080f, 2400f)
+        assertTrue(unanchoredState.startOpenIfReady())
+        assertNull(unanchoredState.hiddenOriginPage())
+    }
+
+    @Test
+    fun `FullScreenViewerTransitionState 多页非首页在 provider 返回 null 时使用自身锚点比例而非首页比例`() {
+        val narrowOrigin = Rect(200f, 800f, 800f, 1100f) // 600x300 (2:1)
+        val narrowState = FullScreenViewerTransitionState(
+            initialPage = 1,
+            imageAspectRatio = 0.25f, // 若错用首页 0.25f，在 1000x2000 中 fittedWidth = 500 -> scale = 1.2
+            imageAspectRatioProvider = { page -> if (page == 0) 0.25f else null },
+            originBoundsProvider = { page -> if (page == 1) narrowOrigin else null },
+            onDismissComplete = {},
+        )
+        narrowState.containerBounds = Rect(0f, 0f, 1000f, 2000f)
+        assertTrue(narrowState.startOpenIfReady())
+        // 正确使用 2:1 自身比例：fittedWidth = 1000 -> scale = 600 / 1000 = 0.6
+        assertEquals(0.6f, narrowState.currentTransform().scale, 1e-3f)
     }
 }
