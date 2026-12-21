@@ -45,6 +45,8 @@ import com.perol.pixez.shared.ui.theme.darkAppExtraColors
 import com.perol.pixez.shared.ui.theme.lightAppExtraColors
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.PageContainerGeometry
+import com.perol.pixez.shared.ui.navigation.animation.LocalTransitionPageCoordinates
+import com.perol.pixez.shared.ui.navigation.animation.TransitionPageCoordinates
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.navigation.animation.SharedBoundsRegistry
 import androidx.compose.ui.graphics.luminance
@@ -137,10 +139,6 @@ fun RootContent(
     val sharedBounds = remember { SharedBoundsRegistry() }
     // 页面内浮层（全屏看图器）的返回接管：根导航出栈前先询问，避免浮层返回误触发出栈。
     val backInterceptor = remember { BackInterceptorHolder() }
-    // SideEffect：成功应用后再同步路由锚点；被丢弃的重组不会污染不可回滚的注册表字段
-    SideEffect {
-        sharedBounds.syncActiveRouteTarget(stack.active.configuration.toTransitionTarget())
-    }
     val bottomBarVisible = remember { mutableStateOf(true) }
     val currentLanguageNum = settingsRepository.languageNum
     val strings = remember(currentLanguageNum, changeVersion) {
@@ -361,6 +359,15 @@ fun RootContent(
                             cornerRadius = screenCornerRadius,
                         )
                     }
+                    // 路由目标与页面身份在同一副作用中提交，便于把开场卡片锚定到准确来源页。
+                    SideEffect {
+                        sharedBounds.syncStackPages(
+                            activePageKey = stack.active.instance,
+                            backStackPageKeys = stack.backStack.map { it.instance },
+                            containerBounds = containerGeometry.bounds,
+                            activeTarget = stack.active.configuration.toTransitionTarget(),
+                        )
+                    }
 
                     val stackAnimation = remember(sharedBounds, uiSkin, isLightBackground) {
                         miuixSeekableStackAnimation<Config, Any>(
@@ -389,7 +396,7 @@ fun RootContent(
                             animation = miuixPredictiveBackAnimation(
                                 backHandler = component.backHandler,
                                 fallbackAnimation = stackAnimation,
-                                selector = { initialBackEvent, exitChild, _ ->
+                                selector = { initialBackEvent, exitChild, enterChild ->
                                     // 预测性返回手势来源页直接取自 exitChild 的 configuration，
                                     // 覆盖插画详情页、小说阅读器、特辑详情与用户详情等卡片展开目标；无锚点则回退侧滑。
                                     miuixCardExpandPredictiveBackAnimatable(
@@ -401,6 +408,8 @@ fun RootContent(
                                         isLightBackground = isLightBackground,
                                         layoutDirection = layoutDirection,
                                         collapsedCardColor = cardExpandCollapsedCardColor,
+                                        sourcePageKey = enterChild.instance,
+                                        closingPageKey = exitChild.instance,
                                     )
                                 },
                                 onBack = {
@@ -424,16 +433,27 @@ fun RootContent(
                                 backCaptureActive = { backInterceptor.isActive },
                             ),
                         ) { child ->
-                            RootChildContent(
-                                instance = child.instance,
-                                component = component,
-                                activeTab = activeTab,
-                                isWideScreen = isWideScreen,
-                                useFloatingBottomBar = useFloatingBottomBar,
-                                showNavigationRailInMain = showNavigationRailInMain,
-                                bottomBarVisible = bottomBarVisible,
-                                floatingBackdrop = floatingBackdrop,
-                            )
+                            val pageCoordinates = remember(child.instance) {
+                                TransitionPageCoordinates(child.instance) { containerGeometry.bounds }
+                            }
+                            CompositionLocalProvider(LocalTransitionPageCoordinates provides pageCoordinates) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { pageCoordinates.coordinates = it },
+                                ) {
+                                    RootChildContent(
+                                        instance = child.instance,
+                                        component = component,
+                                        activeTab = activeTab,
+                                        isWideScreen = isWideScreen,
+                                        useFloatingBottomBar = useFloatingBottomBar,
+                                        showNavigationRailInMain = showNavigationRailInMain,
+                                        bottomBarVisible = bottomBarVisible,
+                                        floatingBackdrop = floatingBackdrop,
+                                    )
+                                }
+                            }
                         }
                     }
                     }

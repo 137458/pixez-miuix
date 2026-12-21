@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.arkivanov.decompose.extensions.compose.stack.animation.isFront
 
 /** 转场锚点类型：区分不同业务实体，防止共用同一数字 ID 时互相覆盖。 */
 enum class TransitionTargetKind {
@@ -38,9 +39,21 @@ data class TransitionTarget(
 @Stable
 class SharedBoundsRegistry {
 
+    private data class PageTransitionAnchor(
+        val sourcePageKey: Any,
+        val target: TransitionTarget,
+        val card: IllustCardBounds,
+        val containerBounds: Rect,
+    )
+
     private val bounds = mutableStateMapOf<TransitionTarget, IllustCardBounds>()
     private val boundsByOwner = mutableMapOf<TransitionTarget, MutableMap<Any, IllustCardBounds>>()
     private val selectedOwnerByTarget = mutableMapOf<TransitionTarget, Any>()
+    private val boundsByPageOwner =
+        mutableStateMapOf<Any, MutableMap<TransitionTarget, MutableMap<Any, IllustCardBounds>>>()
+    private val selectedPageOwnerByTarget = mutableStateMapOf<Any, MutableMap<TransitionTarget, Any>>()
+    private val pageTransitionAnchors = mutableMapOf<Any, PageTransitionAnchor>()
+    private var activePageKey: Any? = null
 
     private var _activeDetailTarget: TransitionTarget? by mutableStateOf(null)
 
@@ -157,26 +170,45 @@ class SharedBoundsRegistry {
         safeViewportProvider: (() -> Rect?)? = null,
         owner: Any? = null,
         activateOwner: Boolean = owner == null,
+        pageKey: Any? = null,
     ) {
         if (rect == null || rect.width <= 0f || rect.height <= 0f) {
             return
         }
-        // 正在执行展开/收回动画的目标卡片自身锁定静止态坐标，确保单次动画全程终点锚点恒定不漂移。
-        if (target == activeTransitionTarget && bounds.containsKey(target)) {
-            return
-        }
         val ownerKey = owner ?: DefaultOwner
-        val ownerMap = boundsByOwner.getOrPut(target) { mutableMapOf() }
-        val isListTransformed = listTranslationX != 0f || (backdropScale > 0f && backdropScale < 0.999f)
-        if (isListTransformed && ownerKey in ownerMap) {
-            return
+        val stationaryRect = if (pageKey == null) {
+            if (listTranslationX != 0f || (backdropScale > 0f && backdropScale < 0.999f)) {
+                rect.toStationaryBounds()
+            } else {
+                rect
+            }
+        } else {
+            rect
         }
         val cardBounds = IllustCardBounds(
-            rect = if (isListTransformed) rect.toStationaryBounds() else rect,
+            rect = stationaryRect,
             cornerRadiusDp = cornerRadiusDp,
             safeViewport = safeViewport,
             safeViewportProvider = safeViewportProvider,
         )
+        if (pageKey != null) {
+            val pageTargets = boundsByPageOwner.getOrPut(pageKey) { mutableStateMapOf() }
+            val pageOwners = pageTargets.getOrPut(target) { mutableStateMapOf() }
+            pageOwners[ownerKey] = cardBounds
+            val selectedOwners = selectedPageOwnerByTarget.getOrPut(pageKey) { mutableStateMapOf() }
+            if (activateOwner) {
+                selectedOwners[target] = ownerKey
+            }
+        }
+        // 页面局部坐标已剔除动画层自身变换，不参与全局视差逆变换。
+        if (pageKey == null && target == activeTransitionTarget && bounds.containsKey(target)) {
+            return
+        }
+        val ownerMap = boundsByOwner.getOrPut(target) { mutableMapOf() }
+        val isListTransformed = listTranslationX != 0f || (backdropScale > 0f && backdropScale < 0.999f)
+        if (pageKey == null && isListTransformed && ownerKey in ownerMap) {
+            return
+        }
         ownerMap[ownerKey] = cardBounds
         val activeOwner = selectedOwnerByTarget[target]
         val activeOwnerValid = activeOwner != null && activeOwner in ownerMap
@@ -286,6 +318,118 @@ class SharedBoundsRegistry {
         }
         enteringFrontTarget = routeTarget
     }
+
+    /** 同步导航页面身份，并在有效卡片入栈时保留其唯一来源页面与开场几何。 */
+    fun syncStackPages(
+        activePageKey: Any,
+        backStackPageKeys: List<Any>,
+        containerBounds: Rect,
+        activeTarget: TransitionTarget?,
+    ) {
+        val previousPageKey = this.activePageKey
+        if (previousPageKey != null && previousPageKey != activePageKey) {
+            if (activeTarget != null) {
+                val sourcePageKey = backStackPageKeys.lastOrNull { it == previousPageKey }
+                val sourceCard = sourcePageKey?.let { getPageTarget(it, activeTarget) }
+                if (sourcePageKey != null && sourceCard != null &&
+                    hasUsableCardExpandGeometry(sourceCard.rect, containerBounds)
+                ) {
+                    pageTransitionAnchors[activePageKey] = PageTransitionAnchor(
+                        sourcePageKey = sourcePageKey,
+                        target = activeTarget,
+                        card = sourceCard.detachedSnapshot(),
+                        containerBounds = containerBounds,
+                    )
+                }
+            }
+        }
+        this.activePageKey = activePageKey
+        syncActiveRouteTarget(activeTarget)
+    }
+
+    /** 只从开场时登记的来源页面解析返回锚点，并优先采用该页面当前布局的几何。 */
+    fun resolvePageAnchor(
+        targetCandidates: List<TransitionTarget?>,
+        containerBounds: Rect,
+        sourcePageKey: Any,
+        closingPageKey: Any,
+    ): ResolvedTargetAnchor? {
+        val session = pageTransitionAnchors[closingPageKey] ?: return null
+        if (session.sourcePageKey != sourcePageKey) return null
+
+        return targetCandidates.filterNotNull().distinct().firstNotNullOfOrNull { target ->
+            if (target != session.target) return@firstNotNullOfOrNull null
+            val liveCard = getPageTarget(sourcePageKey, target)
+            val card = liveCard?.takeIf { isVisibleUsableCard(it, containerBounds) }
+                ?: session.card.takeIf {
+                    session.containerBounds == containerBounds && isVisibleUsableCard(it, containerBounds)
+                }
+            card?.let { ResolvedTargetAnchor(target = target, card = it) }
+        }
+    }
+
+    /** 解析普通栈转场当前图层对应的原始来源页面。 */
+    fun resolveTransitionPageAnchor(
+        targetCandidates: List<TransitionTarget?>,
+        containerBounds: Rect,
+        pageKey: Any,
+        frontPageKey: Any,
+        direction: com.arkivanov.decompose.extensions.compose.stack.animation.Direction,
+    ): ResolvedTargetAnchor? {
+        val closingPageKey = if (direction.isFront) pageKey else frontPageKey
+        val session = pageTransitionAnchors[closingPageKey]
+        if (session == null) {
+            val isOpeningFromCurrentPage =
+                direction == com.arkivanov.decompose.extensions.compose.stack.animation.Direction.ENTER_FRONT &&
+                    activePageKey != null &&
+                    activePageKey != pageKey
+            if (!isOpeningFromCurrentPage) return null
+            return resolveLivePageAnchor(targetCandidates, containerBounds, activePageKey ?: return null)
+        }
+        val sourcePageKey = if (direction.isFront) session.sourcePageKey else pageKey
+        return resolvePageAnchor(targetCandidates, containerBounds, sourcePageKey, closingPageKey)
+    }
+
+    /** 普通出栈转场收敛后释放该详情页的临时开场快照。 */
+    fun onPageTransitionSettled(fromPageKey: Any, toPageKey: Any) {
+        val session = pageTransitionAnchors[fromPageKey]
+        if (session?.sourcePageKey == toPageKey) {
+            pageTransitionAnchors.remove(fromPageKey)
+        }
+    }
+
+    private fun getPageTarget(pageKey: Any, target: TransitionTarget): IllustCardBounds? {
+        val owners = boundsByPageOwner[pageKey]?.get(target) ?: return null
+        val selectedOwner = selectedPageOwnerByTarget[pageKey]?.get(target)
+        return owners[selectedOwner] ?: owners.values.lastOrNull()
+    }
+
+    private fun resolveLivePageAnchor(
+        targetCandidates: List<TransitionTarget?>,
+        containerBounds: Rect,
+        sourcePageKey: Any,
+    ): ResolvedTargetAnchor? =
+        targetCandidates.filterNotNull().distinct().firstNotNullOfOrNull { target ->
+            getPageTarget(sourcePageKey, target)
+                ?.takeIf { isVisibleUsableCard(it, containerBounds) }
+                ?.let { ResolvedTargetAnchor(target = target, card = it) }
+        }
+
+    private fun isVisibleUsableCard(card: IllustCardBounds, containerBounds: Rect): Boolean {
+        val rect = card.rect
+        if (rect.width <= 0f || rect.height <= 0f || !hasUsableCardExpandGeometry(rect, containerBounds)) {
+            return false
+        }
+        if (containerBounds.width <= 0f || containerBounds.height <= 0f) return true
+        val visibleWidth = (minOf(rect.right, containerBounds.right) - maxOf(rect.left, containerBounds.left)).coerceAtLeast(0f)
+        val visibleHeight = (minOf(rect.bottom, containerBounds.bottom) - maxOf(rect.top, containerBounds.top)).coerceAtLeast(0f)
+        return visibleWidth / rect.width >= MIN_VISIBLE_RATIO && visibleHeight / rect.height >= MIN_VISIBLE_RATIO
+    }
+
+    private fun IllustCardBounds.detachedSnapshot(): IllustCardBounds = copy(
+        safeViewport = resolveSafeViewport(),
+        safeViewportProvider = null,
+    )
 
     /** 兼容插画专用调用：同步当前页面栈栈顶路由的插画作品 ID（非插画详情页传 null）。 */
     fun syncActiveRouteIllustId(routeIllustId: Long?) {
@@ -484,10 +628,26 @@ class SharedBoundsRegistry {
         bounds.remove(target)
         boundsByOwner.remove(target)
         selectedOwnerByTarget.remove(target)
+        boundsByPageOwner.values.forEach { it.remove(target) }
+        selectedPageOwnerByTarget.values.forEach { it.remove(target) }
     }
 
     /** 移除指定宿主在该目标下的几何登记；若该宿主曾是当前激活来源，则回退到剩余有效宿主。 */
-    fun removeTargetOwner(target: TransitionTarget, owner: Any) {
+    fun removeTargetOwner(target: TransitionTarget, owner: Any, pageKey: Any? = null) {
+        if (pageKey != null) {
+            val pageTargets = boundsByPageOwner[pageKey]
+            val pageOwners = pageTargets?.get(target)
+            pageOwners?.remove(owner)
+            if (pageOwners.isNullOrEmpty()) {
+                pageTargets?.remove(target)
+            } else if (selectedPageOwnerByTarget[pageKey]?.get(target) == owner) {
+                selectedPageOwnerByTarget[pageKey]?.remove(target)
+            }
+            if (pageTargets.isNullOrEmpty()) {
+                boundsByPageOwner.remove(pageKey)
+                selectedPageOwnerByTarget.remove(pageKey)
+            }
+        }
         val ownerMap = boundsByOwner[target] ?: return
         ownerMap.remove(owner)
         val wasSelected = selectedOwnerByTarget[target] == owner
@@ -516,6 +676,10 @@ class SharedBoundsRegistry {
         bounds.clear()
         boundsByOwner.clear()
         selectedOwnerByTarget.clear()
+        boundsByPageOwner.clear()
+        selectedPageOwnerByTarget.clear()
+        pageTransitionAnchors.clear()
+        activePageKey = null
         displayedTargetByOrigin.clear()
         _activeDetailTarget = null
         lastActiveDetailTarget = null

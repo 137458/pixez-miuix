@@ -84,6 +84,7 @@ import com.itos.coui.theme.CouiTheme
 import com.perol.pixez.shared.ui.coui.component.COUI_NAVIGATION_BAR_MIN_SDK
 import com.perol.pixez.shared.ui.navigation.Config
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
+import com.perol.pixez.shared.ui.navigation.animation.LocalTransitionPageCoordinates
 import com.perol.pixez.shared.ui.navigation.animation.SharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.TransitionTarget
 import com.perol.pixez.shared.ui.navigation.animation.containerTransitionBounds
@@ -302,6 +303,7 @@ private class CouiOfficialAccessoryAnchorHandle(
     val owner: Any,
     private val registry: SharedBoundsRegistry,
     private val systemSource: SystemIllustCardSource?,
+    private val page: com.perol.pixez.shared.ui.navigation.animation.TransitionPageCoordinates?,
 ) {
     var coordinates: LayoutCoordinates? = null
 
@@ -323,7 +325,12 @@ private class CouiOfficialAccessoryAnchorHandle(
         activateOwner: Boolean,
     ) {
         if (!visible || target == null) return
-        val rect = coords?.unclippedWindowRect() ?: return
+        val sourceCoordinates = coords ?: return
+        val rect = if (page == null) {
+            sourceCoordinates.unclippedWindowRect()
+        } else {
+            page.stationaryWindowRect(sourceCoordinates)
+        } ?: return
         registry.putTarget(
             target = target,
             rect = rect,
@@ -332,6 +339,7 @@ private class CouiOfficialAccessoryAnchorHandle(
             safeViewportProvider = null,
             owner = owner,
             activateOwner = activateOwner,
+            pageKey = page?.pageKey,
         )
     }
 }
@@ -356,6 +364,8 @@ private fun rememberCouiAccessoryAnchorHandle(
     visible: Boolean,
 ): CouiOfficialAccessoryAnchorHandle {
     val registry = LocalSharedBoundsRegistry.current
+    val page = LocalTransitionPageCoordinates.current
+    val pageCoordinatesReady = page?.coordinates != null
     val view = LocalView.current
     val density = LocalDensity.current
     val backgroundColorArgb = CouiTheme.colorScheme.surface.toArgb()
@@ -379,12 +389,13 @@ private fun rememberCouiAccessoryAnchorHandle(
         systemSource?.cornerRadiusPx = cornerRadiusPx
         systemSource?.backgroundColorArgb = backgroundColorArgb
     }
-    val handle = remember(target, registry, systemSource) {
+    val handle = remember(target, registry, systemSource, page?.pageKey, pageCoordinatesReady) {
         CouiOfficialAccessoryAnchorHandle(
             target = target,
             owner = Any(),
             registry = registry,
             systemSource = systemSource,
+            page = page,
         )
     }
     DisposableEffect(systemSource, visible) {
@@ -397,9 +408,9 @@ private fun rememberCouiAccessoryAnchorHandle(
             }
         }
     }
-    LaunchedEffect(visible, target, handle.owner) {
+    LaunchedEffect(visible, target, handle.owner, page?.pageKey) {
         if (!visible && target != null) {
-            registry.removeTargetOwner(target, handle.owner)
+            registry.removeTargetOwner(target, handle.owner, page?.pageKey)
         }
     }
     return handle

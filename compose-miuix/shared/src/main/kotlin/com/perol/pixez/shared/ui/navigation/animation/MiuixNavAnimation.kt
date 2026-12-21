@@ -48,16 +48,21 @@ fun <C : Any, T : Any> miuixSeekableStackAnimation(
     coverParallax: Boolean = true,
     isLightBackground: Boolean = false,
 ): StackAnimation<C, T> =
-    SeekableStackAnimation { child, _ ->
-        val rawTarget = (child.configuration as? Config)?.toTransitionTarget()
-        cardExpandFrame(
-            rawTarget = rawTarget,
-            containerGeometry = containerGeometry,
-            registry = registry,
-            coverParallax = coverParallax,
-            isLightBackground = isLightBackground,
-        )
-    }
+    SeekableStackAnimation(
+        onTransitionSettled = registry::onPageTransitionSettled,
+        frameFor = { child, frontChild ->
+            val rawTarget = (child.configuration as? Config)?.toTransitionTarget()
+            cardExpandFrame(
+                rawTarget = rawTarget,
+                containerGeometry = containerGeometry,
+                registry = registry,
+                coverParallax = coverParallax,
+                isLightBackground = isLightBackground,
+                pageKey = child.instance,
+                frontPageKey = frontChild.instance,
+            )
+        },
+    )
 
 /** 通用卡片收回预测性返回动画（支持插画详情与小说阅读器）。 */
 @OptIn(ExperimentalDecomposeApi::class)
@@ -70,12 +75,21 @@ fun miuixCardExpandPredictiveBackAnimatable(
     isLightBackground: Boolean = false,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     collapsedCardColor: Color = Color.Unspecified,
+    sourcePageKey: Any? = null,
+    closingPageKey: Any? = null,
 ): PredictiveBackAnimatable {
     val geometry = containerGeometry()
-    val anchor = registry.resolveTargetAnchor(
-        targetCandidates = listOf(registry.resolveEffectiveTarget(target), target),
-        containerBounds = geometry.bounds,
-    ) ?: run {
+    val candidates = listOf(registry.resolveEffectiveTarget(target), target)
+    val anchor = if (sourcePageKey != null && closingPageKey != null) {
+        registry.resolvePageAnchor(
+            targetCandidates = candidates,
+            containerBounds = geometry.bounds,
+            sourcePageKey = sourcePageKey,
+            closingPageKey = closingPageKey,
+        )
+    } else {
+        registry.resolveTargetAnchor(candidates, geometry.bounds)
+    } ?: run {
         registry.updateTargetTransitionState(null, 0f)
         return miuixSlidePredictiveBackAnimatable(
             initialBackEvent = initialBackEvent,

@@ -229,15 +229,17 @@ private fun Modifier.transitionTargetBounds(
         Modifier
     }
 
-    val owner = remember(registry, kind, id, view) { Any() }
-    DisposableEffect(registry, kind, id, owner) {
+    val page = LocalTransitionPageCoordinates.current
+    val hasPageCoordinates = page?.coordinates != null
+    val owner = remember(registry, kind, id, view, page?.pageKey) { Any() }
+    DisposableEffect(registry, kind, id, owner, page?.pageKey) {
         val target = id?.takeIf { it > 0L }?.let { TransitionTarget(kind, it) }
         onDispose {
-            target?.let { registry.removeTargetOwner(it, owner) }
+            target?.let { registry.removeTargetOwner(it, owner, page?.pageKey) }
         }
     }
 
-    val registryModifier = remember(registry, kind, id, view, owner) {
+    val registryModifier = remember(registry, kind, id, view, owner, page, hasPageCoordinates) {
         var latestCoordinates: LayoutCoordinates? = null
         val safeViewportProvider: () -> Rect? = {
             if (currentRespectSafeViewport) {
@@ -253,7 +255,11 @@ private fun Modifier.transitionTargetBounds(
             .onGloballyPositioned { coordinates ->
                 latestCoordinates = coordinates
                 val resolvedId = currentId
-                val rect = coordinates.unclippedWindowRect()
+                val rect = if (page == null) {
+                    coordinates.unclippedWindowRect()
+                } else {
+                    page.stationaryWindowRect(coordinates)
+                }
                 if (resolvedId != null && resolvedId > 0 && rect != null) {
                     registry.putTarget(
                         target = TransitionTarget(kind, resolvedId),
@@ -263,6 +269,7 @@ private fun Modifier.transitionTargetBounds(
                         safeViewportProvider = if (currentRespectSafeViewport) safeViewportProvider else null,
                         owner = owner,
                         activateOwner = false,
+                        pageKey = page?.pageKey,
                     )
                 }
             }
@@ -271,7 +278,13 @@ private fun Modifier.transitionTargetBounds(
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val coords = latestCoordinates
                     val resolvedId = currentId
-                    val rect = coords?.unclippedWindowRect()
+                    val rect = if (coords == null) {
+                        null
+                    } else if (page == null) {
+                        coords.unclippedWindowRect()
+                    } else {
+                        page.stationaryWindowRect(coords)
+                    }
                     if (resolvedId != null && resolvedId > 0 && rect != null) {
                         registry.putTarget(
                             target = TransitionTarget(kind, resolvedId),
@@ -281,6 +294,7 @@ private fun Modifier.transitionTargetBounds(
                             safeViewportProvider = if (currentRespectSafeViewport) safeViewportProvider else null,
                             owner = owner,
                             activateOwner = true,
+                            pageKey = page?.pageKey,
                         )
                     }
                 }

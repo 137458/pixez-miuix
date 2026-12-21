@@ -61,6 +61,7 @@ private class TransitionJobRef {
  */
 @ExperimentalDecomposeApi
 internal class SeekableStackAnimation<C : Any, T : Any>(
+    private val onTransitionSettled: (fromPageKey: Any, toPageKey: Any) -> Unit = { _, _ -> },
     private val frameFor: (child: Child.Created<C, T>, frontChild: Child.Created<C, T>) -> MiuixTransitionFrame,
 ) : StackAnimation<C, T> {
 
@@ -102,8 +103,12 @@ internal class SeekableStackAnimation<C : Any, T : Any>(
             // 稳态层必须复用转场层里已有的同 key child 实例（原因同上）；转场层没有对应层时
             // （Defer 消费等场景）才落回 targetStack.active。
             val activeChild = alignedLayers.lastOrNull { it.child.key == targetStack.active.key }?.child ?: targetStack.active
+            val fromPageKey = alignedLayers.lastOrNull {
+                it.direction == Direction.EXIT_FRONT || it.direction == Direction.EXIT_BACK
+            }?.child?.instance ?: stableStack.active.instance
             layers = listOf(StackLayer(activeChild, Direction.ENTER_FRONT))
             stableStack = targetStack
+            onTransitionSettled(fromPageKey, activeChild.instance)
             val pending = pendingStack ?: return
             pendingStack = null
             lastSeenStack = pending

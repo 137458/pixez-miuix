@@ -91,6 +91,8 @@ internal fun cardExpandFrame(
     registry: SharedBoundsRegistry? = null,
     coverParallax: Boolean = true,
     isLightBackground: Boolean = false,
+    pageKey: Any? = null,
+    frontPageKey: Any? = null,
 ): MiuixTransitionFrame = { factorProvider, direction, content ->
     val layoutDirection = LocalLayoutDirection.current
     val geometry = containerGeometry()
@@ -100,7 +102,17 @@ internal fun cardExpandFrame(
     }
     val layerModifier: Modifier
     val candidates = registry?.resolveTransitionTargetCandidates(rawTarget, direction) ?: listOf(rawTarget)
-    val anchor = registry?.resolveTargetAnchor(candidates, containerBounds)
+    val anchor = if (registry != null && pageKey != null && frontPageKey != null) {
+        registry.resolveTransitionPageAnchor(
+            targetCandidates = candidates,
+            containerBounds = containerBounds,
+            pageKey = pageKey,
+            frontPageKey = frontPageKey,
+            direction = direction,
+        )
+    } else {
+        registry?.resolveTargetAnchor(candidates, containerBounds)
+    }
     val activeSourceBounds = anchor?.card?.rect
         ?: sourceBounds?.takeIf { hasUsableCardExpandGeometry(it, containerBounds) }
     val activeCornerRadiusDp = anchor?.card?.cornerRadiusDp ?: cardCornerRadiusDp

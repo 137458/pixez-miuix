@@ -502,11 +502,11 @@ class SharedBoundsRegistryTest {
         val source = StateSourceReader.readUi("navigation/animation/IllustTransitionBounds.kt")
 
         assertTrue(
-            source.contains("DisposableEffect(registry, kind, id, owner)"),
+            source.contains("DisposableEffect(registry, kind, id, owner, page?.pageKey)"),
             "the target owner must be tied to the modifier composition lifecycle",
         )
         assertTrue(
-            source.contains("registry.removeTargetOwner(it, owner)"),
+            source.contains("registry.removeTargetOwner(it, owner, page?.pageKey)"),
             "disposing the modifier must remove its target geometry",
         )
     }
