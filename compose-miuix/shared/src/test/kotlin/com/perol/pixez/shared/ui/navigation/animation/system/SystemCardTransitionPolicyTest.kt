@@ -58,6 +58,27 @@ class SystemCardTransitionPolicyTest {
     }
 
     @Test
+    fun `标准协议来源失效时优先使用设备支持的淡出`() {
+        val plan = resolveOfficialCardReturnPlan(
+            metadata = "int|VIEW_ANIM_DEFAULT,VIEW_ANIM_FOLLOW_SYSTEM,VIEW_ANIM_FADE_OUT",
+            oplusSdkWindow = false,
+            preparingToFinish = true,
+            motionEnabled = true,
+            sourceAvailable = false,
+        )
+        assertEquals(ViewAnimationType.VIEW_ANIM_FADE_OUT, plan?.backAnimType)
+        assertEquals(false, plan?.useSourceBounds)
+        assertEquals(
+            ViewAnimationType.VIEW_ANIM_FOLLOW_SYSTEM,
+            resolveOfficialReturnAnimType(
+                metadata = "int|VIEW_ANIM_DEFAULT,VIEW_ANIM_FOLLOW_SYSTEM",
+                motionEnabled = true,
+                sourceAvailable = false,
+            ),
+        )
+    }
+
+    @Test
     fun `resolveOfficialCardReturnPlan 仅在准备关闭时提交返回计划`() {
         assertNull(
             resolveOfficialCardReturnPlan(

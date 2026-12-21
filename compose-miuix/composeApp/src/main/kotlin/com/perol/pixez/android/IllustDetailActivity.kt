@@ -3,7 +3,9 @@ package com.perol.pixez.android
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.arkivanov.decompose.defaultComponentContext
@@ -34,17 +36,35 @@ open class IllustDetailActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         dependencies = PixEzApplication.dependencies
+        val sessionToken = intent.getStringExtra(SystemIllustCardTransition.EXTRA_SESSION)
         rootComponent = RootComponent(
             componentContext = defaultComponentContext(),
             settingsRepository = dependencies.settingsRepository,
             initialConfig = initialConfig,
-            onExitRoot = { finish() },
+            onExitRoot = { finishAfterTransition() },
         )
         attachIllustWindowInterceptor(this, rootComponent, dependencies.settingsRepository)
         applyWindowDisplayMode(this, dependencies.settingsRepository)
         observeWindowDisplayModeChanges(this, dependencies.settingsRepository)
 
-        val sessionToken = intent.getStringExtra(SystemIllustCardTransition.EXTRA_SESSION)
+        if (sessionToken != null) {
+            onBackPressedDispatcher.addCallback(
+                this,
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackStarted(backEvent: BackEventCompat) {
+                        SystemIllustCardTransition.refreshReturn(
+                            activity = this@IllustDetailActivity,
+                            reason = "back_started",
+                            preparingToFinish = true,
+                        )
+                    }
+
+                    override fun handleOnBackPressed() {
+                        finishAfterTransition()
+                    }
+                },
+            )
+        }
         setContent {
             PixEzApp(
                 dependencies = dependencies,

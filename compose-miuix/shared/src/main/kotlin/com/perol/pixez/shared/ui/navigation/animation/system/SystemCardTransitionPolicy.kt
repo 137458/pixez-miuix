@@ -96,7 +96,7 @@ internal fun supportsOfficialBackType(metadata: String?, type: String): Boolean 
     return declared.isEmpty() || type in declared
 }
 
-/** 来源失效后只选择不依赖卡片落点的退场；未声明可用类型时保留设备策略。 */
+/** 来源失效后优先选择不依赖落点的淡出，避免交给系统默认侧滑。 */
 internal fun resolveOfficialReturnAnimType(
     metadata: String?,
     motionEnabled: Boolean,
@@ -105,9 +105,9 @@ internal fun resolveOfficialReturnAnimType(
     val preferredTypes = when {
         !motionEnabled -> listOf("VIEW_ANIM_NONE", "VIEW_ANIM_FOLLOW_SYSTEM")
         !sourceAvailable -> listOf(
-            "VIEW_ANIM_FOLLOW_SYSTEM",
             "VIEW_ANIM_FADE_OUT",
             "VIEW_ANIM_EXPLODE_OUT",
+            "VIEW_ANIM_FOLLOW_SYSTEM",
             "VIEW_ANIM_NONE",
         )
         else -> listOf("VIEW_ANIM_DEFAULT")
