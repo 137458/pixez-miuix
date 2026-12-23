@@ -41,6 +41,7 @@ import com.perol.pixez.shared.ui.LocalSearchRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
+import com.perol.pixez.shared.ui.coui.component.CouiActionChip
 import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.CouiFilterChip
 import com.perol.pixez.shared.ui.coui.component.CouiIllustGrid
@@ -320,9 +321,8 @@ private fun CouiSearchChipsHeader(
             overscrollEffect = rememberCouiOverscrollEffect(),
         ) {
             item(key = "sauceNao") {
-                CouiAssistChip(
+                CouiActionChip(
                     text = strings.menuSauceNao,
-                    selected = false,
                     onClick = onSauceNaoClick,
                 )
             }

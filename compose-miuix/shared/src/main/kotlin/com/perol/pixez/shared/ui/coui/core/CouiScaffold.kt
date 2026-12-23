@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -69,6 +70,7 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.icon.Icon
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Scaffold
+import com.itos.coui.layout.rememberCouiImeInsets
 import com.itos.coui.scroll.couiVerticalScroll
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.search.CouiSearchBarState
@@ -706,7 +708,8 @@ internal fun CouiSearchScaffold(
         Scaffold(
             modifier = modifier
                 .fillMaxSize()
-                .imePadding()
+                .background(CouiTheme.colorScheme.background)
+                .windowInsetsPadding(rememberCouiImeInsets())
                 .nestedScroll(behavior.nestedScrollConnection),
             topBar = {
                 Box(modifier = Modifier.fillMaxWidth().transitionTopBarOccluder()) {

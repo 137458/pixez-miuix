@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -48,6 +55,7 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.CouiCard
 import com.perol.pixez.shared.ui.coui.component.CouiSegmentedTabs
+import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
@@ -70,6 +78,8 @@ internal fun CouiSearchFilterSheet(
 ) {
     val strings = LocalStrings.current
     val scheme = CouiTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val targetOptions: List<Pair<String, String>> = listOf(
         strings.searchTargetPartialTag to "partial_match_for_tags",
         strings.searchTargetExactTag to "exact_match_for_tags",
@@ -109,6 +119,7 @@ internal fun CouiSearchFilterSheet(
 
     BottomSheet(
         visible = visible,
+        placement = couiDialogPlacement(),
         nestedScrollEnabled = true,
         titleContent = {
             Text(
@@ -231,6 +242,10 @@ internal fun CouiSearchFilterSheet(
                         value = draftState.startDate,
                         placeholder = strings.searchDateRangeStart,
                         onValueChange = { draftState = draftState.copy(startDate = it) },
+                        imeAction = ImeAction.Next,
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                     Text(
@@ -243,6 +258,13 @@ internal fun CouiSearchFilterSheet(
                         value = draftState.endDate,
                         placeholder = strings.searchDateRangeEnd,
                         onValueChange = { draftState = draftState.copy(endDate = it) },
+                        imeAction = ImeAction.Done,
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            },
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -282,6 +304,7 @@ internal fun CouiSauceNaoSheet(
     val strings = LocalStrings.current
     BottomSheet(
         visible = visible,
+        placement = couiDialogPlacement(),
         scrollableContent = false,
         nestedScrollEnabled = true,
         titleContent = {
@@ -430,6 +453,8 @@ private fun CouiDateField(
     value: String,
     placeholder: String,
     onValueChange: (String) -> Unit,
+    imeAction: ImeAction,
+    keyboardActions: KeyboardActions,
     modifier: Modifier = Modifier,
 ) {
     CouiTextInput(
@@ -438,6 +463,11 @@ private fun CouiDateField(
         placeholder = placeholder,
         modifier = modifier.fillMaxWidth(),
         containerColor = CouiTheme.colorScheme.surface,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii,
+            imeAction = imeAction,
+        ),
+        keyboardActions = keyboardActions,
     )
 }
 

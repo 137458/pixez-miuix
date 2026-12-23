@@ -17,7 +17,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
+import com.perol.pixez.shared.ui.coui.component.CouiActionChip
 import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.perol.pixez.shared.ui.coui.core.CouiItemTitle
 import com.perol.pixez.shared.ui.coui.core.CouiSettingsScaffold
@@ -118,9 +118,8 @@ internal fun CouiCopyTextSettingScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     placeholderChips.forEach { (label, text) ->
-                        CouiAssistChip(
+                        CouiActionChip(
                             text = label,
-                            selected = false,
                             onClick = {
                                 textFieldValue = insertTextAtSelection(textFieldValue, text)
                             },

@@ -7,6 +7,41 @@ import kotlin.test.assertTrue
 class CouiAssistChipAccessibilityTest {
 
     @Test
+    fun `action capsules preserve parent scrolling and search sheets use responsive placement`() {
+        val chipSource = locateSharedSourceFile("ui/coui/component/CouiChip.kt").readText()
+        val copyTextSource = locateSharedSourceFile("ui/coui/page/CouiCopyTextSettingScreen.kt").readText()
+        val downloadSource = locateSharedSourceFile("ui/coui/page/CouiDownloadSettingScreen.kt").readText()
+        val searchSource = locateSharedSourceFile("ui/coui/page/CouiSearchScreen.kt").readText()
+        val dialogsSource = locateSharedSourceFile("ui/coui/page/CouiSearchDialogs.kt").readText()
+
+        assertTrue(
+            chipSource.contains("import com.itos.coui.chip.CouiChipDefaults") &&
+                chipSource.contains("internal fun CouiActionChip(") &&
+                chipSource.substringAfter("internal fun CouiActionChip(")
+                    .substringBefore("internal fun CouiAssistChip(")
+                    .let { actionChip ->
+                        !actionChip.contains("Chip(") &&
+                            actionChip.contains("clickable(") &&
+                            actionChip.contains("role = Role.Button") &&
+                            actionChip.contains("CouiChipDefaults.colors()") &&
+                            actionChip.contains("widthIn(min = 52.dp, max = 300.dp)") &&
+                            actionChip.contains("heightIn(min = 48.dp)")
+                    },
+            "滚动容器内的动作胶囊须保留父滚动、按钮语义、官方色彩与 48dp 触控高度",
+        )
+        assertTrue(
+            copyTextSource.contains("CouiActionChip(") &&
+                downloadSource.contains("CouiActionChip(") &&
+                searchSource.contains("CouiActionChip("),
+            "模板占位符和 SauceNAO 入口都是动作，应使用官方按钮型胶囊",
+        )
+        assertTrue(
+            Regex("BottomSheet\\([\\s\\S]*?placement = couiDialogPlacement\\(\\)").findAll(dialogsSource).count() == 2,
+            "搜索筛选和 SauceNAO 抽屉都应按窗口宽度选择官方 BottomSheet 落位",
+        )
+    }
+
+    @Test
     fun `assist chip exposes selected state and a 48dp minimum touch target`() {
         val source = locateSharedSourceFile("ui/coui/component/CouiChip.kt").readText()
 

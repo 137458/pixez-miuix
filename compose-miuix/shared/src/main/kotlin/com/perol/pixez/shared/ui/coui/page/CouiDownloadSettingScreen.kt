@@ -29,6 +29,7 @@ import com.perol.pixez.shared.platform.SettingsSafTreeUriStore
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
+import com.perol.pixez.shared.ui.coui.component.CouiActionChip
 import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
@@ -404,9 +405,8 @@ private fun CouiSaveFormatDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             chips.forEach { (label, text) ->
-                CouiAssistChip(
+                CouiActionChip(
                     text = label,
-                    selected = false,
                     onClick = { fieldValue = insertTextAtSelection(fieldValue, text) },
                 )
             }
