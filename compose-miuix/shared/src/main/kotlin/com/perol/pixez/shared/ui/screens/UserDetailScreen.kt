@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,7 +41,6 @@ import com.perol.pixez.shared.data.repository.UserRepository
 import com.perol.pixez.shared.platform.IllustClipboard
 import com.perol.pixez.shared.platform.IllustShare
 import com.perol.pixez.shared.ui.AppConstants
-import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalBookmarkRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -115,7 +115,6 @@ fun UserDetailScreen(
     val bookmarkRepository = LocalBookmarkRepository.current
     val banRepository = LocalBanRepository.current
     val settingsRepository = LocalSettingsRepository.current
-    val accountRepository = LocalAccountRepository.current
     // 重试计数，作为 produceState 的 key 触发用户资料重新加载。
     var retryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
     val strings = LocalStrings.current
@@ -123,30 +122,26 @@ fun UserDetailScreen(
     val accountSession = rememberAccountSession()
     val currentAccount = accountSession.user
     val sessionIdentity = UserDetailSessionIdentity(currentAccount?.userId, accountSession.isLoggedIn)
-    val isCurrentUser = remember(currentAccount, userId) {
-        val currentId = currentAccount?.userId?.toLongOrNull()
-        currentId != null && currentId == userId
-    }
+    val isCurrentUser = accountSession.isLoggedIn == true && currentAccount?.userId?.toLongOrNull() == userId
+    var isManualRefreshing by remember(userId, sessionIdentity) { mutableStateOf(false) }
 
     // 用户资料加载失败时整页进入错误态；成功后再展示 Tab 内容。
     // 个人收藏页返回空白修复：初值取保留状态里的最近资料，栈换层重建组合后首帧即渲染内容，
     // 出栈收回动画的落点因此不会落到加载占位上。
-    val detailState = produceState<Result<UserDetail>?>(
-        initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
-        userId,
-        repository,
-        retryCount,
-        sessionIdentity,
-    ) {
-        // 当前处于 produceState 挂起上下文，需要调用挂起函数，使用 suspendRunCatchingNonCancel 捕获异常并保留取消语义。
-        val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
-        val cached = pageState.userDetailFor(sessionIdentity)
-        if (loaded.isSuccess) {
+    // produceState 的参数仅重启加载任务；会话变化时结果容器也必须重建。
+    val detailState = key(userId, sessionIdentity) {
+        produceState<Result<UserDetail>?>(
+            initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
+            userId,
+            repository,
+            retryCount,
+            sessionIdentity,
+        ) {
+            if (sessionIdentity.isLoggedIn == null) return@produceState
+            val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
             loaded.getOrNull()?.let { pageState.cacheUserDetail(sessionIdentity, it) }
-            value = loaded
-        } else {
-            // 重建后回源失败时沿用已展示过的资料，避免整页退回错误态。
-            value = cached?.let { Result.success(it) } ?: loaded
+            value = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) } ?: loaded
+            isManualRefreshing = false
         }
     }
 
@@ -156,25 +151,18 @@ fun UserDetailScreen(
         mutableStateOf(userDetail?.user?.isFollowed ?: false)
     }
     // 进行中标志使用 remember 而非 rememberSaveable：进程恢复后协程不会恢复，避免关注按钮被永久禁用。
-    var isFollowLoading by remember { mutableStateOf(false) }
-    var followError by rememberSaveable { mutableStateOf<String?>(null) }
+    var isFollowLoading by remember(sessionIdentity) { mutableStateOf(false) }
+    var followError by remember(sessionIdentity) { mutableStateOf<String?>(null) }
     val toastSink = LocalToastSink.current
-    var isManualRefreshing by rememberSaveable { mutableStateOf(false) }
     val clipboard = remember { IllustClipboard() }
     val share = remember { IllustShare() }
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = key(userId, sessionIdentity) { rememberCoroutineScope() }
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
 
     val triggerManualRefresh: () -> Unit = {
         isManualRefreshing = true
         retryCount++
-    }
-
-    LaunchedEffect(result) {
-        if (result != null) {
-            isManualRefreshing = false
-        }
     }
 
     // 「更多操作」下拉菜单项：相关画师 / 用户小说 / 复制信息 / 复制链接 / 分享链接。

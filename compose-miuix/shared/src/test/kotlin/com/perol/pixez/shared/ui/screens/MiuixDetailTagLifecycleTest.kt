@@ -8,6 +8,15 @@ import kotlin.test.assertTrue
 class MiuixDetailTagLifecycleTest {
 
     @Test
+    fun `关闭动画期间重开相同标签列表也不能继承上次的勾选`() {
+        val dialog = locateSharedSourceFile("ui/screens/BookTagSelectDialog.kt").readText()
+        assertTrue(
+            Regex("""LaunchedEffect\(show\)\s*\{\s*if \(show\) selected = emptySet""").containsMatchIn(dialog),
+            "重开弹窗必须清空选择，不能依赖延迟清理标签列表触发重置",
+        )
+    }
+
+    @Test
     fun `tag action sheet remains composed while its exit transition runs`() {
         val source = locateSharedSourceFile("ui/screens/IllustDetailInfoSection.kt").readText()
 

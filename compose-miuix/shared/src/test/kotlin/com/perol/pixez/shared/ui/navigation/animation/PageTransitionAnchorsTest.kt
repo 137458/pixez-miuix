@@ -122,6 +122,36 @@ class PageTransitionAnchorsTest {
         assertNull(returnAnchor())
     }
 
+    @Test
+    fun `reopening the same route without a source after gesture pop cannot reuse the previous snapshot`() {
+        openFromList()
+        registry.removeTargetOwner(target, sourceOwner, pageKey = listPage)
+        registry.syncStackPages(listPage, emptyList(), container, activeTarget = null)
+
+        syncDetail()
+
+        assertNull(returnAnchor())
+    }
+
+    @Test
+    fun `replacing the stack discards anchors whose source and detail both disappeared`() {
+        openFromList()
+        registry.syncStackPages(otherPage, emptyList(), container, activeTarget = null)
+
+        assertNull(returnAnchor())
+    }
+
+    @Test
+    fun `nested detail keeps its parent anchor until the parent also leaves`() {
+        openFromList()
+        registerCard(detailPage, otherRect, activateOwner = true)
+        registry.syncStackPages(otherPage, listOf(listPage, detailPage), container, activeTarget = target)
+        syncDetail()
+        registry.onPageTransitionSettled(otherPage, detailPage)
+
+        assertEquals(openingRect, returnAnchor()?.card?.rect)
+    }
+
     private fun openFromList() {
         registry.syncStackPages(listPage, emptyList(), container, activeTarget = null)
         registerCard(listPage, openingRect, sourceOwner, activateOwner = true)

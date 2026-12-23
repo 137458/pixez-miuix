@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,9 @@ internal fun MiuixBookTagSelectDialog(
 ) {
     val strings = LocalStrings.current
     var selected by remember(tags) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(show) {
+        if (show) selected = emptySet()
+    }
 
     GlassDialog(
         show = show,

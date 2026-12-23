@@ -37,6 +37,27 @@ class DeepLinkParserTest {
     }
 
     @Test
+    fun `回调链接位于分享文本开头时授权码不包含后续文案`() {
+        assertEquals(
+            ParsedDeepLink.OAuthLogin("first+code"),
+            DeepLinkParser.parse("pixez://account?code=first%2Bcode 请返回应用"),
+        )
+    }
+
+    @Test
+    fun `混排文本与独立链接只识别回调路径本身的查询参数`() {
+        val callback = "https://www.pixiv.net/users/auth/pixiv/callback"
+        for (url in listOf("$callback/help?code=123", "$callback#section?code=123", "pixez://account.help?code=123")) {
+            assertNull(DeepLinkParser.parse(url), url)
+            assertNull(DeepLinkParser.parse("分享 $url 结束"), url)
+        }
+        assertEquals(
+            ParsedDeepLink.OAuthLogin("valid"),
+            DeepLinkParser.parse("分享 $callback?code=valid#section?code=other 结束"),
+        )
+    }
+
+    @Test
     fun `混排文本中的 OAuth code 必须来自可信回调链接本身`() {
         assertNull(
             DeepLinkParser.parse(

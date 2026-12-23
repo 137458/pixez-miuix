@@ -16,6 +16,7 @@ import com.perol.pixez.android.MainActivity
 import com.perol.pixez.shared.AppDependencies
 import com.perol.pixez.shared.data.repository.WidgetRepository
 import com.perol.pixez.shared.network.TrustedUrlPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,51 +64,49 @@ class PixEzAppWidgetProvider : AppWidgetProvider() {
                     "AppDependencies 尚未初始化，无法刷新小组件"
                 }
                 val settings = app.settingsRepository
-                val widgetRepository = widgetRepository
-                val targetType = settings.widgetIllustType.ifBlank { "recom" }
-                val cached = widgetRepository.getOrFetchWidgetIllust(targetType)
+                val views = widgetRepository.prepareWidgetUpdate { cached ->
+                    val illustId = cached?.illust_id ?: 0L
+                    val title = cached?.title ?: "PixEz"
+                    val author = cached?.user_name ?: "Pixiv"
+                    val rawPreviewUrl = cached?.large_url?.ifBlank { cached.picture_url } ?: cached?.picture_url.orEmpty()
 
-                val illustId = cached?.illust_id ?: 0L
-                val title = cached?.title ?: "PixEz"
-                val author = cached?.user_name ?: "Pixiv"
-                val rawPreviewUrl = cached?.large_url?.ifBlank { cached.picture_url } ?: cached?.picture_url.orEmpty()
+                    val views = RemoteViews(context.packageName, R.layout.widget_illust)
+                    views.setTextViewText(R.id.widget_title, title)
+                    views.setTextViewText(R.id.widget_author, author)
 
-                val views = RemoteViews(context.packageName, R.layout.widget_illust)
-                views.setTextViewText(R.id.widget_title, title)
-                views.setTextViewText(R.id.widget_author, author)
-
-                // 点击跳转 Intent
-                val intent = Intent(context, MainActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    if (illustId > 0) {
-                        data = Uri.parse("pixez://illust/$illustId")
+                    // 点击跳转 Intent
+                    val intent = Intent(context, MainActivity::class.java).apply {
+                        action = Intent.ACTION_VIEW
+                        if (illustId > 0) {
+                            data = Uri.parse("pixez://illust/$illustId")
+                        }
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     }
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    appWidgetId,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                    val pendingIntent = PendingIntent.getActivity(
+                        context,
+                        appWidgetId,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-                // 计算实际图源 CDN 并下载 Bitmap
-                if (rawPreviewUrl.isNotBlank()) {
-                    val effectivePictureSource = settings.widgetPictureSource.ifBlank { settings.pictureSource }
-                    val transformedUrl = if (effectivePictureSource.isNotBlank() && effectivePictureSource != "i.pximg.net") {
-                        rawPreviewUrl.replace("://i.pximg.net", "://$effectivePictureSource")
-                    } else {
-                        rawPreviewUrl
-                    }
-
-                    val bitmap = downloadBitmapWithFallback(transformedUrl, rawPreviewUrl, effectivePictureSource)
-                    if (bitmap != null) {
-                        views.setImageViewBitmap(R.id.widget_image, bitmap)
-                    }
-                }
+                    val bitmap = if (rawPreviewUrl.isNotBlank()) {
+                        val effectivePictureSource = settings.widgetPictureSource.ifBlank { settings.pictureSource }
+                        val transformedUrl = if (effectivePictureSource.isNotBlank() && effectivePictureSource != "i.pximg.net") {
+                            rawPreviewUrl.replace("://i.pximg.net", "://$effectivePictureSource")
+                        } else {
+                            rawPreviewUrl
+                        }
+                        downloadBitmapWithFallback(transformedUrl, rawPreviewUrl, effectivePictureSource)
+                    } else null
+                    // 桌面可能复用上次的布局，缺图时也要清除旧位图。
+                    views.setImageViewBitmap(R.id.widget_image, bitmap)
+                    views
+                } ?: return@launch
 
                 appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PixEzAppWidgetProvider", "Failed to update app widget $appWidgetId", e)
             }

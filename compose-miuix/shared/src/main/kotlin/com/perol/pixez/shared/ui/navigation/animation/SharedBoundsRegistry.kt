@@ -328,14 +328,21 @@ class SharedBoundsRegistry {
     ) {
         val previousPageKey = this.activePageKey
         if (previousPageKey != null && previousPageKey != activePageKey) {
-            if (activeTarget != null) {
-                val sourcePageKey = backStackPageKeys.lastOrNull { it == previousPageKey }
-                val sourceCard = sourcePageKey?.let { getPageTarget(it, activeTarget) }
-                if (sourcePageKey != null && sourceCard != null &&
+            // 手势返回和整栈替换可能不经过普通动画的收尾。只额外保留正在退回来源页的那一层。
+            val pushing = backStackPageKeys.lastOrNull() == previousPageKey
+            pageTransitionAnchors.entries.removeAll { (page, anchor) ->
+                val inStack = (page in backStackPageKeys || (page == activePageKey && !pushing)) &&
+                    anchor.sourcePageKey in backStackPageKeys
+                val closing = page == previousPageKey && anchor.sourcePageKey == activePageKey
+                !inStack && !closing
+            }
+            if (pushing && activeTarget != null) {
+                val sourceCard = getPageTarget(previousPageKey, activeTarget)
+                if (sourceCard != null &&
                     hasUsableCardExpandGeometry(sourceCard.rect, containerBounds)
                 ) {
                     pageTransitionAnchors[activePageKey] = PageTransitionAnchor(
-                        sourcePageKey = sourcePageKey,
+                        sourcePageKey = previousPageKey,
                         target = activeTarget,
                         card = sourceCard.detachedSnapshot(),
                         containerBounds = containerBounds,
@@ -638,10 +645,11 @@ class SharedBoundsRegistry {
             val pageTargets = boundsByPageOwner[pageKey]
             val pageOwners = pageTargets?.get(target)
             pageOwners?.remove(owner)
+            if (selectedPageOwnerByTarget[pageKey]?.get(target) == owner) {
+                selectedPageOwnerByTarget[pageKey]?.remove(target)
+            }
             if (pageOwners.isNullOrEmpty()) {
                 pageTargets?.remove(target)
-            } else if (selectedPageOwnerByTarget[pageKey]?.get(target) == owner) {
-                selectedPageOwnerByTarget[pageKey]?.remove(target)
             }
             if (pageTargets.isNullOrEmpty()) {
                 boundsByPageOwner.remove(pageKey)

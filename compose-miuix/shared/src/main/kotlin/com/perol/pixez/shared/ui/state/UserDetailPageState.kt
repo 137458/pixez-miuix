@@ -28,6 +28,14 @@ class UserDetailPageState {
 
     /** 将最近一次成功读取的资料与产生它的账号会话绑定。 */
     fun cacheUserDetail(sessionIdentity: UserDetailSessionIdentity, detail: UserDetail) {
+        if (userDetailSessionIdentity != sessionIdentity) {
+            works = null
+            publicBookmarks = null
+            privateBookmarks = null
+            worksScroll = GridScrollPosition.Zero
+            bookmarksScroll = GridScrollPosition.Zero
+            headerCollapseOffsetPx = 0f
+        }
         userDetail = detail
         userDetailSessionIdentity = sessionIdentity
     }

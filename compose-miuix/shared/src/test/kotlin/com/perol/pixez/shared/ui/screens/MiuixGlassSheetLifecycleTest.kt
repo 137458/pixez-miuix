@@ -8,6 +8,15 @@ import kotlin.test.assertTrue
 class MiuixGlassSheetLifecycleTest {
 
     @Test
+    fun `重新打开筛选时应丢弃上次取消的草稿`() {
+        val sheet = locateSharedSourceFile("ui/screens/SearchFilterSection.kt").readText()
+        assertTrue(
+            Regex("""LaunchedEffect\(show\)\s*\{\s*if \(show\) draftState = filterState""").containsMatchIn(sheet),
+            "每次打开都须从已应用的筛选条件初始化，关闭动画期间保留草稿",
+        )
+    }
+
+    @Test
     fun `search glass sheets stay composed and receive their visible state`() {
         val searchScreen = locateSharedSourceFile("ui/screens/SearchScreen.kt").readText()
         val filterSheet = locateSharedSourceFile("ui/screens/SearchFilterSection.kt").readText()

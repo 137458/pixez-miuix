@@ -19,7 +19,11 @@ import kotlinx.coroutines.launch
 internal suspend fun observeAccountSessionChanges(events: Flow<Unit>, refresh: suspend () -> Unit) = coroutineScope {
     val pendingRefreshes = Channel<Unit>(Channel.CONFLATED)
     val eventCollector = launch(start = CoroutineStart.UNDISPATCHED) {
-        events.collect { pendingRefreshes.trySend(Unit) }
+        try {
+            events.collect { pendingRefreshes.trySend(Unit) }
+        } finally {
+            pendingRefreshes.close()
+        }
     }
 
     try {
@@ -29,7 +33,6 @@ internal suspend fun observeAccountSessionChanges(events: Flow<Unit>, refresh: s
         }
     } finally {
         eventCollector.cancel()
-        pendingRefreshes.close()
     }
 }
 

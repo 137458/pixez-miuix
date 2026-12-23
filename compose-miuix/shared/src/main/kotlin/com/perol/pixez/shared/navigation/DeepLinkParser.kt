@@ -4,7 +4,6 @@ import com.perol.pixez.shared.network.PixivHosts
 import com.perol.pixez.shared.network.PixivOAuthDefaults
 import com.perol.pixez.shared.ui.navigation.RootComponent
 import io.ktor.http.Url
-import io.ktor.http.decodeURLQueryComponent
 
 /**
  * 跨平台统一 DeepLink / URL / 剪贴板文本解析结果。
@@ -26,10 +25,7 @@ object DeepLinkParser {
     private val ILLUST_REGEX = Regex("""(?:artworks/|illust_id=)(\d+)""", RegexOption.IGNORE_CASE)
     private val USER_REGEX = Regex("""(?:users/|member\.php\?id=)(\d+)""", RegexOption.IGNORE_CASE)
     private val TRUSTED_OAUTH_LINK_REGEX = Regex(
-        """(?i)(?:^|\s)(?:(?:pixez|pixiv)://(?:account|oauth)\b|https://(?:app-api\.|www\.)?pixiv\.net/(?:web/v1/)?users/auth/pixiv/callback(?=[/?#\s]|$))""",
-    )
-    private val TRUSTED_OAUTH_CODE_REGEX = Regex(
-        """(?i)(?:^|\s)(?:(?:pixez|pixiv)://(?:account|oauth)\b|https://(?:app-api\.|www\.)?pixiv\.net/(?:web/v1/)?users/auth/pixiv/callback(?=[/?#\s]|$))[^\s]*[?&]code=([^&#\s]+)""",
+        """(?i)(?:^|\s)((?:(?:pixez|pixiv)://(?:account|oauth)|https://(?:app-api\.|www\.)?pixiv\.net/(?:web/v1/)?users/auth/pixiv/callback)(?=[/?#\s]|$)\S*)""",
     )
     private val OAUTH_CALLBACK_HOSTS = setOf(
         PixivHosts.HOST_PIXIV_NET,
@@ -94,16 +90,15 @@ object DeepLinkParser {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
 
-        // 1. 尝试解析标准或自定义 URI (pixiv://, pixez://, https://...)
-        parseStructuredUri(text)?.let { return it }
-
-        // 2. 尝试从混排文本（如分享文案、剪贴板内容）中提取 OAuth code 或作品/画师链接。
-        //    独立 HTTP(S) URL 若未在结构化解析中命中可信 OAuth 路径，禁止再从查询参数夹带中提取 code。
-        val isStandaloneHttpUrl = (text.startsWith("http://", ignoreCase = true) ||
-            text.startsWith("https://", ignoreCase = true)) && !text.any { it.isWhitespace() }
-        if (!isStandaloneHttpUrl && TRUSTED_OAUTH_LINK_REGEX.containsMatchIn(text)) {
-            TRUSTED_OAUTH_CODE_REGEX.find(text)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { code ->
-                return ParsedDeepLink.OAuthLogin(decodeComponentSafe(code))
+        // Ktor 允许查询值包含空格。混排文本中的回调须先划分链接，再复用独立 URI 的解析规则。
+        val mixed = text.any { it.isWhitespace() }
+        parseStructuredUri(text)?.let { parsed ->
+            if (!mixed || parsed !is ParsedDeepLink.OAuthLogin) return parsed
+        }
+        if (mixed) {
+            for (match in TRUSTED_OAUTH_LINK_REGEX.findAll(text)) {
+                val parsed = parseStructuredUri(match.groupValues[1])
+                if (parsed is ParsedDeepLink.OAuthLogin) return parsed
             }
         }
 
@@ -202,6 +197,4 @@ object DeepLinkParser {
         return null
     }
 
-    private fun decodeComponentSafe(value: String): String =
-        runCatching { value.decodeURLQueryComponent() }.getOrDefault(value)
 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +83,6 @@ import com.perol.pixez.shared.ui.coui.core.CouiTopBarIconButton
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import com.perol.pixez.shared.ui.LocalAccountRepository
 import com.perol.pixez.shared.ui.LocalBanRepository
 import com.perol.pixez.shared.ui.LocalBookmarkRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -124,37 +124,30 @@ internal fun CouiUserDetailScreen(
     val bookmarkRepository = LocalBookmarkRepository.current
     val banRepository = LocalBanRepository.current
     val settingsRepository = LocalSettingsRepository.current
-    val accountRepository = LocalAccountRepository.current
     val toastSink = LocalToastSink.current
     val strings = LocalStrings.current
-    val coroutineScope = rememberCoroutineScope()
-
     // 重试计数：顶栏刷新与错误占位重试都经此触发资料重新加载。
     var retryCount by rememberSaveable(userId) { mutableIntStateOf(0) }
 
     val accountSession = rememberAccountSession()
     val currentAccount = accountSession.user
     val sessionIdentity = UserDetailSessionIdentity(currentAccount?.userId, accountSession.isLoggedIn)
-    val isCurrentUser = remember(currentAccount, userId) {
-        val currentId = currentAccount?.userId?.toLongOrNull()
-        currentId != null && currentId == userId
-    }
+    val isCurrentUser = accountSession.isLoggedIn == true && currentAccount?.userId?.toLongOrNull() == userId
+    val coroutineScope = key(userId, sessionIdentity) { rememberCoroutineScope() }
 
     // 初值取保留状态里的最近资料：栈换层重建组合后首帧即渲染内容，避免出栈动画落点空白。
-    val detailState = produceState<Result<UserDetail>?>(
-        initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
-        userId,
-        repository,
-        retryCount,
-        sessionIdentity,
-    ) {
-        val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
-        val cached = pageState.userDetailFor(sessionIdentity)
-        if (loaded.isSuccess) {
+    val detailState = key(userId, sessionIdentity) {
+        produceState<Result<UserDetail>?>(
+            initialValue = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) },
+            userId,
+            repository,
+            retryCount,
+            sessionIdentity,
+        ) {
+            if (sessionIdentity.isLoggedIn == null) return@produceState
+            val loaded = suspendRunCatchingNonCancel { repository.getUserDetail(userId) }
             loaded.getOrNull()?.let { pageState.cacheUserDetail(sessionIdentity, it) }
-            value = loaded
-        } else {
-            value = cached?.let { Result.success(it) } ?: loaded
+            value = pageState.userDetailFor(sessionIdentity)?.let { Result.success(it) } ?: loaded
         }
     }
 
@@ -164,7 +157,7 @@ internal fun CouiUserDetailScreen(
         mutableStateOf(userDetail?.user?.isFollowed ?: false)
     }
     // 进行中标志用 remember：进程恢复后协程不会恢复，避免关注按钮被永久禁用。
-    var isFollowLoading by remember { mutableStateOf(false) }
+    var isFollowLoading by remember(sessionIdentity) { mutableStateOf(false) }
 
     val onFollowToggle: (UserDetail) -> Unit = { detail ->
         if (!isFollowLoading) {

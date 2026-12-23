@@ -316,10 +316,9 @@ class WidgetRepositoryCacheTest {
         repo.close()
     }
 
-    @Test
-    fun `缓存读取期间的取消继续传播且不启动网络刷新`() = runBlocking {
+    private fun interceptCacheRead(onRead: () -> Unit): SqlDriverFactory {
         val delegate = TestSqlDriverFactory(testRoot)
-        val cancellingFactory = object : SqlDriverFactory {
+        return object : SqlDriverFactory {
             override fun createDriver(schema: SqlSchema<QueryResult.Value<Unit>>, fileName: String): SqlDriver {
                 val real = delegate.createDriver(schema, fileName)
                 return object : SqlDriver by real {
@@ -331,7 +330,7 @@ class WidgetRepositoryCacheTest {
                         binders: ((SqlPreparedStatement) -> Unit)?,
                     ): QueryResult<R> {
                         if (sql.contains("FROM glanceillustpersist", ignoreCase = true)) {
-                            throw CancellationException("widget cache lookup cancelled")
+                            onRead()
                         }
                         return real.executeQuery(identifier, sql, mapper, parameters, binders)
                     }
@@ -342,6 +341,111 @@ class WidgetRepositoryCacheTest {
 
             override fun closeDriver(driver: SqlDriver) = delegate.closeDriver(driver)
         }
+    }
+
+    @Test
+    fun `读取关注动态缓存时切号不能返回旧账号作品或继续请求`() = runBlocking {
+        val settings = SettingsRepository(InMemorySettings()).also { it.activeUserId = "101" }
+        val db = openDb()
+        insertRow(db, null, 42L, "follow_illust|account:101", System.currentTimeMillis())
+        db.close()
+        var remoteRequests = 0
+        val repo = WidgetRepository(
+            driverFactory = interceptCacheRead { settings.activeUserId = "202" },
+            settingsRepository = settings,
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ -> remoteRequests++; emptyList() },
+        )
+        try {
+            assertNull(repo.getOrFetchWidgetIllust("follow"))
+            assertEquals("202", settings.activeUserId)
+            settings.activeUserId = "303"
+            assertNull(repo.getOrFetchWidgetIllust("news"))
+            assertEquals(0, remoteRequests)
+        } finally {
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `图片准备期间切换账号或推荐类型时不能发布旧的小组件内容`() = runBlocking {
+        val settings = SettingsRepository(InMemorySettings()).also {
+            it.activeUserId = "101"
+            it.widgetIllustType = "follow"
+        }
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = settings,
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ -> listOf(fetchedIllust(id = 101L)) },
+        )
+        try {
+            val expectedAccount = settings.activeUserId
+            val row = repo.getOrFetchWidgetIllust(settings.widgetIllustType)
+            assertEquals(101L, row?.illust_id)
+            assertTrue(repo.isWidgetRequestCurrent("follow", expectedAccount))
+            settings.activeUserId = "202"
+            assertFalse(
+                repo.isWidgetRequestCurrent(settings.widgetIllustType, expectedAccount),
+                "旧账号的图片不能覆盖新账号的结果",
+            )
+
+            settings.widgetIllustType = "day"
+            val expectedRankingAccount = settings.activeUserId
+            settings.widgetIllustType = "week"
+            assertFalse(
+                repo.isWidgetRequestCurrent("day", expectedRankingAccount),
+                "周榜不能显示晚到的日榜图片",
+            )
+            settings.activeUserId = "303"
+            assertTrue(
+                repo.isWidgetRequestCurrent(settings.widgetIllustType, expectedRankingAccount),
+                "切换账号不影响公共榜单",
+            )
+        } finally {
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `准备小组件图片时切号只重试一次且不发布过期的结果`() = runBlocking {
+        val settings = SettingsRepository(InMemorySettings()).also {
+            it.activeUserId = "101"
+            it.widgetIllustType = "news"
+        }
+        val repo = WidgetRepository(
+            driverFactory = TestSqlDriverFactory(testRoot),
+            settingsRepository = settings,
+            tokenStorage = StubAuthTokenStorage,
+            remoteFetcher = { _, _ -> listOf(fetchedIllust(id = settings.activeUserId!!.toLong())) },
+        )
+        try {
+            val prepared = mutableListOf<Long>()
+            val current = repo.prepareWidgetUpdate { row ->
+                val id = requireNotNull(row).illust_id
+                prepared.add(id)
+                if (id == 101L) settings.activeUserId = "202"
+                id
+            }
+            assertEquals(202L, current, "切号后只能提交新账号的图片")
+            assertEquals(listOf(101L, 202L), prepared)
+
+            var attempts = 0
+            val stale = repo.prepareWidgetUpdate { row ->
+                attempts++
+                if (attempts <= 2) settings.activeUserId = (202 + attempts).toString()
+                requireNotNull(row).illust_id
+            }
+            assertNull(stale, "重试期间再次切号应丢弃失效结果")
+            assertEquals(2, attempts)
+        } finally {
+            repo.close()
+        }
+    }
+
+    @Test
+    fun `缓存读取期间的取消继续传播且不启动网络刷新`() = runBlocking {
+        val cancellingFactory = interceptCacheRead { throw CancellationException("widget cache lookup cancelled") }
         var remoteRequests = 0
         val repo = WidgetRepository(
             driverFactory = cancellingFactory,

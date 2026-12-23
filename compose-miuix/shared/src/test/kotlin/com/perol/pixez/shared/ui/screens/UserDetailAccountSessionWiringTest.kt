@@ -8,6 +8,27 @@ import kotlin.test.assertTrue
 class UserDetailAccountSessionWiringTest {
 
     @Test
+    fun `切号的首帧就丢弃旧资料并等待登录态明确再请求`() {
+        for (path in listOf("ui/screens/UserDetailScreen.kt", "ui/coui/page/CouiUserDetailScreen.kt")) {
+            val source = locateSharedSourceFile(path).readText()
+            assertTrue(
+                Regex("""key\(userId, sessionIdentity\)\s*\{\s*produceState""").containsMatchIn(source),
+                "$path 切号必须重建资料容器，单独重启 producer 仍会展示旧资料",
+            )
+            val producer = source.substringAfter("produceState<Result<UserDetail>?>").substringBefore("repository.getUserDetail(")
+            assertTrue("if (sessionIdentity.isLoggedIn == null) return@produceState" in producer, path)
+            assertTrue("accountSession.isLoggedIn == true &&" in source, "$path 未登录不能进入私密收藏")
+        }
+    }
+
+    @Test
+    fun `资料与缓存相同时刷新仍须结束`() {
+        val source = locateSharedSourceFile("ui/screens/UserDetailScreen.kt").readText()
+        val producer = source.substringAfter("repository.getUserDetail(").substringBefore("val result = detailState.value")
+        assertTrue("isManualRefreshing = false" in producer, "刷新完成不能依赖资料内容发生变化")
+    }
+
+    @Test
     fun `both user detail skins use the race safe account session observer`() {
         val screens = listOf(
             "ui/screens/UserDetailScreen.kt",

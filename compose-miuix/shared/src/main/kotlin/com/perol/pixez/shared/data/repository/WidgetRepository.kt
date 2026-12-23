@@ -15,6 +15,8 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -46,6 +48,25 @@ class WidgetRepository(
         refreshMutexes.getOrPut(type) { Mutex() }
     }
 
+    internal fun isWidgetRequestCurrent(type: String, accountId: String?): Boolean =
+        settingsRepository.widgetIllustType == SettingsRepository.normalizeWidgetIllustType(type) &&
+            (!isAccountScopedType(type) || settingsRepository.activeUserId == accountId)
+
+    /** 图片下载在缓存锁外进行。期间切号或修改类型时只重试一次，仍过期则不更新桌面。 */
+    suspend fun <T : Any> prepareWidgetUpdate(prepare: (Glanceillustpersist?) -> T): T? {
+        repeat(2) {
+            val type = settingsRepository.widgetIllustType
+            val accountId = settingsRepository.activeUserId
+            val cached = getOrFetchWidgetIllust(type)
+            if (!isWidgetRequestCurrent(type, accountId)) return@repeat
+            if (cached != null && cached.ctype != cacheTypeFor(type, accountId)) return@repeat
+            val update = prepare(cached)
+            currentCoroutineContext().ensureActive()
+            if (isWidgetRequestCurrent(type, accountId)) return update
+        }
+        return null
+    }
+
     /**
      * 获取或网络拉取指定推荐类型的插画信息。
      *
@@ -60,6 +81,8 @@ class WidgetRepository(
         val type = targetType.ifBlank { "recom" }
         val accountId = settingsRepository.activeUserId
         val cacheType = cacheTypeFor(type, accountId)
+        fun accountChanged() = isAccountScopedType(type) && settingsRepository.activeUserId != accountId
+
         refreshMutexFor(cacheType).withLock {
             val cached = try {
                 glanceDatabase.glanceIllustPersistQueries.selectByType(cacheType).executeAsList().firstOrNull()
@@ -71,14 +94,13 @@ class WidgetRepository(
                 Napier.w("小组件缓存读取失败 type=$type", e)
                 null
             }
+            if (accountChanged()) return@withLock null
             if (cached != null && !isCacheExpired(cached.ctime)) {
                 return@withLock cached
             }
 
             val fetchedList = fetchFromRemote(type)
-            if (isAccountScopedType(type) && settingsRepository.activeUserId != accountId) {
-                return@withLock null
-            }
+            if (accountChanged()) return@withLock null
             if (fetchedList.isNotEmpty()) {
                 val now = Clock.System.now().toEpochMilliseconds()
                 // 写入失败只记告警、不影响返回内存数据（降级语义与原先 try/catch 一致）；
@@ -118,7 +140,7 @@ class WidgetRepository(
                 return@withLock persisted ?: fetchedList.first().toWidgetCacheRow(cacheType, now)
             }
             null
-        }
+        }?.takeUnless { accountChanged() }
     }
 
     private fun cacheTypeFor(type: String, accountId: String?): String =
