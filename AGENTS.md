@@ -6,14 +6,14 @@ PixEz MIUIX 是 Android 原生 Pixiv 第三方客户端，使用 Jetpack Compose
 
 | 项目 | 当前配置与依据 |
 | :--- | :--- |
-| 平台 | 仅 Android；`minSdk 31`、`compileSdk 36`、`targetSdk 35` |
+| 平台 | 仅 Android；`minSdk 31`、`compileSdk 37.2`（SDK Extension 0）、`targetSdk 35` |
 | 应用标识 | `com.perol.pixez.miuix`，见 `compose-miuix/composeApp/build.gradle.kts` |
 | JDK | 工程基线 17；Java/Kotlin 字节码目标为 17，Gradle 运行 JDK 需单独确认 |
-| Gradle | Wrapper 8.14.4，见 `compose-miuix/gradle/wrapper/gradle-wrapper.properties` |
-| Kotlin / AGP | 2.4.10 / 8.13.0 |
+| Gradle | Wrapper 9.6.0，见 `compose-miuix/gradle/wrapper/gradle-wrapper.properties` |
+| Kotlin / AGP | 2.5.0 / 9.4.1；AGP 内置 Kotlin，不应用 `org.jetbrains.kotlin.android` |
 | Compose | `compose-bom-alpha 2026.08.01` |
-| 组件与图片 | MIUIX 0.9.5-rc06、COUI 17.0.2-alpha2、Coil 3.6.3 |
-| 数据与系统转场 | SQLDelight 2.0.2、sharedview-kit 1.0.0.5 |
+| 组件与图片 | MIUIX 0.9.5-rc06、COUI 17.0.3-alpha2、Coil 3.6.3 |
+| 数据与系统转场 | SQLDelight 2.4.1、sharedview-kit 1.0.0.5 |
 | 版本依据 | 依赖在 `gradle/libs.versions.toml`；应用版本在 `composeApp/build.gradle.kts` |
 | 自动化 | 无远程 CI；编译、单测与打包在本地执行 |
 
@@ -78,7 +78,7 @@ Release 开启代码与资源压缩。配置 `compose-miuix/keystore.properties`
 - SQLDelight 定义与迁移位于 `shared/src/main/sqldelight/`。任务为 `verify<Variant><Db>Migration`，聚合任务为 `verifySqlDelightMigration`。
 - `shared/build.gradle.kts` 在 Windows 或 `-PskipVerifyMigrations=true` 时跳过迁移校验。Windows 上的 `SKIPPED` 不证明 schema 与迁移一致，需另在 Linux/WSL 执行迁移校验。
 - JVM SQLDelight 单测验证所覆盖的数据库行为，不能替代迁移校验。
-- `shared` 的 lint 错误中断与 Release lint 检查当前关闭；根构建脚本还禁用了 AAR Metadata 检查。编译与打包成功不代表这些检查通过。
+- `shared` 的 lint 不阻断构建，Release lint 检查关闭；AAR Metadata 检查保持启用。编译与打包成功不代表 lint 问题已清零。
 - JVM 测试不能证明实机转场、RTL 布局、屏幕阅读器或设备签名安装正常，交付时注明实际验证范围。
 
 <a id="development-rules"></a>

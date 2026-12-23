@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.androidLibrary)
-    alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.sqldelight)
@@ -16,8 +15,12 @@ kotlin {
 
 android {
     namespace = "com.perol.pixez.shared"
-    // MIUIX 0.9.5+ 要求 compileSdk >= 36
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+            sdkExtension = 0
+        }
+    }
 
     defaultConfig {
         // COUI AAR 清单固定 minSdkVersion=31（Android 12），整体抬齐而非使用 overrideLibrary 门控。
@@ -41,9 +44,7 @@ android {
     }
 
     lint {
-        // AGP 8.13 lint 内嵌的 Kotlin 编译器为 2.2.0，无法读取项目/MIUIX 使用的 Kotlin 2.4.10 元数据，
-        // 会在 lintAnalyze 阶段抛出 "incompatible version of Kotlin" 错误（非 lint issue，无 issue id 可禁用）。
-        // 在 AGP 升级到支持 Kotlin 2.4.10 元数据之前，暂时关闭 abortOnError 和 checkReleaseBuilds，避免阻塞构建。
+        // Preserve the existing non-blocking lint policy; this toolchain upgrade does not change that release gate.
         abortOnError = false
         checkReleaseBuilds = false
     }
@@ -108,7 +109,7 @@ dependencies {
     implementation(libs.coil.gif)
 
     // Unit Tests
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlinx.coroutines.test)

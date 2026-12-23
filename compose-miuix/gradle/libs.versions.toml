@@ -1,12 +1,12 @@
 [versions]
 # Kotlin / Android
-kotlin = "2.4.10"
-android-gradle-plugin = "8.13.0"
+kotlin = "2.5.0"
+android-gradle-plugin = "9.4.1"
 
 miuix = "0.9.5-rc06"
 
 # COUI（ColorOS 皮肤）
-coui = "17.0.2-alpha2"
+coui = "17.0.3-alpha2"
 androidx-compose-bom-alpha = "2026.08.01"
 androidx-core-ktx = "1.19.1"
 
@@ -22,7 +22,7 @@ kotlinx-serialization = "1.8.1"
 kotlinx-coroutines = "1.10.2"
 
 # 数据库 / 存储
-sqldelight = "2.0.2"
+sqldelight = "2.4.1"
 multiplatform-settings = "1.3.0"
 
 # 图片
@@ -119,7 +119,6 @@ junit = { module = "junit:junit", version.ref = "junit" }
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "android-gradle-plugin" }
 androidLibrary = { id = "com.android.library", version.ref = "android-gradle-plugin" }
-kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }

@@ -9,7 +9,6 @@ val releaseSigningProps = rootProject.file("keystore.properties").takeIf { it.ex
 
 plugins {
     alias(libs.plugins.androidApplication)
-    alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
 }
@@ -31,8 +30,12 @@ kotlin {
 
 android {
     namespace = "com.perol.pixez"
-    // MIUIX 0.9.5+ 要求 compileSdk >= 36
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+            sdkExtension = 0
+        }
+    }
 
     defaultConfig {
         applicationId = "com.perol.pixez.miuix"
@@ -119,7 +122,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.profileinstaller)
 
-    testImplementation(kotlin("test"))
+    testImplementation(kotlin("test-junit"))
     testImplementation(libs.junit)
 }
 
