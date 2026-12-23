@@ -66,6 +66,10 @@ import com.perol.pixez.shared.ui.state.rememberAccountSession
 import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextRange
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -112,7 +116,7 @@ fun CommentsScreen(
     // retryCount 变化触发重新加载：点击重试或发表评论后自增。
     var retryCount by rememberSaveable(illustId) { mutableIntStateOf(0) }
     var isManualRefreshing by rememberSaveable(illustId) { mutableStateOf(false) }
-    var inputText by rememberSaveable { mutableStateOf("") }
+    val commentTextFieldState = rememberTextFieldState()
     // 发送状态在进程恢复时不应持久化，否则可能因发送中断而永久卡死。
     var isSending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
@@ -208,21 +212,21 @@ fun CommentsScreen(
         },
         bottomBar = {
             CommentInputBar(
-                text = inputText,
-                onTextChange = { inputText = it },
+                textFieldState = commentTextFieldState,
                 isSending = isSending,
                 isLoggedIn = isLoggedIn,
                 replyTarget = replyTarget,
                 onCancelReply = { replyTarget = null },
                 onSend = {
-                    if (isSending || inputText.isBlank() || isLoggedIn != true) return@CommentInputBar
+                    val comment = commentTextFieldState.text.toString()
+                    if (isSending || comment.isBlank() || isLoggedIn != true) return@CommentInputBar
                     coroutineScope.launch {
                         isSending = true
                         sendError = null
                         suspendRunCatchingNonCancel {
-                            submitComment(inputText, replyTarget?.id)
+                            submitComment(comment, replyTarget?.id)
                         }.onSuccess {
-                            inputText = ""
+                            commentTextFieldState.clearText()
                             replyTarget = null
                             // 重新刷新评论列表以显示最新评论
                             triggerManualRefresh()
@@ -330,8 +334,7 @@ fun CommentsScreen(
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
 private fun CommentInputBar(
-    text: String,
-    onTextChange: (String) -> Unit,
+    textFieldState: TextFieldState,
     isSending: Boolean,
     isLoggedIn: Boolean?,
     replyTarget: Comment?,
@@ -341,6 +344,7 @@ private fun CommentInputBar(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
+    val text = textFieldState.text.toString()
     var showEmojiPanel by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -400,8 +404,7 @@ private fun CommentInputBar(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 TextField(
-                    value = text,
-                    onValueChange = onTextChange,
+                    state = textFieldState,
                     label = when {
                         isLoggedIn == false -> strings.commentsLoginToComment
                         replyTarget != null -> strings.commentsReplyPlaceholder
@@ -451,7 +454,7 @@ private fun CommentInputBar(
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    onTextChange(text + emoji.code)
+                                    insertCommentTextAtSelection(textFieldState, emoji.code)
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -577,5 +580,14 @@ private fun CommentItem(
                 modifier = Modifier.clickable(onClick = onReplyClick),
             )
         }
+    }
+}
+
+internal fun insertCommentTextAtSelection(state: TextFieldState, insertion: String) {
+    state.edit {
+        val insertionStart = selection.min
+        val insertionEnd = selection.max
+        replace(insertionStart, insertionEnd, insertion)
+        selection = TextRange(insertionStart + insertion.length)
     }
 }

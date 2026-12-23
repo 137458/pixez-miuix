@@ -1,7 +1,9 @@
 package com.perol.pixez.shared.ui.navigation
 
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,6 +60,10 @@ import com.perol.pixez.shared.ui.screens.UserShowAISettingScreen
 import com.perol.pixez.shared.ui.screens.WelcomePageSettingScreen
 import com.perol.pixez.shared.ui.screens.MoreSettingsScreen
 import com.perol.pixez.shared.ui.screens.WidgetRecommendSettingScreen
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
 /**
  * [RootContent] 中各导航子页面（[Config]）的渲染函数集合。
@@ -94,15 +100,33 @@ internal fun MainContent(
     }
     val selectedTab by component.selectedTab.collectAsState()
     val mainLoginPromptedState = rememberSaveable { mutableStateOf(false) }
+    val pagerFlingBehavior = if (isCouiSkin) {
+        PagerDefaults.flingBehavior(state = pagerState)
+    } else {
+        PagerDefaults.flingBehavior(
+            state = pagerState,
+            snapAnimationSpec = PagerNavigationSpringSpec,
+        )
+    }
+    val pagerNestedScrollConnection = if (isCouiSkin) {
+        PagerDefaults.pageNestedScrollConnection(
+            state = pagerState,
+            orientation = Orientation.Horizontal,
+        )
+    } else {
+        PagerGestureNestedScrollConnection
+    }
 
     // 响应外部或底部导航栏点击驱动 Pager 平滑滚动
-    LaunchedEffect(selectedTab, visibleDescriptors) {
+    LaunchedEffect(selectedTab, visibleDescriptors, isCouiSkin) {
         val targetIndex = visibleDescriptors.indexOfFirst { it.tab == selectedTab }
         if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
             if (kotlin.math.abs(pagerState.currentPage - targetIndex) > 1) {
                 pagerState.scrollToPage(targetIndex)
-            } else {
+            } else if (isCouiSkin) {
                 pagerState.animateScrollToPage(targetIndex)
+            } else {
+                pagerState.springAnimateToPage(targetIndex)
             }
         }
     }
@@ -118,7 +142,16 @@ internal fun MainContent(
     HorizontalPager(
         state = pagerState,
         beyondViewportPageCount = (visibleDescriptors.size - 1).coerceAtLeast(0),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .pagerGestureOverride(
+                pagerState = pagerState,
+                flingBehavior = pagerFlingBehavior,
+                enabled = !isCouiSkin,
+            ),
+        userScrollEnabled = isCouiSkin,
+        flingBehavior = pagerFlingBehavior,
+        pageNestedScrollConnection = pagerNestedScrollConnection,
     ) { page ->
         val descriptor = visibleDescriptors[page]
         // 离屏标签页保持组合以缓存列表，但只有可见页允许登记浮动底栏的正文采样源与触发首次登录引导。

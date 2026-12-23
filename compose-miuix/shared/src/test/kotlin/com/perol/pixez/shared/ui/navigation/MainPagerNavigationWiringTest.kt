@@ -49,6 +49,61 @@ class MainPagerNavigationWiringTest {
     }
 
     @Test
+    fun `main pager uses the complete MIUIX cross axis gesture contract`() {
+        val screens = readUi("navigation/RootChildScreens.kt")
+
+        assertTrue(
+            screens.contains(".pagerGestureOverride(") &&
+                screens.contains("flingBehavior = pagerFlingBehavior"),
+            "MIUIX cross-axis gesture takeover must be attached to the Foundation HorizontalPager",
+        )
+        assertTrue(
+            screens.contains("userScrollEnabled = isCouiSkin") &&
+                screens.contains("flingBehavior = pagerFlingBehavior") &&
+                screens.contains("pageNestedScrollConnection = pagerNestedScrollConnection"),
+            "the custom recognizer must replace native input while preserving the shared fling and child vertical motion",
+        )
+        assertTrue(
+            screens.contains("PagerDefaults.flingBehavior(") &&
+                screens.contains("snapAnimationSpec = PagerNavigationSpringSpec"),
+            "tab snapping and gesture takeover must share the documented MIUIX spring fling behavior",
+        )
+        assertTrue(
+            screens.contains("pagerState.springAnimateToPage(targetIndex)"),
+            "programmatic adjacent-tab navigation must use MIUIX's cancellation-safe spring helper",
+        )
+    }
+
+    @Test
+    fun `COUI keeps native pager input fling and nested scrolling`() {
+        val screens = readUi("navigation/RootChildScreens.kt")
+        val nativeFling = screens.substringAfter("val pagerFlingBehavior = if (isCouiSkin) {")
+            .substringBefore("} else {")
+        val nativeNestedScroll = screens.substringAfter("val pagerNestedScrollConnection = if (isCouiSkin) {")
+            .substringBefore("} else {")
+        val nativeTabAnimation = screens.substringAfter("else if (isCouiSkin) {")
+            .substringBefore("} else {")
+
+        assertTrue(
+            screens.contains("enabled = !isCouiSkin") && screens.contains("userScrollEnabled = isCouiSkin"),
+            "COUI must retain native pager input while MIUIX alone enables the replacement recognizer",
+        )
+        assertTrue(
+            nativeFling.trim() == "PagerDefaults.flingBehavior(state = pagerState)",
+            "COUI must keep Foundation's default fling instead of inheriting MIUIX's spring snap",
+        )
+        assertTrue(
+            nativeNestedScroll.contains("PagerDefaults.pageNestedScrollConnection(") &&
+                nativeNestedScroll.contains("orientation = Orientation.Horizontal"),
+            "COUI must keep Foundation's native horizontal nested-scroll connection",
+        )
+        assertTrue(
+            nativeTabAnimation.contains("pagerState.animateScrollToPage(targetIndex)"),
+            "COUI's adjacent-tab navigation must keep Foundation's native animation",
+        )
+    }
+
+    @Test
     fun `official COUI navigation follows pager target during gestures`() {
         val bottomBar = readUi("coui/core/CouiBottomBar.kt")
 

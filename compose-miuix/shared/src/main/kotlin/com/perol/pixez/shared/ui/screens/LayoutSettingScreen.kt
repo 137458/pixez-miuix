@@ -52,6 +52,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.input.KeyboardType
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -242,7 +245,8 @@ private fun AdapterWidthSlider(
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
     var sliderValue by remember(width) { mutableFloatStateOf(width.toFloat()) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var inputText by rememberSaveable { mutableStateOf("") }
+    val widthInputState = rememberTextFieldState()
+    val inputText = widthInputState.text.toString()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
@@ -273,7 +277,7 @@ private fun AdapterWidthSlider(
                             color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clickable {
-                                    inputText = sliderValue.toInt().toString()
+                                    widthInputState.setTextAndPlaceCursorAtEnd(sliderValue.toInt().toString())
                                     editing = true
                                 }
                                 .padding(horizontal = 8.dp, vertical = 12.dp),
@@ -296,8 +300,8 @@ private fun AdapterWidthSlider(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextField(
-                        value = inputText,
-                        onValueChange = { text -> inputText = text.filter { it in '0'..'9' }.take(4) },
+                        state = widthInputState,
+                        inputTransformation = AdapterWidthInputTransformation,
                         label = strings.crossAdapterWidthInputHint,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
@@ -345,6 +349,15 @@ private fun AdapterWidthSlider(
         }
     }
 }
+
+private val AdapterWidthInputTransformation = InputTransformation {
+    val current = asCharSequence().toString()
+    val normalized = normalizeAdapterWidthInput(current)
+    if (current != normalized) replace(0, length, normalized)
+}
+
+internal fun normalizeAdapterWidthInput(raw: String): String =
+    raw.filter { it in '0'..'9' }.take(4)
 
 /**
  * 简易网格预览：使用纯色方块展示当前阈值下的列数效果。

@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -92,14 +90,17 @@ internal fun SearchFilterBottomSheet(
         backdrop = LocalBackdrop.current,
         title = strings.searchFilter,
         renderInRootScaffold = true,
-    ) { _ ->
+        progressiveBlur = true,
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .padding(innerPadding)
+                .navigationBarsPadding()
                 .padding(
                     top = 8.dp,
-                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    bottom = 24.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

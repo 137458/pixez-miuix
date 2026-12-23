@@ -48,6 +48,25 @@ class MiuixGlassSheetLifecycleTest {
         )
     }
 
+    @Test
+    fun `filter sheet consumes progressive header and navigation inset padding`() {
+        val filterSheet = locateSharedSourceFile("ui/screens/SearchFilterSection.kt").readText()
+
+        assertTrue(
+            filterSheet.contains("progressiveBlur = true"),
+            "the filter sheet must use GlassBottomSheet's progressive header blur while its body scrolls",
+        )
+        assertTrue(
+            filterSheet.contains(") { innerPadding ->") && filterSheet.contains(".padding(innerPadding)"),
+            "the scrollable sheet body must consume the header padding provided by GlassBottomSheet",
+        )
+        assertTrue(
+            filterSheet.contains(".navigationBarsPadding()") &&
+                !filterSheet.contains("WindowInsets.navigationBars.asPaddingValues()"),
+            "navigation-bar insets must be applied through Compose's inset modifier, not manually added to dp padding",
+        )
+    }
+
     private fun locateSharedSourceFile(relativePath: String): File {
         var directory: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         val suffix = "src/main/kotlin/com/perol/pixez/shared/$relativePath"
