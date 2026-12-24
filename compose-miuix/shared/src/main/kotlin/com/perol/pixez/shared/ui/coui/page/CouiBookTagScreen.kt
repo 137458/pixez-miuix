@@ -3,8 +3,10 @@ package com.perol.pixez.shared.ui.coui.page
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,9 +119,9 @@ internal fun CouiBookTagScreen(
         }
     }
 
-    if (showAddDialog) {
-        CouiBookTagAddDialog(
-            onDismiss = { showAddDialog = false },
+    CouiBookTagAddDialog(
+        visible = showAddDialog,
+        onDismiss = { showAddDialog = false },
             onConfirm = { name ->
                 val trimmed = name.trim()
                 if (trimmed.isNotBlank() && !bookTags.contains(trimmed)) {
@@ -127,23 +129,26 @@ internal fun CouiBookTagScreen(
                 }
                 showAddDialog = false
             },
-        )
-    }
+    )
 
-    tagToDelete?.let { tag ->
+    var lastTagToDelete by remember { mutableStateOf<String?>(null) }
+    if (tagToDelete != null) lastTagToDelete = tagToDelete
+    val deleteTag = tagToDelete ?: lastTagToDelete
+    if (deleteTag != null) {
         Dialog(
             onDismissRequest = { tagToDelete = null },
-            visible = true,
+            visible = tagToDelete != null,
             material = couiDialogMaterialOrNull(),
             title = strings.dialogDeleteConfirm,
-            message = strings.bookTagsDeleteConfirm.format(tag),
+            message = strings.bookTagsDeleteConfirm.format(deleteTag),
             placement = couiDialogPlacement(),
             confirmAction = CouiDialogAction(
                 text = strings.btnDelete,
                 style = CouiDialogActionStyle.Primary,
                 colors = couiPrimaryActionColors(danger = true),
                 onClick = {
-                    updateTags(bookTags.filter { it != tag })
+                    val target = tagToDelete ?: return@CouiDialogAction
+                    updateTags(bookTags.filter { it != target })
                     tagToDelete = null
                 },
             ),
@@ -203,16 +208,20 @@ private fun CouiBookTagRow(
 /** 添加标签弹窗：采用 COUI 原生 [InputDialog] 承载输入与清除交互。 */
 @Composable
 private fun CouiBookTagAddDialog(
+    visible: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
     val nameState = rememberTextFieldState()
+    LaunchedEffect(visible) {
+        if (visible) nameState.clearText()
+    }
 
     InputDialog(
         state = nameState,
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogAddTag,
         message = strings.dialogAddTagSummary,

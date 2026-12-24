@@ -237,9 +237,9 @@ internal fun CouiUpdateSettingScreen(
         }
     }
 
-    // 委托属性无法智能转换，先落到局部变量再做非空判断。
+    // 委托属性无法智能转换，先落到局部变量并常驻组合以保留退场动画。
     val dialogReleaseInfo = releaseInfo
-    if (showDialog && dialogReleaseInfo != null) {
+    if (dialogReleaseInfo != null) {
         CouiUpdateDialog(
             releaseInfo = dialogReleaseInfo,
             onDismiss = { showDialog = false },
@@ -257,6 +257,7 @@ internal fun CouiUpdateSettingScreen(
                 }
                 showDialog = false
             },
+            visible = showDialog,
         )
     }
 }

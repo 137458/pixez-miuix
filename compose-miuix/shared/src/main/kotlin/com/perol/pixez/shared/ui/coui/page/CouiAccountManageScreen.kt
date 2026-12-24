@@ -164,19 +164,24 @@ internal fun CouiAccountManageScreen(
         }
     }
 
-    accountToDelete?.let { target ->
+    // 保留待删除账号快照，避免置 null 后退场动画期间文案闪空。
+    var lastAccountToDelete by remember { mutableStateOf<AccountPersist?>(null) }
+    if (accountToDelete != null) lastAccountToDelete = accountToDelete
+    val deleteTarget = accountToDelete ?: lastAccountToDelete
+    if (deleteTarget != null) {
         Dialog(
             onDismissRequest = { accountToDelete = null },
-            visible = true,
+            visible = accountToDelete != null,
             material = couiDialogMaterialOrNull(),
             title = strings.accountDeleteConfirmTitle,
-            message = "${strings.accountDeleteConfirmMsg}\n(${target.name} - @${target.account})",
+            message = "${strings.accountDeleteConfirmMsg}\n(${deleteTarget.name} - @${deleteTarget.account})",
             placement = couiDialogPlacement(),
             confirmAction = CouiDialogAction(
                 text = strings.confirm,
                 style = CouiDialogActionStyle.Primary,
                 colors = couiPrimaryActionColors(danger = true),
                 onClick = {
+                    val target = accountToDelete ?: return@CouiDialogAction
                     accountToDelete = null
                     coroutineScope.launch {
                         val deleted = runAccountManageAction(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,13 +70,12 @@ internal fun CouiRankingScreen(
     }
     var showDateDialog by rememberSaveable { mutableStateOf(false) }
 
-    if (showDateDialog) {
-        CouiRankingDateDialog(
-            date = feed.dateInput,
-            onDateChange = feed.onDateInputChange,
-            onDismiss = { showDateDialog = false },
-        )
-    }
+    CouiRankingDateDialog(
+        visible = showDateDialog,
+        date = feed.dateInput,
+        onDateChange = feed.onDateInputChange,
+        onDismiss = { showDateDialog = false },
+    )
 
     CouiMainScaffold(
         title = strings.tabRanking,
@@ -192,12 +192,13 @@ private fun CouiTopBarTextAction(
  */
 @Composable
 private fun CouiRankingDateDialog(
+    visible: Boolean,
     date: String,
     onDateChange: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
-    val today = remember { LocalDate.now() }
+    var today by remember { mutableStateOf(LocalDate.now()) }
     var draftDate by remember(date) {
         mutableStateOf(
             RankingDateSelection.clampToRange(
@@ -207,9 +208,20 @@ private fun CouiRankingDateDialog(
             ),
         )
     }
+    LaunchedEffect(visible, date) {
+        if (visible) {
+            val now = LocalDate.now()
+            today = now
+            draftDate = RankingDateSelection.clampToRange(
+                RankingDateSelection.parseOrNull(date) ?: now,
+                RankingDateSelection.earliestDate,
+                now,
+            )
+        }
+    }
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.rankingDateLabel,
         placement = couiDialogPlacement(),

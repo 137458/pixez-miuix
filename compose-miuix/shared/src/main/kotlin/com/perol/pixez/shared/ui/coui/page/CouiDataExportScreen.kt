@@ -157,8 +157,9 @@ internal fun CouiDataExportScreen(
     }
 
     val operation = pendingOperation
-    if (showPathDialog && operation != null) {
+    if (operation != null) {
         CouiPathInputDialog(
+            visible = showPathDialog,
             operation = operation,
             dialogKey = dialogKey,
             isProcessing = isProcessing,
@@ -170,20 +171,19 @@ internal fun CouiDataExportScreen(
         )
     }
 
-    if (isProcessing) {
-        LoadingDialog(
-            visible = true,
-            message = strings.loading,
-            onDismissRequest = {},
-            material = couiDialogMaterialOrNull(),
-            dismissOnClickOutside = false,
-        )
-    }
+    LoadingDialog(
+        visible = isProcessing,
+        message = strings.loading,
+        onDismissRequest = {},
+        material = couiDialogMaterialOrNull(),
+        dismissOnClickOutside = false,
+    )
 }
 
 /** 路径输入弹窗：采用 COUI 原生 [InputDialog] 承载路径输入与清除操作。 */
 @Composable
 private fun CouiPathInputDialog(
+    visible: Boolean,
     operation: CouiPendingOperation,
     dialogKey: Int,
     isProcessing: Boolean,
@@ -204,7 +204,7 @@ private fun CouiPathInputDialog(
     InputDialog(
         state = pathState,
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = "$typeStr - $actionStr",
         message = strings.dataExportPathDialogSummary.format(actionStr),

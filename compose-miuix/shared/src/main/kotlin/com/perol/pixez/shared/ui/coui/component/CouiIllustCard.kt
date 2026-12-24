@@ -281,27 +281,25 @@ internal fun CouiIllustActionMenu(
     )
 
     // 长按保存确认：只有显式点「确定」才继续保存，取消、点击外部与返回键一律中止。
-    if (showSaveConfirm) {
-        Dialog(
-            onDismissRequest = { showSaveConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.download,
-            message = illust.title,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                style = CouiDialogActionStyle.Primary,
-                colors = couiPrimaryActionColors(),
-                onClick = {
-                    showSaveConfirm = false
-                    actions.onDownload()
-                },
-            ),
-            dismissAction = CouiDialogAction(
-                text = strings.cancel,
-                onClick = { showSaveConfirm = false },
-            ),
-        )
-    }
+    Dialog(
+        onDismissRequest = { showSaveConfirm = false },
+        visible = showSaveConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.download,
+        message = illust.title,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(),
+            onClick = {
+                showSaveConfirm = false
+                actions.onDownload()
+            },
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.cancel,
+            onClick = { showSaveConfirm = false },
+        ),
+    )
 }

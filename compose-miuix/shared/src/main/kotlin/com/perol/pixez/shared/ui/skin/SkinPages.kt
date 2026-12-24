@@ -76,6 +76,7 @@ internal interface SkinPages {
         onDismiss: () -> Unit,
         onUpdate: (url: String) -> Unit,
         onIgnore: ((version: String) -> Unit)?,
+        show: Boolean = true,
     )
 
     /** COUI 根级登录凭证失效弹窗，替代 MIUIX WindowDialog。 */

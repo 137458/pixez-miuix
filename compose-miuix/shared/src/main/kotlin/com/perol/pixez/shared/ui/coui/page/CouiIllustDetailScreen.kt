@@ -459,9 +459,9 @@ private fun CouiIllustDetailSingle(
         onBookmarkErrorChange = { bookmarkError = it },
         onDownloadingChange = { isDownloading = it },
         onToast = { data -> data?.let(toastSink) },
-        // 收藏标签多选弹窗走 COUI 皮肤；标签合并与提交仍由共享的收藏动作负责。
-        bookTagSelectDialog = { tags, onConfirm, onDismiss ->
-            CouiBookTagSelectDialog(tags = tags, onConfirm = onConfirm, onDismiss = onDismiss)
+        // 收藏标签多选弹窗走 COUI 皮肤；常驻组合并由 show 驱动退场动画。
+        bookTagSelectDialog = { tags, show, onConfirm, onDismiss ->
+            CouiBookTagSelectDialog(tags = tags, visible = show, onConfirm = onConfirm, onDismiss = onDismiss)
         },
     )
 

@@ -94,6 +94,7 @@ internal fun rememberIllustDetailActions(
     // 收藏标签多选弹窗插槽：MIUIX 顶栏区块复用默认值，COUI 详情页传入 COUI 弹窗。
     bookTagSelectDialog: (@Composable (
         tags: List<String>,
+        show: Boolean,
         onConfirm: (List<String>) -> Unit,
         onDismiss: () -> Unit,
     ) -> Unit)? = null,
@@ -202,19 +203,11 @@ internal fun rememberIllustDetailActions(
             val ordered = currentPending.filter { it in selected }
             val target = pendingIllust
             showBookTagDialog = false
-            if (bookTagSelectDialog != null) {
-                pendingBookTags = null
-                pendingIllust = null
-            }
             target?.let { submitBookmark(it, ordered, false, false) }
         }
     }
     val onDismissBookTags: () -> Unit = {
         showBookTagDialog = false
-        if (bookTagSelectDialog != null) {
-            pendingBookTags = null
-            pendingIllust = null
-        }
     }
 
     if (bookTagSelectDialog == null) {
@@ -224,8 +217,8 @@ internal fun rememberIllustDetailActions(
             onConfirm = onConfirmBookTags,
             onDismiss = onDismissBookTags,
         )
-    } else if (pending != null && showBookTagDialog) {
-        bookTagSelectDialog.invoke(pending, onConfirmBookTags, onDismissBookTags)
+    } else {
+        bookTagSelectDialog.invoke(pending.orEmpty(), showBookTagDialog, onConfirmBookTags, onDismissBookTags)
     }
 
     val performDownload: () -> Unit = {

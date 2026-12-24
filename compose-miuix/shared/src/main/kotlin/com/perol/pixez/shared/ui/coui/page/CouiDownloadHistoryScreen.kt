@@ -1,5 +1,8 @@
 package com.perol.pixez.shared.ui.coui.page
 
+import com.perol.pixez.shared.ui.AppConstants
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -119,10 +122,16 @@ internal fun CouiDownloadHistoryScreen(
                 modifier = Modifier.padding(padding),
             )
 
-            else -> LazyColumn(
+            else -> Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 12.dp,
                     top = padding.calculateTopPadding() + 8.dp,
@@ -151,46 +160,45 @@ internal fun CouiDownloadHistoryScreen(
                     )
                 }
             }
+            }
         }
     }
 
-    if (showClearConfirm) {
-        val clearing = isProcessing
-        Dialog(
-            onDismissRequest = { if (!clearing) showClearConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.actionClear,
-            message = strings.downloadHistoryClearConfirm,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                enabled = !clearing,
-                style = CouiDialogActionStyle.Primary,
-                colors = couiPrimaryActionColors(danger = true),
-                onClick = {
-                    isProcessing = true
-                    coroutineScope.launch {
-                        try {
-                            val cleared = runDownloadHistoryAction(strings.actionClear, strings, toastSink) {
-                                repository.clearAll()
-                            }
-                            if (cleared) {
-                                refreshToken++
-                                showClearConfirm = false
-                            }
-                        } finally {
-                            isProcessing = false
+    val clearing = isProcessing
+    Dialog(
+        onDismissRequest = { if (!clearing) showClearConfirm = false },
+        visible = showClearConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.actionClear,
+        message = strings.downloadHistoryClearConfirm,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            enabled = !clearing,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(danger = true),
+            onClick = {
+                isProcessing = true
+                coroutineScope.launch {
+                    try {
+                        val cleared = runDownloadHistoryAction(strings.actionClear, strings, toastSink) {
+                            repository.clearAll()
                         }
+                        if (cleared) {
+                            refreshToken++
+                            showClearConfirm = false
+                        }
+                    } finally {
+                        isProcessing = false
                     }
-                },
-            ),
-            dismissAction = CouiDialogAction(
-                text = strings.cancel,
-                onClick = { if (!isProcessing) showClearConfirm = false },
-            ),
-        )
-    }
+                }
+            },
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.cancel,
+            onClick = { if (!isProcessing) showClearConfirm = false },
+        ),
+    )
 }
 
 /** 单条下载历史卡：缩略图、标题、画师/页码/文件名与状态，右侧删除按钮。 */

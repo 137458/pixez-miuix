@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,13 +38,17 @@ internal fun CouiBookTagSelectDialog(
     tags: List<String>,
     onConfirm: (List<String>) -> Unit,
     onDismiss: () -> Unit,
+    visible: Boolean = true,
 ) {
     val strings = LocalStrings.current
     var selected by remember(tags) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(visible, tags) {
+        if (visible) selected = emptySet()
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.settingBookTags,
         placement = couiDialogPlacement(),

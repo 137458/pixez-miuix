@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.coui.page
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -180,10 +181,16 @@ internal fun CouiSpotlightDetailScreen(
                     coverUrl = article.thumbnail,
                     rawUrl = article.articleUrl,
                 )
-                LazyColumn(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .consumeWindowInsets(padding),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         top = padding.calculateTopPadding() + 8.dp,
@@ -271,6 +278,7 @@ internal fun CouiSpotlightDetailScreen(
                             )
                         }
                     }
+                }
                 }
             }
 

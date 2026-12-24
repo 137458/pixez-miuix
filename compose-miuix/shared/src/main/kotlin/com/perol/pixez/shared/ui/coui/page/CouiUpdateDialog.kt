@@ -78,6 +78,7 @@ internal fun CouiUpdateDialog(
     onDismiss: () -> Unit,
     onUpdate: (url: String) -> Unit,
     onIgnore: ((String) -> Unit)? = null,
+    visible: Boolean = true,
 ) {
     val strings = LocalStrings.current
     val dark = CouiTheme.isDark
@@ -88,7 +89,9 @@ internal fun CouiUpdateDialog(
     val rawDownloadState by downloader.state.collectAsState()
     val asset = remember(releaseInfo) { releaseInfo.updateAsset() }
     val downloadState = remember(rawDownloadState, asset) { rawDownloadState.forAsset(asset) }
-    LaunchedEffect(asset) { downloader.syncTarget(asset) }
+    LaunchedEffect(asset, visible) {
+        if (visible) downloader.syncTarget(asset)
+    }
 
     var notesExpanded by remember(releaseInfo.tagName) { mutableStateOf(false) }
     var installErrorText by remember(releaseInfo.tagName) { mutableStateOf<String?>(null) }
@@ -115,7 +118,7 @@ internal fun CouiUpdateDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = dialogMaterial,
         title = strings.dialogNewVersionFound,
         message = plan.summary.takeIf { it.isNotBlank() },

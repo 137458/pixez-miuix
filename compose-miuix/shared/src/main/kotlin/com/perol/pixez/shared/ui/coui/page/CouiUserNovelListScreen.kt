@@ -1,5 +1,7 @@
 package com.perol.pixez.shared.ui.coui.page
 
+import com.perol.pixez.shared.ui.AppConstants
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -170,11 +172,17 @@ internal fun CouiUserNovelListScreen(
                         .consumeWindowInsets(padding),
                 )
             } else {
-                LazyColumn(
-                    state = listState,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .consumeWindowInsets(padding),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         top = padding.calculateTopPadding() + 8.dp,
@@ -205,6 +213,7 @@ internal fun CouiUserNovelListScreen(
                             )
                         }
                     }
+                }
                 }
             }
 

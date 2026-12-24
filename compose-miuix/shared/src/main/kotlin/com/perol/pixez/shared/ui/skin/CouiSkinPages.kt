@@ -132,12 +132,14 @@ internal object CouiSkinPages : SkinPages {
         onDismiss: () -> Unit,
         onUpdate: (url: String) -> Unit,
         onIgnore: ((version: String) -> Unit)?,
+        show: Boolean,
     ) {
         CouiUpdateDialog(
             releaseInfo = releaseInfo,
             onDismiss = onDismiss,
             onUpdate = onUpdate,
             onIgnore = onIgnore,
+            visible = show,
         )
     }
 

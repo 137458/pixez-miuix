@@ -222,31 +222,29 @@ internal fun CouiIllustSeriesScreen(
         }
     }
 
-    if (pendingUnwatchConfirm) {
-        val toggling = isTogglingWatchlist
-        Dialog(
-            onDismissRequest = { if (!toggling) pendingUnwatchConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.watchlistTitle,
-            message = strings.watchlistRemoveConfirm,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                enabled = !toggling,
-                style = CouiDialogActionStyle.Primary,
-                colors = couiPrimaryActionColors(danger = true),
-                onClick = {
-                    pendingUnwatchConfirm = false
-                    toggleWatchlist()
-                },
-            ),
-            dismissAction = CouiDialogAction(
-                text = strings.cancel,
-                onClick = { if (!isTogglingWatchlist) pendingUnwatchConfirm = false },
-            ),
-        )
-    }
+    val toggling = isTogglingWatchlist
+    Dialog(
+        onDismissRequest = { if (!toggling) pendingUnwatchConfirm = false },
+        visible = pendingUnwatchConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.watchlistTitle,
+        message = strings.watchlistRemoveConfirm,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            enabled = !toggling,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(danger = true),
+            onClick = {
+                pendingUnwatchConfirm = false
+                toggleWatchlist()
+            },
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.cancel,
+            onClick = { if (!isTogglingWatchlist) pendingUnwatchConfirm = false },
+        ),
+    )
 }
 
 /** 顶栏追更文本动作：追更中禁用，已追更时以强调色标示，避免图标无法表达两种文案。 */

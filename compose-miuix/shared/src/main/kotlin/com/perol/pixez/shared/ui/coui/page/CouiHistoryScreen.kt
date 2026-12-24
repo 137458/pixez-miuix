@@ -218,13 +218,12 @@ internal fun CouiHistoryScreen(
         }
     }
 
-    if (showClearConfirm) {
-        val clearing = isProcessing
-        Dialog(
-            onDismissRequest = { if (!clearing) showClearConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.actionClear,
+    val clearing = isProcessing
+    Dialog(
+        onDismissRequest = { if (!clearing) showClearConfirm = false },
+        visible = showClearConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.actionClear,
             message = strings.historyClearConfirm,
             placement = couiDialogPlacement(),
             confirmAction = CouiDialogAction(
@@ -258,15 +257,16 @@ internal fun CouiHistoryScreen(
                 text = strings.cancel,
                 onClick = { if (!isProcessing) showClearConfirm = false },
             ),
-        )
-    }
+    )
 
-    val deleteId = itemToDelete
+    var lastDeleteId by remember { mutableStateOf<Long?>(null) }
+    if (itemToDelete != null) lastDeleteId = itemToDelete
+    val deleteId = itemToDelete ?: lastDeleteId
     if (deleteId != null) {
         val deleting = isProcessing
         Dialog(
             onDismissRequest = { if (!deleting) itemToDelete = null },
-            visible = true,
+            visible = itemToDelete != null,
             material = couiDialogMaterialOrNull(),
             title = strings.btnDelete,
             message = strings.historyDeleteConfirm,

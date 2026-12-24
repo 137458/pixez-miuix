@@ -237,30 +237,28 @@ internal fun CouiAccountEditScreen(
         }
     }
 
-    if (showDeletionConfirm) {
-        Dialog(
-            onDismissRequest = { showDeletionConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.accountEditLogoutTitle,
-            message = strings.accountEditLogoutConfirm,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                style = CouiDialogActionStyle.Primary,
-                onClick = {
-                    showDeletionConfirm = false
-                    openSafeUrl(AppConstants.Urls.PIXIV_LEAVE_ACCOUNT, strings, onError = { message ->
-                        toastSink(ToastData(message, ToastType.Error))
-                    })
-                },
-            ),
-            dismissAction = CouiDialogAction(
-                text = strings.cancel,
-                onClick = { showDeletionConfirm = false },
-            ),
-        )
-    }
+    Dialog(
+        onDismissRequest = { showDeletionConfirm = false },
+        visible = showDeletionConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.accountEditLogoutTitle,
+        message = strings.accountEditLogoutConfirm,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            style = CouiDialogActionStyle.Primary,
+            onClick = {
+                showDeletionConfirm = false
+                openSafeUrl(AppConstants.Urls.PIXIV_LEAVE_ACCOUNT, strings, onError = { message ->
+                    toastSink(ToastData(message, ToastType.Error))
+                })
+            },
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.cancel,
+            onClick = { showDeletionConfirm = false },
+        ),
+    )
 }
 
 /** 普通文本输入框：统一走 CouiTextInput，与全仓其它输入框同观感。 */

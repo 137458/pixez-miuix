@@ -170,22 +170,20 @@ internal fun CouiAboutScreen(
         }
     }
 
-    if (showDisclaimerDialog) {
-        Dialog(
-            onDismissRequest = { showDisclaimerDialog = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.aboutDisclaimer,
-            message = strings.aboutDisclaimerContent,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                style = CouiDialogActionStyle.Primary,
-                colors = couiPrimaryActionColors(),
-                onClick = { showDisclaimerDialog = false },
-            ),
-        )
-    }
+    Dialog(
+        onDismissRequest = { showDisclaimerDialog = false },
+        visible = showDisclaimerDialog,
+        material = couiDialogMaterialOrNull(),
+        title = strings.aboutDisclaimer,
+        message = strings.aboutDisclaimerContent,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(),
+            onClick = { showDisclaimerDialog = false },
+        ),
+    )
 }
 
 /** 品牌标识头：应用图标、名称、版本胶囊与一句话简介，整块居中。 */

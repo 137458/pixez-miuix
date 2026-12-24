@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -296,9 +297,9 @@ internal fun CouiShieldScreen(
         }
     }
 
-    if (showAddDialog) {
-        CouiAddBanTagDialog(
-            isAdding = isAddingTag,
+    CouiAddBanTagDialog(
+        visible = showAddDialog,
+        isAdding = isAddingTag,
             onDismiss = { if (!isAddingTag) showAddDialog = false },
             onConfirm = { name ->
                 coroutineScope.launch {
@@ -319,10 +320,12 @@ internal fun CouiShieldScreen(
                     }
                 }
             },
-        )
-    }
+    )
 
-    deleteTarget?.let { target ->
+    var lastDeleteTarget by remember { mutableStateOf<CouiShieldDeleteTarget?>(null) }
+    if (deleteTarget != null) lastDeleteTarget = deleteTarget
+    val target = deleteTarget ?: lastDeleteTarget
+    if (target != null) {
         val (title, summary) = when (target) {
             is CouiShieldDeleteTarget.Tag ->
                 strings.shieldDeleteTagTitle to strings.shieldDeleteTagConfirm.format(target.tag.name)
@@ -336,7 +339,7 @@ internal fun CouiShieldScreen(
         val deleting = isDeleting
         Dialog(
             onDismissRequest = { if (!deleting) deleteTarget = null },
-            visible = true,
+            visible = deleteTarget != null,
             material = couiDialogMaterialOrNull(),
             title = title,
             message = summary,
@@ -347,15 +350,16 @@ internal fun CouiShieldScreen(
                 style = CouiDialogActionStyle.Primary,
                 colors = couiPrimaryActionColors(danger = true),
                 onClick = {
+                    val activeTarget = deleteTarget ?: return@CouiDialogAction
                     deleteTarget = null
                     coroutineScope.launch {
                         isDeleting = true
                         try {
                             suspendRunCatchingNonCancel {
-                                when (target) {
-                                    is CouiShieldDeleteTarget.Tag -> banRepository.deleteBanTag(target.tag.id)
-                                    is CouiShieldDeleteTarget.User -> banRepository.deleteBanUser(target.user.id)
-                                    is CouiShieldDeleteTarget.Illust -> banRepository.deleteBanIllust(target.illust.id)
+                                when (activeTarget) {
+                                    is CouiShieldDeleteTarget.Tag -> banRepository.deleteBanTag(activeTarget.tag.id)
+                                    is CouiShieldDeleteTarget.User -> banRepository.deleteBanUser(activeTarget.user.id)
+                                    is CouiShieldDeleteTarget.Illust -> banRepository.deleteBanIllust(activeTarget.illust.id)
                                 }
                             }.onSuccess {
                                 settingsRepository.notifyFilterChanged()
@@ -406,17 +410,21 @@ private fun <T> CouiShieldChips(
 /** 添加屏蔽标签弹窗：采用 COUI 原生 [InputDialog] 承载输入与清除操作。 */
 @Composable
 private fun CouiAddBanTagDialog(
+    visible: Boolean,
     isAdding: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
     val tagState = rememberTextFieldState()
+    LaunchedEffect(visible) {
+        if (visible) tagState.clearText()
+    }
 
     InputDialog(
         state = tagState,
         onDismissRequest = { if (!isAdding) onDismiss() },
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.shieldAddTagTitle,
         message = strings.shieldAddTagSummary,

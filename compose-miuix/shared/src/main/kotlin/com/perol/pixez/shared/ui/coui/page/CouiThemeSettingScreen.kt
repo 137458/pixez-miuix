@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.Dialog
 import com.itos.coui.layout.Item
+import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -198,17 +200,16 @@ internal fun CouiThemeSettingScreen(
         }
     }
 
-    if (showColorPicker) {
-        CouiSeedColorDialog(
-            currentColor = seedColor,
+    CouiSeedColorDialog(
+        visible = showColorPicker,
+        currentColor = seedColor,
             onDismiss = { showColorPicker = false },
             onColorSelected = { selectedColor ->
                 seedColor = selectedColor
                 settingsRepository.seedColor = selectedColor
                 showColorPicker = false
             },
-        )
-    }
+    )
 }
 
 /** 种子色行：官方 Item 版式，尾部为当前色块。 */
@@ -245,6 +246,7 @@ private fun CouiSeedColorRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CouiSeedColorDialog(
+    visible: Boolean,
     currentColor: Int,
     onDismiss: () -> Unit,
     onColorSelected: (Int) -> Unit,
@@ -265,10 +267,16 @@ private fun CouiSeedColorDialog(
 
     var selectedColor by remember { mutableStateOf(Color(currentColor)) }
     var customHex by remember { mutableStateOf("") }
+    LaunchedEffect(visible) {
+        if (visible) {
+            selectedColor = Color(currentColor)
+            customHex = ""
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogPickSeedColor,
         message = strings.dialogPickSeedColorSummary,
@@ -373,30 +381,13 @@ private fun CouiHexInputField(
     onValueChange: (String) -> Unit,
 ) {
     val scheme = CouiTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(scheme.container)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                kind = CouiTextKind.ItemSummary,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = LocalCouiTextStyle.current.copy(color = scheme.onSurface),
-            cursorBrush = SolidColor(scheme.accent),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    CouiTextInput(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = placeholder,
+        shape = RoundedCornerShape(14.dp),
+        containerColor = scheme.container,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -336,23 +337,23 @@ internal fun CouiDownloadSettingScreen(
         }
     }
 
-    if (showFormatDialog) {
-        CouiSaveFormatDialog(
-            initialFormat = format,
-            onDismiss = { showFormatDialog = false },
-            onConfirm = { trimmed ->
-                format = trimmed
-                settingsRepository.format = trimmed
-                showFormatDialog = false
-            },
-        )
-    }
+    CouiSaveFormatDialog(
+        visible = showFormatDialog,
+        initialFormat = format,
+        onDismiss = { showFormatDialog = false },
+        onConfirm = { trimmed ->
+            format = trimmed
+            settingsRepository.format = trimmed
+            showFormatDialog = false
+        },
+    )
 }
 
 /** 保存格式编辑弹窗：多行输入 + 占位符胶囊，确认后去空格保存。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CouiSaveFormatDialog(
+    visible: Boolean,
     initialFormat: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -366,6 +367,14 @@ private fun CouiSaveFormatDialog(
             ),
         )
     }
+    LaunchedEffect(visible) {
+        if (visible) {
+            fieldValue = TextFieldValue(
+                text = initialFormat,
+                selection = TextRange(initialFormat.length),
+            )
+        }
+    }
     val chips = remember(strings) {
         listOf(
             strings.copyTextChipIllustId to "{illust_id}",
@@ -378,7 +387,7 @@ private fun CouiSaveFormatDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        visible = true,
+        visible = visible,
         material = couiDialogMaterialOrNull(),
         title = strings.dialogSaveFormat,
         placement = couiDialogPlacement(),

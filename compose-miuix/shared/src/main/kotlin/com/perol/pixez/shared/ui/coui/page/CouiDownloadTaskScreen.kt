@@ -324,31 +324,29 @@ internal fun CouiDownloadTaskScreen(
         }
     }
 
-    if (showClearConfirm) {
-        val clearing = isBatchProcessing
-        Dialog(
-            onDismissRequest = { if (!clearing) showClearConfirm = false },
-            visible = true,
-            material = couiDialogMaterialOrNull(),
-            title = strings.clearCompletedTasks,
-            message = strings.downloadTaskClearCompletedConfirm,
-            placement = couiDialogPlacement(),
-            confirmAction = CouiDialogAction(
-                text = strings.confirm,
-                enabled = !clearing,
-                style = CouiDialogActionStyle.Primary,
-                colors = couiPrimaryActionColors(danger = true),
-                onClick = {
-                    showClearConfirm = false
-                    clearCompleted()
-                },
-            ),
-            dismissAction = CouiDialogAction(
-                text = strings.cancel,
-                onClick = { if (!isBatchProcessing) showClearConfirm = false },
-            ),
-        )
-    }
+    val clearing = isBatchProcessing
+    Dialog(
+        onDismissRequest = { if (!clearing) showClearConfirm = false },
+        visible = showClearConfirm,
+        material = couiDialogMaterialOrNull(),
+        title = strings.clearCompletedTasks,
+        message = strings.downloadTaskClearCompletedConfirm,
+        placement = couiDialogPlacement(),
+        confirmAction = CouiDialogAction(
+            text = strings.confirm,
+            enabled = !clearing,
+            style = CouiDialogActionStyle.Primary,
+            colors = couiPrimaryActionColors(danger = true),
+            onClick = {
+                showClearConfirm = false
+                clearCompleted()
+            },
+        ),
+        dismissAction = CouiDialogAction(
+            text = strings.cancel,
+            onClick = { if (!isBatchProcessing) showClearConfirm = false },
+        ),
+    )
 }
 
 /** 三态占位的高度：作为列表首项之后的可视块，避免占位被压成一条线。 */
