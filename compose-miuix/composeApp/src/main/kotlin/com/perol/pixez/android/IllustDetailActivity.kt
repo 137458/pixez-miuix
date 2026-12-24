@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.arkivanov.decompose.Cancellation
 import com.arkivanov.decompose.defaultComponentContext
 import com.perol.pixez.PixEzApp
 import com.perol.pixez.shared.AppDependencies
@@ -25,6 +26,7 @@ open class IllustDetailActivity : ComponentActivity() {
 
     private lateinit var dependencies: AppDependencies
     private lateinit var rootComponent: RootComponent
+    private var stackSubscription: Cancellation? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,22 +50,26 @@ open class IllustDetailActivity : ComponentActivity() {
         observeWindowDisplayModeChanges(this, dependencies.settingsRepository)
 
         if (sessionToken != null) {
-            onBackPressedDispatcher.addCallback(
-                this,
-                object : OnBackPressedCallback(true) {
-                    override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                        SystemIllustCardTransition.refreshReturn(
-                            activity = this@IllustDetailActivity,
-                            reason = "back_started",
-                            preparingToFinish = true,
-                        )
-                    }
-
-                    override fun handleOnBackPressed() {
-                        finishAfterTransition()
-                    }
+            val backCallback = createSystemCardBackCallback(
+                initiallyEnabled = isSystemCardBackEnabled(rootComponent.stack.value.backStack.size),
+                onBackStarted = {
+                    SystemIllustCardTransition.refreshReturn(
+                        activity = this@IllustDetailActivity,
+                        reason = "back_started",
+                        preparingToFinish = true,
+                    )
                 },
+                onBackCancelled = {
+                    SystemIllustCardTransition.cancelReturn(this@IllustDetailActivity)
+                },
+                onBackPressed = { finishAfterTransition() },
             )
+            onBackPressedDispatcher.addCallback(this, backCallback)
+            // 仅当独立详情窗处于栈根时拦截系统返回并触发卡片收回；
+            // 栈内存在子页时禁用该回调，交由 Decompose backHandler 执行栈内回退与预测返回。
+            stackSubscription = rootComponent.stack.subscribe { stack ->
+                backCallback.isEnabled = isSystemCardBackEnabled(stack.backStack.size)
+            }
         }
         setContent {
             PixEzApp(
@@ -97,6 +103,8 @@ open class IllustDetailActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stackSubscription?.cancel()
+        stackSubscription = null
         if (::rootComponent.isInitialized) {
             rootComponent.cardWindowInterceptor = null
         }
@@ -123,5 +131,28 @@ open class IllustDetailActivity : ComponentActivity() {
                         putExtra(EXTRA_ILLUST_ID, config.illustId)
                     }
                 }
+    }
+}
+
+/** 仅在独立详情窗口处于路由栈根（无子页面压栈）时允许系统卡片返回回调接管。 */
+internal fun isSystemCardBackEnabled(backStackSize: Int): Boolean = backStackSize <= 0
+
+/** 构建系统卡片转场窗口的边缘返回回调：启动时准备落点，取消时复位状态，确认后执行转场退出。 */
+internal fun createSystemCardBackCallback(
+    initiallyEnabled: Boolean,
+    onBackStarted: () -> Unit,
+    onBackCancelled: () -> Unit,
+    onBackPressed: () -> Unit,
+): OnBackPressedCallback = object : OnBackPressedCallback(initiallyEnabled) {
+    override fun handleOnBackStarted(backEvent: BackEventCompat) {
+        onBackStarted()
+    }
+
+    override fun handleOnBackCancelled() {
+        onBackCancelled()
+    }
+
+    override fun handleOnBackPressed() {
+        onBackPressed()
     }
 }

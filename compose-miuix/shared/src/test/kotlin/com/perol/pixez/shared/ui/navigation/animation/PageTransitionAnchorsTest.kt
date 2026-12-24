@@ -152,6 +152,45 @@ class PageTransitionAnchorsTest {
         assertEquals(openingRect, returnAnchor()?.card?.rect)
     }
 
+    @Test
+    fun `swiping to another visible illust in source page lands on the displayed illust card`() {
+        openFromList()
+        val swipedTarget = TransitionTarget(TransitionTargetKind.Illust, 99L)
+        val swipedRect = Rect(420f, 360f, 660f, 680f)
+        registry.putTarget(
+            target = swipedTarget,
+            rect = swipedRect,
+            owner = Any(),
+            activateOwner = false,
+            pageKey = listPage,
+        )
+
+        val resolved = registry.resolvePageAnchor(
+            targetCandidates = listOf(swipedTarget, target),
+            containerBounds = container,
+            sourcePageKey = listPage,
+            closingPageKey = detailPage,
+        )
+
+        assertEquals(swipedTarget, resolved?.target)
+        assertEquals(swipedRect, resolved?.card?.rect)
+    }
+
+    @Test
+    fun `swiping to an offscreen illust degrades instead of landing back on the opening card`() {
+        openFromList()
+        val swipedTarget = TransitionTarget(TransitionTargetKind.Illust, 199L)
+
+        val resolved = registry.resolvePageAnchor(
+            targetCandidates = listOf(swipedTarget, target),
+            containerBounds = container,
+            sourcePageKey = listPage,
+            closingPageKey = detailPage,
+        )
+
+        assertNull(resolved)
+    }
+
     private fun openFromList() {
         registry.syncStackPages(listPage, emptyList(), container, activeTarget = null)
         registerCard(listPage, openingRect, sourceOwner, activateOwner = true)

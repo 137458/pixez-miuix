@@ -512,7 +512,7 @@ internal suspend fun saveUgoiraIllust(
                 runCatching { FileSystem.SYSTEM.exists(cachedZipPath) }.getOrDefault(false)
             }
         ) {
-            val copyPath = newUgoiraSaveTempPath(illust.id)
+            val copyPath = withContext(Dispatchers.IO) { newUgoiraSaveTempPath(illust.id) }
             try {
                 withContext(Dispatchers.IO) {
                     FileSystem.SYSTEM.source(cachedZipPath).use { fileSource ->
@@ -537,7 +537,7 @@ internal suspend fun saveUgoiraIllust(
 
     val meta = illustRepository.getUgoiraMetadata(illust.id)
     val zipUrl = meta.ugoiraMetadata.zipUrls.medium
-    val saveTempPath = newUgoiraSaveTempPath(illust.id)
+    val saveTempPath = withContext(Dispatchers.IO) { newUgoiraSaveTempPath(illust.id) }
     try {
         // 中-15：流式下载，zip 边拉取边落盘，不再整体读入堆内存。
         illustRepository.downloadUgoiraZipToFile(zipUrl, saveTempPath)

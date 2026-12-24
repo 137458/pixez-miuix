@@ -364,15 +364,17 @@ class SharedBoundsRegistry {
         val session = pageTransitionAnchors[closingPageKey] ?: return null
         if (session.sourcePageKey != sourcePageKey) return null
 
-        return targetCandidates.filterNotNull().distinct().firstNotNullOfOrNull { target ->
-            if (target != session.target) return@firstNotNullOfOrNull null
-            val liveCard = getPageTarget(sourcePageKey, target)
-            val card = liveCard?.takeIf { isVisibleUsableCard(it, containerBounds) }
-                ?: session.card.takeIf {
-                    session.containerBounds == containerBounds && isVisibleUsableCard(it, containerBounds)
-                }
-            card?.let { ResolvedTargetAnchor(target = target, card = it) }
+        val displayedTarget = targetCandidates.firstOrNull { it != null } ?: return null
+        val liveCard = getPageTarget(sourcePageKey, displayedTarget)
+            ?.takeIf { isVisibleUsableCard(it, containerBounds) }
+        if (displayedTarget != session.target) {
+            // 详情页内已切换至其他作品：仅当来源页仍存在该作品可见卡片时落回，否则退化为侧滑，不落回原卡片。
+            return liveCard?.let { ResolvedTargetAnchor(target = displayedTarget, card = it) }
         }
+        val card = liveCard ?: session.card.takeIf {
+            session.containerBounds == containerBounds && isVisibleUsableCard(it, containerBounds)
+        }
+        return card?.let { ResolvedTargetAnchor(target = displayedTarget, card = it) }
     }
 
     /** 解析普通栈转场当前图层对应的原始来源页面。 */

@@ -35,7 +35,7 @@ class MainPagerNavigationWiringTest {
             "MainContent must receive its PagerState from the main-page host",
         )
         assertTrue(
-            screens.contains("HorizontalPager(\n        state = pagerState,"),
+            Regex("""HorizontalPager\(\s+state = pagerState,""").containsMatchIn(screens),
             "The displayed pages must use the state shared with navigation chrome",
         )
         assertTrue(

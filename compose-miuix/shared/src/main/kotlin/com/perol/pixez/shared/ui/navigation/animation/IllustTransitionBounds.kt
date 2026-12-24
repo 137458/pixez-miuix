@@ -273,7 +273,7 @@ private fun Modifier.transitionTargetBounds(
                     )
                 }
             }
-            .pointerInput(registry, kind, id) {
+            .pointerInput(registry, kind, id, view, owner, page, hasPageCoordinates) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val coords = latestCoordinates

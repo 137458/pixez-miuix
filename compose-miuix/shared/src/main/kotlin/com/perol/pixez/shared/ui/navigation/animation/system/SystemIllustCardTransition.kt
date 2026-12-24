@@ -489,6 +489,13 @@ object SystemIllustCardTransition {
             sessions.values.any { it.thumbnail === session.thumbnail } ||
             hasUnfinishedWindowAnimation(session)
 
+    /** 预测返回手势中途取消时复位待退出状态，避免残留到后续非返回退出路径。 */
+    fun cancelReturn(activity: Activity) {
+        val token = activity.intent?.getStringExtra(EXTRA_SESSION) ?: return
+        val session = sessions[token] ?: return
+        session.motionTracker.returnMotionEnabled = false
+    }
+
     fun refreshReturn(
         activity: Activity,
         reason: String,
