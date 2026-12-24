@@ -43,7 +43,7 @@ PixEz MIUIX 是 Android 原生 Pixiv 第三方客户端，使用 Jetpack Compose
 
 - Windows PowerShell 使用 `.\gradlew.bat`。
 - Linux/macOS shell 使用 `./gradlew`。
-- 安装 Android SDK Platform 36，通过本地 `local.properties` 的 `sdk.dir` 或 Android SDK 环境变量定位 SDK。
+- 安装 Android SDK Platform 37.2，通过本地 `local.properties` 的 `sdk.dir` 或 Android SDK 环境变量定位 SDK。
 - 不安装全局 Gradle，不提交 `local.properties`、签名配置或密钥。
 
 以下是任务唯一清单；执行目录均为 `compose-miuix/`。
