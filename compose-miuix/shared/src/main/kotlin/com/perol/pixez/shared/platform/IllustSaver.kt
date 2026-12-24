@@ -74,6 +74,41 @@ internal fun requireMediaStorePublish(updatedRows: Int, displayErrorName: String
 }
 
 /**
+ * 先发布新记录再清理旧同名记录，避免发布失败时丢失既有文件；
+ * 若发布瞬间因旧记录仍存在导致 MediaStore 自动附加 `(1)` 后缀，则在删旧后把 DISPLAY_NAME 还原回目标文件名。
+ */
+internal fun publishAndDeduplicateMediaStoreRecord(
+    targetFileName: String,
+    displayErrorName: String,
+    publish: () -> Int,
+    deletePrevious: () -> Unit,
+    queryDisplayName: () -> String?,
+    renameToTarget: () -> Unit,
+) {
+    val updatedRows = publish()
+    requireMediaStorePublish(updatedRows, displayErrorName)
+
+    try {
+        deletePrevious()
+    } catch (_: Throwable) {
+        // 旧记录清理失败不回滚已发布的新文件。
+    }
+
+    val actualName = try {
+        queryDisplayName()
+    } catch (_: Throwable) {
+        null
+    }
+    if (!actualName.isNullOrBlank() && actualName != targetFileName) {
+        try {
+            renameToTarget()
+        } catch (_: Throwable) {
+            // 还原目标文件名失败不回滚已发布的新文件。
+        }
+    }
+}
+
+/**
  * Android 平台实现：将图片保存到公共 Pictures/PixEz 目录（ZIP 保存到公共 Downloads/PixEz 目录），并刷新 MediaStore。
  */
 class IllustSaver : IllustFileSaver {
@@ -195,24 +230,43 @@ class IllustSaver : IllustFileSaver {
             resolver.openOutputStream(uri)?.use(writer)
                 ?: throw IllegalStateException("无法打开输出流: $displayErrorName")
 
-            contentValues.clear()
-            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            val updatedRows = resolver.update(uri, contentValues, null, null)
-            requireMediaStorePublish(updatedRows, displayErrorName)
-
-            // 仅在新记录已发布后清理旧记录，避免更新失败时丢失既有文件。
-            runCatching {
-                resolver.delete(
-                    targetUri,
-                    "${MediaStore.MediaColumns._ID} != ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)",
-                    arrayOf(
-                        uri.lastPathSegment.orEmpty(),
-                        safeFileName,
-                        relativePath,
-                        "$relativePath/",
-                    ),
-                )
-            }
+            publishAndDeduplicateMediaStoreRecord(
+                targetFileName = safeFileName,
+                displayErrorName = displayErrorName,
+                publish = {
+                    contentValues.clear()
+                    contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, contentValues, null, null)
+                },
+                deletePrevious = {
+                    resolver.delete(
+                        targetUri,
+                        "${MediaStore.MediaColumns._ID} != ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)",
+                        arrayOf(
+                            uri.lastPathSegment.orEmpty(),
+                            safeFileName,
+                            relativePath,
+                            "$relativePath/",
+                        ),
+                    )
+                },
+                queryDisplayName = {
+                    resolver.query(
+                        uri,
+                        arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                },
+                renameToTarget = {
+                    contentValues.clear()
+                    contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, safeFileName)
+                    resolver.update(uri, contentValues, null, null)
+                },
+            )
             uri
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }

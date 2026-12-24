@@ -20,6 +20,9 @@ SELECT * FROM task ORDER BY id ASC;
 selectByUrl:
 SELECT * FROM task WHERE url = ?;
 
+selectStatusById:
+SELECT status FROM task WHERE id = ?;
+
 selectAllPagedAsc:
 SELECT * FROM task
 ORDER BY id ASC

@@ -53,4 +53,69 @@ class IllustSaverTest {
         requireMediaStorePublish(updatedRows = 1, displayErrorName = "same.jpg")
         requireMediaStorePublish(updatedRows = 2, displayErrorName = "archive.zip")
     }
+
+    @Test
+    fun `发布因旧同名记录被系统自动加后缀时在删旧后恢复目标文件名`() {
+        val events = mutableListOf<String>()
+        publishAndDeduplicateMediaStoreRecord(
+            targetFileName = "same.jpg",
+            displayErrorName = "same.jpg",
+            publish = {
+                events += "publish"
+                1
+            },
+            deletePrevious = { events += "delete-old" },
+            queryDisplayName = {
+                events += "query"
+                "same (1).jpg"
+            },
+            renameToTarget = { events += "rename-back" },
+        )
+
+        assertEquals(listOf("publish", "delete-old", "query", "rename-back"), events)
+    }
+
+    @Test
+    fun `发布后文件名已匹配目标时不执行冗余重命名`() {
+        val events = mutableListOf<String>()
+        publishAndDeduplicateMediaStoreRecord(
+            targetFileName = "same.jpg",
+            displayErrorName = "same.jpg",
+            publish = {
+                events += "publish"
+                1
+            },
+            deletePrevious = { events += "delete-old" },
+            queryDisplayName = {
+                events += "query"
+                "same.jpg"
+            },
+            renameToTarget = { events += "rename-back" },
+        )
+
+        assertEquals(listOf("publish", "delete-old", "query"), events)
+    }
+
+    @Test
+    fun `发布更新 0 行失败时不删除既有同名记录`() {
+        val events = mutableListOf<String>()
+        assertFailsWith<IllegalStateException> {
+            publishAndDeduplicateMediaStoreRecord(
+                targetFileName = "same.jpg",
+                displayErrorName = "same.jpg",
+                publish = {
+                    events += "publish"
+                    0
+                },
+                deletePrevious = { events += "delete-old" },
+                queryDisplayName = {
+                    events += "query"
+                    "same (1).jpg"
+                },
+                renameToTarget = { events += "rename-back" },
+            )
+        }
+
+        assertEquals(listOf("publish"), events)
+    }
 }

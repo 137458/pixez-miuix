@@ -36,6 +36,13 @@ internal fun downloadTaskHistoryOf(
     medium = illust.imageUrls.medium,
 )
 
+/** 重试状态 CAS 切换结果：区分成功、记录已删除与状态已变化，避免错误原因混淆。 */
+internal enum class RetryStartResult {
+    Started,
+    NotFound,
+    StatusChanged,
+}
+
 /**
  * 下载任务历史仓库：封装对旧 task.db 的读写，支持记录、查询与清理下载历史。
  * 所有公开方法均为 suspend，内部切到 [Dispatchers.IO] 执行，避免阻塞 UI 线程。
@@ -105,8 +112,8 @@ class DownloadHistoryRepository(
         }
     }
 
-    /** Transition an existing retry row to Downloading and report whether the row still exists. */
-    internal suspend fun markRetryStarted(task: DownloadTaskHistory): Boolean = withContext(Dispatchers.IO) {
+    /** Transition an existing retry row to Downloading and report whether it succeeded, vanished, or changed status. */
+    internal suspend fun markRetryStarted(task: DownloadTaskHistory): RetryStartResult = withContext(Dispatchers.IO) {
         require(task.id > 0L) { "重试必须基于已持久化的下载历史" }
         require(task.status == DownloadStatus.Failed || task.status == DownloadStatus.Success) {
             "只有成功或失败的下载历史可以重试"
@@ -126,7 +133,13 @@ class DownloadHistoryRepository(
                     file_name = task.fileName,
                     medium = task.medium,
                 )
-                queries.affectedRows().executeAsOne() > 0L
+                if (queries.affectedRows().executeAsOne() > 0L) {
+                    RetryStartResult.Started
+                } else if (queries.selectStatusById(task.id).executeAsOneOrNull() == null) {
+                    RetryStartResult.NotFound
+                } else {
+                    RetryStartResult.StatusChanged
+                }
             }
         }
     }

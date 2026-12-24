@@ -2,7 +2,10 @@ package com.perol.pixez.shared.platform
 
 import com.perol.pixez.shared.network.sha256File
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.CopyOption
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
@@ -16,7 +19,26 @@ fun deleteUpdateFile(path: String): Boolean = runCatching {
     File(path).delete()
 }.getOrDefault(false)
 
-/** 原子替换已下载的更新包。临时文件与目标文件同目录，因此位于同一文件系统。 */
+/** 原子替换已下载的更新包；在不支持 ATOMIC_MOVE 的 FUSE/外置缓存卷上回退为覆盖移动。 */
 internal fun moveUpdateFileAtomically(tempFile: File, targetFile: File) {
-    Files.move(tempFile.toPath(), targetFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    moveUpdateFileWithFallback(
+        source = tempFile.toPath(),
+        target = targetFile.toPath(),
+        move = { source, target, options ->
+            @Suppress("UNUSED_VARIABLE")
+            val moved = Files.move(source, target, *options)
+        },
+    )
+}
+
+internal fun moveUpdateFileWithFallback(
+    source: Path,
+    target: Path,
+    move: (Path, Path, Array<out CopyOption>) -> Unit,
+) {
+    try {
+        move(source, target, arrayOf(ATOMIC_MOVE, REPLACE_EXISTING))
+    } catch (_: AtomicMoveNotSupportedException) {
+        move(source, target, arrayOf(REPLACE_EXISTING))
+    }
 }

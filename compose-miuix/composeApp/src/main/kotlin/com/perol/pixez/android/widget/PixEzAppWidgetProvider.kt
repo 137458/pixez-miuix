@@ -21,8 +21,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * PixEz 桌面小部件 Provider。
@@ -58,6 +62,7 @@ class PixEzAppWidgetProvider : AppWidgetProvider() {
     }
 
     private fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
+        val generation = commitCoordinator.begin(appWidgetId)
         refreshScope.launch {
             try {
                 val app = requireNotNull(AppDependencies.orNull()) {
@@ -104,7 +109,9 @@ class PixEzAppWidgetProvider : AppWidgetProvider() {
                     views
                 } ?: return@launch
 
-                appWidgetManager.updateAppWidget(appWidgetId, views)
+                commitCoordinator.commitIfLatest(appWidgetId, generation) {
+                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -245,6 +252,8 @@ class PixEzAppWidgetProvider : AppWidgetProvider() {
          */
         private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        private val commitCoordinator = WidgetCommitCoordinator()
+
         /**
          * 小部件缓存仓库（进程级常驻）。
          *
@@ -261,6 +270,33 @@ class PixEzAppWidgetProvider : AppWidgetProvider() {
                 settingsRepository = app.settingsRepository,
                 tokenStorage = app.tokenStorage,
             )
+        }
+    }
+}
+
+/**
+ * 按小组件 ID 串行化最终提交并按请求代数丢弃过期结果，消除 prepareWidgetUpdate 与 updateAppWidget 间的覆盖窗口。
+ */
+internal class WidgetCommitCoordinator {
+    private val generations = ConcurrentHashMap<Int, AtomicLong>()
+    private val commitLocks = ConcurrentHashMap<Int, Mutex>()
+
+    fun begin(appWidgetId: Int): Long =
+        generations.computeIfAbsent(appWidgetId) { AtomicLong(0L) }.incrementAndGet()
+
+    suspend fun commitIfLatest(
+        appWidgetId: Int,
+        generation: Long,
+        commit: () -> Unit,
+    ): Boolean {
+        val lock = commitLocks.computeIfAbsent(appWidgetId) { Mutex() }
+        return lock.withLock {
+            if (generations[appWidgetId]?.get() != generation) {
+                false
+            } else {
+                commit()
+                true
+            }
         }
     }
 }

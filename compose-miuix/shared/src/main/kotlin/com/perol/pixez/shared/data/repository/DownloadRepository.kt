@@ -599,10 +599,14 @@ class DownloadRepository internal constructor(
             if (notifyProgress) notifyProgressBestEffort(illustId, history.title, 0, 1)
             if (requireExistingHistory) {
                 val repository = checkNotNull(historyRepository) { "重试功能需要数据库依赖" }
-                val started = withContext(NonCancellable) {
+                val startResult = withContext(NonCancellable) {
                     repository.markRetryStarted(history)
                 }
-                check(started) { "下载历史已删除，无法重试: id=${history.id}" }
+                when (startResult) {
+                    RetryStartResult.Started -> Unit
+                    RetryStartResult.NotFound -> error("下载历史已删除，无法重试: id=${history.id}")
+                    RetryStartResult.StatusChanged -> error("下载记录状态已变更，无法重试: id=${history.id}")
+                }
                 ownsHistoryAttempt = true
             } else {
                 // 新行一旦提交，取消也可能在返回值送达前截断协程；在安全区取得并保存行号，

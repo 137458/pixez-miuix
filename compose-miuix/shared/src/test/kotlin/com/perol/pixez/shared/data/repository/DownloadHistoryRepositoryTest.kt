@@ -224,4 +224,23 @@ class DownloadHistoryRepositoryTest {
         assertEquals("updated-survivor", rows.single().title)
         assertEquals("file-62.jpg", rows.single().fileName)
     }
+
+    @Test
+    fun `markRetryStarted 精确区分成功开始、记录已删除与状态已变更`() = runBlocking {
+        val failed = repository.saveTask(task(0, "https://pximg/retry-cas.jpg", DownloadStatus.Failed, marker = 71))
+
+        assertEquals(RetryStartResult.Started, repository.markRetryStarted(failed))
+        assertEquals(
+            RetryStartResult.StatusChanged,
+            repository.markRetryStarted(failed),
+            "状态已转为 Downloading 后再次重试应报告 StatusChanged 而非误报已删除",
+        )
+
+        repository.deleteTask(failed.id)
+        assertEquals(
+            RetryStartResult.NotFound,
+            repository.markRetryStarted(failed),
+            "记录确实被删除后应报告 NotFound",
+        )
+    }
 }
