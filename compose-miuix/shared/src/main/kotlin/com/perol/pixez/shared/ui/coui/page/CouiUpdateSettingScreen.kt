@@ -99,7 +99,7 @@ internal fun CouiUpdateSettingScreen(
     // 全局更新弹窗会写同一个 key：订阅设置变更版本号派生，避免页面快照与外部写入不同步。
     val settingsChangeVersion = settingsRepository.changeVersion.collectAsState().value
     val ignoredVersion = remember(settingsChangeVersion) { settingsRepository.ignoreUpdateVersion }
-    var autoCheckUpdate by remember { mutableStateOf(settingsRepository.autoCheckUpdate) }
+    var autoCheckUpdate by remember(settingsChangeVersion) { mutableStateOf(settingsRepository.autoCheckUpdate) }
 
     val updateDownloader = LocalUpdateDownloader.current
     val rawDownloadState by updateDownloader.state.collectAsState()

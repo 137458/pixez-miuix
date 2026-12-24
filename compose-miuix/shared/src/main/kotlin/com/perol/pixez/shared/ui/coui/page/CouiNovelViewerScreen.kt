@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +89,7 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,6 +131,8 @@ internal fun CouiNovelViewerScreen(
     // 详情与正文并行加载：仅用于收藏初值与浏览历史，失败不阻塞正文。
     var novelDetail by remember(novelId) { mutableStateOf<Novel?>(null) }
     var isBookmarked by remember(novelId) { mutableStateOf(false) }
+    var isBookmarkUpdating by remember(novelId) { mutableStateOf(false) }
+    var loadRetryCount by remember(novelId) { mutableIntStateOf(0) }
 
     // 阅读进度：位置只记在本地库，导航路由不带任何位置参数；换书即换一套列表状态。
     val listState = remember(novelId) { LazyListState() }
@@ -152,9 +156,9 @@ internal fun CouiNovelViewerScreen(
         )
     }
 
-    fun loadNovel() {
-        scope.launch {
-            state = CouiNovelViewState.Loading
+    suspend fun loadNovel() = coroutineScope {
+        state = CouiNovelViewState.Loading
+        launch {
             suspendRunCatchingNonCancel { novelRepository.getNovelWebResource(novelId) }
                 .onSuccess { data -> state = CouiNovelViewState.Success(data) }
                 .onFailure { err ->
@@ -162,7 +166,7 @@ internal fun CouiNovelViewerScreen(
                     state = CouiNovelViewState.Error(PixivApiErrorFormatter.format(err, strings))
                 }
         }
-        scope.launch {
+        launch {
             suspendRunCatchingNonCancel { novelRepository.getNovelDetail(novelId) }
                 .onSuccess { detail ->
                     novelDetail = detail.novel
@@ -182,32 +186,40 @@ internal fun CouiNovelViewerScreen(
     // 点击普通收藏（私密与否跟随 defaultPrivateLike），长按强制私密；已收藏时均为取消。
     fun toggleNovelBookmark(forcePrivate: Boolean) {
         val target = novelDetail ?: return
+        if (target.id != novelId || isBookmarkUpdating) return
+        isBookmarkUpdating = true
         scope.launch {
-            val wasBookmarked = isBookmarked
-            suspendRunCatchingNonCancel {
-                if (wasBookmarked) {
-                    bookmarkRepository.deleteNovelBookmark(target.id)
-                } else {
-                    bookmarkRepository.addNovelBookmark(
-                        novelId = target.id,
-                        isPrivate = if (forcePrivate) true else settings.defaultPrivateLike,
-                    )
+            try {
+                val wasBookmarked = isBookmarked
+                suspendRunCatchingNonCancel {
+                    if (wasBookmarked) {
+                        bookmarkRepository.deleteNovelBookmark(target.id)
+                    } else {
+                        bookmarkRepository.addNovelBookmark(
+                            novelId = target.id,
+                            isPrivate = if (forcePrivate) true else settings.defaultPrivateLike,
+                        )
+                    }
+                }.onSuccess {
+                    performHapticFeedback(HapticType.Confirm)
+                    if (novelDetail?.id == target.id) {
+                        isBookmarked = !wasBookmarked
+                    }
+                    if (!wasBookmarked) {
+                        toastSink(ToastData(strings.bookmarked, ToastType.Success))
+                    }
+                }.onFailure { err ->
+                    performHapticFeedback(HapticType.Reject)
+                    Napier.e("小说收藏操作失败 novelId=${target.id}", err, tag = "CouiNovelViewer")
+                    toastSink(ToastData(PixivApiErrorFormatter.format(err, strings), ToastType.Error))
                 }
-            }.onSuccess {
-                performHapticFeedback(HapticType.Confirm)
-                isBookmarked = !wasBookmarked
-                if (!wasBookmarked) {
-                    toastSink(ToastData(strings.bookmarked, ToastType.Success))
-                }
-            }.onFailure { err ->
-                performHapticFeedback(HapticType.Reject)
-                Napier.e("小说收藏操作失败 novelId=${target.id}", err, tag = "CouiNovelViewer")
-                toastSink(ToastData(PixivApiErrorFormatter.format(err, strings), ToastType.Error))
+            } finally {
+                isBookmarkUpdating = false
             }
         }
     }
 
-    LaunchedEffect(novelId) {
+    LaunchedEffect(novelId, loadRetryCount, novelRepository, novelHistoryRepository) {
         loadNovel()
     }
 
@@ -379,7 +391,7 @@ internal fun CouiNovelViewerScreen(
                 message = st.message,
                 modifier = stateModifier,
                 actionText = strings.retry,
-                onAction = { loadNovel() },
+                onAction = { loadRetryCount++ },
             )
             is CouiNovelViewState.Success -> CouiNovelBody(
                 data = st.data,

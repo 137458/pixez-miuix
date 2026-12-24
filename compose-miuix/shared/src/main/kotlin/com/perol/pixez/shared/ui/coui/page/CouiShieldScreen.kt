@@ -31,7 +31,7 @@ import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
 import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.actionFailureToast
-import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
+import com.perol.pixez.shared.ui.coui.component.CouiActionChip
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
 import com.perol.pixez.shared.ui.coui.component.couiDialogPlacement
 import com.perol.pixez.shared.ui.coui.component.couiPrimaryActionColors
@@ -395,9 +395,8 @@ private fun <T> CouiShieldChips(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { item ->
-            CouiAssistChip(
+            CouiActionChip(
                 text = label(item),
-                selected = false,
                 onClick = { onClick(item) },
             )
         }

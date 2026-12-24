@@ -67,6 +67,8 @@ import com.perol.pixez.shared.utils.suspendRunCatchingNonCancel
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -409,6 +411,12 @@ private fun CommentInputBar(
                         isLoggedIn == false -> strings.commentsLoginToComment
                         replyTarget != null -> strings.commentsReplyPlaceholder
                         else -> strings.commentsPublishPlaceholder
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    onKeyboardAction = {
+                        if (text.isNotBlank() && !isSending && isLoggedIn == true) {
+                            onSend()
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     enabled = !isSending && isLoggedIn != false,

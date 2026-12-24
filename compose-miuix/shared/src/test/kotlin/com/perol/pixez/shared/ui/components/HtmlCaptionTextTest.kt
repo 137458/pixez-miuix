@@ -36,6 +36,13 @@ class HtmlCaptionTextTest {
         val rawTargetQuery = "https://www.pixiv.net/jump.php?url=https://example.com/path?x=1&y=2"
         assertEquals("https://example.com/path?x=1&y=2", unwrapPixivJumpUrl(rawTargetQuery))
 
+        val encodedTargetWithExtraJumpParam =
+            "https://www.pixiv.net/jump.php?url=https%3A%2F%2Fexample.com%2Fpath&ref=profile"
+        assertEquals("https://example.com/path", unwrapPixivJumpUrl(encodedTargetWithExtraJumpParam))
+
+        val valuelessUrlKey = "https://www.pixiv.net/jump.php?url&x=1"
+        assertEquals("url&x=1", unwrapPixivJumpUrl(valuelessUrlKey))
+
         val normalUrl = "https://example.com/test"
         assertEquals(normalUrl, unwrapPixivJumpUrl(normalUrl))
     }

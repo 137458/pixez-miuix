@@ -18,16 +18,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.perol.pixez.shared.ui.components.LiquidFilterChip
 import com.perol.pixez.shared.ui.components.LocalBackdrop
 import com.perol.pixez.shared.ui.components.MiuixGlassTabRow
@@ -284,6 +295,34 @@ internal fun SearchFilterDateRange(
     contentModifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val startDateState = rememberTextFieldState(initialText = startDate)
+    val endDateState = rememberTextFieldState(initialText = endDate)
+    val currentOnStartDateChange by rememberUpdatedState(onStartDateChange)
+    val currentOnEndDateChange by rememberUpdatedState(onEndDateChange)
+
+    LaunchedEffect(startDate) {
+        if (startDateState.text.toString() != startDate) {
+            startDateState.setTextAndPlaceCursorAtEnd(startDate)
+        }
+    }
+    LaunchedEffect(endDate) {
+        if (endDateState.text.toString() != endDate) {
+            endDateState.setTextAndPlaceCursorAtEnd(endDate)
+        }
+    }
+    LaunchedEffect(startDateState) {
+        snapshotFlow { startDateState.text.toString() }
+            .distinctUntilChanged()
+            .collect { currentOnStartDateChange(it) }
+    }
+    LaunchedEffect(endDateState) {
+        snapshotFlow { endDateState.text.toString() }
+            .distinctUntilChanged()
+            .collect { currentOnEndDateChange(it) }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(text = strings.publishDate)
         Row(
@@ -292,9 +331,13 @@ internal fun SearchFilterDateRange(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextField(
-                value = startDate,
-                onValueChange = onStartDateChange,
+                state = startDateState,
                 label = strings.searchDateRangeStart,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Next,
+                ),
+                onKeyboardAction = { focusManager.moveFocus(FocusDirection.Next) },
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -303,9 +346,16 @@ internal fun SearchFilterDateRange(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             TextField(
-                value = endDate,
-                onValueChange = onEndDateChange,
+                state = endDateState,
                 label = strings.searchDateRangeEnd,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+                onKeyboardAction = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                },
                 modifier = Modifier.weight(1f),
             )
         }

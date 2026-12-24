@@ -180,8 +180,9 @@ internal fun rememberIllustDetailActions(
     val performBookmark: () -> Unit = {
         val targetIllust = illust
         val bookTags = settings?.bookTagList.orEmpty()
-        // 弹窗打开期间忽略新的点击，避免重复触发收藏请求。
-        if (targetIllust != null && pendingBookTags == null) {
+        // 弹窗展示期间忽略新的点击，避免重复触发收藏请求；
+        // 退场动画延迟清理期间允许重新打开并覆盖待选状态，避免快速二次点击被吞。
+        if (targetIllust != null && !showBookTagDialog) {
             if (!isBookmarked && bookTags.isNotEmpty()) {
                 // 未收藏且存在收藏标签：先弹多选弹窗，确认后才提交。
                 pendingBookTags = bookTags
@@ -197,7 +198,7 @@ internal fun rememberIllustDetailActions(
     val pending = pendingBookTags
     val onConfirmBookTags: (List<String>) -> Unit = { selected ->
         val currentPending = pendingBookTags
-        if (currentPending != null) {
+        if (showBookTagDialog && currentPending != null) {
             val ordered = currentPending.filter { it in selected }
             val target = pendingIllust
             showBookTagDialog = false

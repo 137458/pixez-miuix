@@ -61,6 +61,11 @@ class MiuixDetailTagLifecycleTest {
                 .containsMatchIn(actions),
             "the MIUIX wrapper must remain composed even when no tag list is pending",
         )
+        assertTrue(
+            actions.contains("if (targetIllust != null && !showBookTagDialog)") &&
+                actions.contains("if (showBookTagDialog && currentPending != null)"),
+            "退场延迟清理期间应阻止重复确认并允许重新打开收藏标签弹窗",
+        )
     }
 
     private fun locateSharedSourceFile(relativePath: String): File {

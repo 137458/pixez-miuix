@@ -33,25 +33,38 @@ internal data class CouiFilterChip(
 )
 
 /** COUI action capsule that keeps vertical scrolling available to its parent. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CouiActionChip(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = CouiChipDefaults.colors()
     val interactionSource = remember { MutableInteractionSource() }
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    }
     Box(
         modifier = modifier
             .clip(CouiCapsuleShape)
             .background(colors.container)
             .couiPressFeedback(interactionSource, list = false)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
+            .then(clickModifier)
             .widthIn(min = 52.dp, max = 300.dp)
             .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),

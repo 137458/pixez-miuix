@@ -130,7 +130,7 @@ import com.perol.pixez.shared.ui.components.buildIllustShareLink
 import com.perol.pixez.shared.ui.components.resolveIllustCoverUrl
 import com.perol.pixez.shared.ui.components.runClipboardShare
 import com.perol.pixez.shared.ui.components.toLocalizedDownloadError
-import com.perol.pixez.shared.ui.coui.component.CouiAssistChip
+import com.perol.pixez.shared.ui.coui.component.CouiActionChip
 import com.perol.pixez.shared.ui.coui.component.CouiCard
 import com.perol.pixez.shared.ui.coui.component.CouiIllustFullScreenOverlay
 import com.perol.pixez.shared.ui.coui.component.couiPressFeedback
@@ -1702,9 +1702,8 @@ private fun CouiDetailTagFlow(
             val menuAnchor = rememberCouiMenuAnchor()
             var menuExpanded by remember { mutableStateOf(false) }
             Box(modifier = Modifier.couiMenuAnchor(menuAnchor)) {
-                CouiAssistChip(
+                CouiActionChip(
                     text = tagText,
-                    selected = false,
                     onClick = { onTagClick(tag.name) },
                     onLongClick = { menuAnchor.open { menuExpanded = true } },
                 )

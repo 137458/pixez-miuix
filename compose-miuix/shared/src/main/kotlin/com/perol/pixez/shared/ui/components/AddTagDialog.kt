@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,10 @@ fun AddTagDialog(
     onConfirm: (String) -> Unit,
 ) {
     val strings = LocalStrings.current
-    val name = remember(show) { TextFieldState() }
+    val name = remember { TextFieldState() }
+    LaunchedEffect(show) {
+        if (show) name.clearText()
+    }
 
     GlassDialog(
         show = show,

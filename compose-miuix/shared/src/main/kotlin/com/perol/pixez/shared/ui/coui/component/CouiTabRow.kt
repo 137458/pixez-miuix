@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -175,44 +177,54 @@ private fun CouiFallbackSegmentedTabs(
     enabled: Boolean,
 ) {
     val colors = CouiTheme.colorScheme
-    Row(
+    val visualHeight = if (small) 32.dp else 40.dp
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (small) 32.dp else 40.dp)
-            .clip(CouiCapsuleShape)
-            .background(colors.container)
-            .selectableGroup()
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .heightIn(min = 48.dp)
+            .graphicsLayer { alpha = contentAlpha },
+        contentAlignment = Alignment.Center,
     ) {
-        items.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(CouiCapsuleShape)
-                    .background(if (selected) colors.accent else Color.Transparent)
-                    .couiPressFeedback(interaction, enabled = enabled, list = false)
-                    .selectable(
-                        selected = selected,
-                        enabled = enabled,
-                        interactionSource = interaction,
-                        indication = null,
-                        role = Role.Tab,
-                        onClick = { if (index != selectedIndex) onSelect(index) },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(visualHeight)
+                .clip(CouiCapsuleShape)
+                .background(colors.container)
+                .selectableGroup()
+                .padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CouiCapsuleShape)
+                        .background(if (selected) colors.accent else Color.Transparent)
+                        .couiPressFeedback(interaction, enabled = enabled, list = false)
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = { if (index != selectedIndex) onSelect(index) },
+                        )
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = label,
+                        style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
+                        color = { if (selected) colors.onAccent else colors.onSurface },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = label,
-                    style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
-                    color = { if (selected) colors.onAccent else colors.onSurface },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                }
             }
         }
     }

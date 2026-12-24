@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -66,7 +67,9 @@ fun <T> LiquidFilterBar(
 ) {
     if (isScrollable) {
         LazyRow(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             contentPadding = contentPadding,
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,
@@ -96,6 +99,7 @@ fun <T> LiquidFilterBar(
         Row(
             modifier = modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .padding(contentPadding),
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,

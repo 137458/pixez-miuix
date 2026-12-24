@@ -144,8 +144,8 @@ class BookTagSelectDialogTest {
             "rememberIllustDetailActions 必须提供收藏标签多选弹窗插槽",
         )
         assertTrue(
-            actions.contains("pendingBookTags == null"),
-            "弹窗打开期间必须忽略新的收藏点击，避免重复触发收藏请求",
+            actions.contains("!showBookTagDialog") && actions.contains("showBookTagDialog && currentPending != null"),
+            "弹窗展示期间必须忽略新的收藏点击并阻止退场阶段重复确认，退场延迟清理期间允许重新打开",
         )
         assertTrue(
             actions.contains("if (!isBookmarked && bookTags.isNotEmpty())"),

@@ -155,13 +155,27 @@ internal fun unwrapPixivJumpUrl(url: String): String {
     if (queryIndex < 0 || queryIndex + 1 >= url.length) return url
     val queryString = url.substring(queryIndex + 1)
     val firstParameter = queryString.substringBefore('&')
-    val rawTarget = if (firstParameter.substringBefore('=').equals("url", ignoreCase = true)) {
-        queryString.substringAfter('=')
+    val firstEq = firstParameter.indexOf('=')
+    val rawTarget = if (firstEq > 0 && firstParameter.substring(0, firstEq).equals("url", ignoreCase = true)) {
+        val firstValue = firstParameter.substring(firstEq + 1)
+        // 未百分号编码的目标 URL 自带查询参数（如 url=https://example.com/p?x=1&y=2）时保留后续 & 片段；
+        // 否则仅截取当前 url 参数值，避免把 jump.php 自身的 &ref= 等参数拼进目标链接。
+        if (firstValue.contains("://") && firstValue.contains('?')) {
+            queryString.substring(firstEq + 1)
+        } else {
+            firstValue
+        }
     } else {
         queryString
             .split('&')
-            .firstOrNull { it.substringBefore('=').equals("url", ignoreCase = true) }
-            ?.substringAfter('=')
+            .firstNotNullOfOrNull { param ->
+                val eq = param.indexOf('=')
+                if (eq > 0 && param.substring(0, eq).equals("url", ignoreCase = true)) {
+                    param.substring(eq + 1)
+                } else {
+                    null
+                }
+            }
             ?: queryString
     }
     val decoded = decodeUrlPercent(rawTarget).trim()

@@ -33,4 +33,23 @@ class NovelViewerLifecycleTest {
             "a bookmark request from a previous novel must not change the current novel's icon",
         )
     }
+
+    @Test
+    fun `COUI 小说阅读器同步具备结构化加载取消与收藏防重入保护`() {
+        val couiSource = StateSourceReader.readUi("coui/page/CouiNovelViewerScreen.kt")
+
+        assertTrue(
+            "LaunchedEffect(novelId, loadRetryCount, novelRepository, novelHistoryRepository)" in couiSource,
+            "COUI 小说阅读器切换作品或重试时必须通过 keyed LaunchedEffect 取消旧加载任务",
+        )
+        assertTrue(
+            "onAction = { loadRetryCount++ }" in couiSource,
+            "COUI 小说阅读器重试按钮必须触发 keyed 重载",
+        )
+        assertTrue(
+            "if (target.id != novelId || isBookmarkUpdating) return" in couiSource &&
+                "novelDetail?.id == target.id" in couiSource,
+            "COUI 小说收藏必须防止并发重入并校验当前作品归属",
+        )
+    }
 }

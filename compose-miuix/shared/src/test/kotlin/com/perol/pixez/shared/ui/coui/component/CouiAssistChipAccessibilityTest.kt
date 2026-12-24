@@ -35,6 +35,16 @@ class CouiAssistChipAccessibilityTest {
                 searchSource.contains("CouiActionChip("),
             "模板占位符和 SauceNAO 入口都是动作，应使用官方按钮型胶囊",
         )
+        val detailSource = locateSharedSourceFile("ui/coui/page/CouiIllustDetailScreen.kt").readText()
+        val shieldSource = locateSharedSourceFile("ui/coui/page/CouiShieldScreen.kt").readText()
+        assertTrue(
+            detailSource.contains("CouiActionChip(") && !detailSource.contains("CouiAssistChip("),
+            "COUI 作品详情标签为纯动作入口，应使用 CouiActionChip 而非复选框语义的 CouiAssistChip",
+        )
+        assertTrue(
+            shieldSource.contains("CouiActionChip(") && !shieldSource.contains("CouiAssistChip("),
+            "COUI 屏蔽项胶囊为纯动作入口，应使用 CouiActionChip 而非复选框语义的 CouiAssistChip",
+        )
         assertTrue(
             Regex("BottomSheet\\([\\s\\S]*?placement = couiDialogPlacement\\(\\)").findAll(dialogsSource).count() == 2,
             "搜索筛选和 SauceNAO 抽屉都应按窗口宽度选择官方 BottomSheet 落位",
