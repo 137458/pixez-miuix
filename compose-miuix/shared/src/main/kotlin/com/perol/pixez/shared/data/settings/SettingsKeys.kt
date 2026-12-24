@@ -64,6 +64,7 @@ internal object SettingsKeys {
     const val SEARCH_END_DATE = "search_end_date"
     const val BOOK_TAG_LIST = "book_tag_list"
     const val USE_FLOATING_BOTTOM_BAR = "use_floating_bottom_bar"
+    const val MIUIX_BOTTOM_BAR_STYLE = "miuix_bottom_bar_style"
     const val AUTO_CHECK_UPDATE = "auto_check_update"
     const val HYPER_OS3_EFFECT = "hyper_os3_effect"
     const val ACTIVE_USER_ID = "account_active_user_id"

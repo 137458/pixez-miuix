@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.basic.Scaffold
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -94,6 +96,7 @@ import com.perol.pixez.shared.ui.coui.core.resolveCouiEffectiveFloatingBottomBar
 import com.perol.pixez.shared.ui.skin.LocalUiSkin
 import com.perol.pixez.shared.ui.skin.SkinNavItem
 import com.perol.pixez.shared.ui.skin.UiSkin
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 
 /**
  * 根 UI：在 Decompose 页面栈外层包裹主题，并在一级页面底部显示导航栏。
@@ -334,6 +337,9 @@ fun RootContent(
                         ) {
                     val isWideScreen = maxWidth >= AppConstants.Layout.WIDE_SCREEN_MIN_WIDTH_DP.dp
                     val useFloatingBottomBar = settingsRepository.useFloatingBottomBar
+                    val miuixBottomBarStyle = remember(changeVersion) {
+                        MiuixBottomBarStyle.fromStorageValue(settingsRepository.miuixBottomBarStyle)
+                    }
                     val showNavigationRailInMain = isWideScreen && !useFloatingBottomBar
                     val activeTab by component.selectedTab.collectAsState()
                     val density = LocalDensity.current
@@ -448,6 +454,8 @@ fun RootContent(
                                         activeTab = activeTab,
                                         isWideScreen = isWideScreen,
                                         useFloatingBottomBar = useFloatingBottomBar,
+                                        miuixBottomBarStyle = miuixBottomBarStyle,
+                                        isAmoled = themeSettings.isAmoled,
                                         showNavigationRailInMain = showNavigationRailInMain,
                                         bottomBarVisible = bottomBarVisible,
                                         floatingBackdrop = floatingBackdrop,
@@ -490,6 +498,8 @@ private fun RootChildContent(
     activeTab: RootComponent.MainTab,
     isWideScreen: Boolean,
     useFloatingBottomBar: Boolean,
+    miuixBottomBarStyle: MiuixBottomBarStyle,
+    isAmoled: Boolean,
     showNavigationRailInMain: Boolean,
     bottomBarVisible: MutableState<Boolean>,
     floatingBackdrop: LayerBackdrop?,
@@ -508,9 +518,11 @@ private fun RootChildContent(
             showNavigationRailInMain = showNavigationRailInMain,
             bottomBarVisible = bottomBarVisible,
             isWideScreen = isWideScreen,
-                            useFloatingBottomBar = useFloatingBottomBar,
-                            floatingBackdrop = floatingBackdrop,
-                        )
+            useFloatingBottomBar = useFloatingBottomBar,
+            miuixBottomBarStyle = miuixBottomBarStyle,
+            isAmoled = isAmoled,
+            floatingBackdrop = floatingBackdrop,
+        )
 
         // 用户详情页同样组件化：页面状态由子组件的 InstanceKeeper 保留，栈换层重建不丢。
         is UserDetailComponent -> renderUserDetail(
@@ -707,6 +719,8 @@ private fun MainChildSection(
     bottomBarVisible: MutableState<Boolean>,
     isWideScreen: Boolean,
     useFloatingBottomBar: Boolean,
+    miuixBottomBarStyle: MiuixBottomBarStyle,
+    isAmoled: Boolean,
     floatingBackdrop: LayerBackdrop?,
 ) {
     val skinPages = LocalSkinPages.current
@@ -756,106 +770,135 @@ private fun MainChildSection(
     // 低版本或关闭浮动底栏时底栏退回贴底形态，不再消费采样。
     // 采样层由当前可见一级页的正文骨架提供，复用它已有的顶部采样录制，不再整页重复录制。
     val couiFloatingBarBackdropNeeded = isCouiSkin && effectiveFloatingBottomBar
+    val density = LocalDensity.current
+    var measuredBottomBarHeightPx by remember(isCouiSkin, effectiveFloatingBottomBar, miuixBottomBarStyle) {
+        mutableIntStateOf(0)
+    }
+    val measuredBottomBarHeightDp = with(density) { measuredBottomBarHeightPx.toDp() }
+    val tabGesturePosition = remember { mutableStateOf<Float?>(null) }
+    val miuixRailState = rememberGlassNavigationRailState(initialExpanded = true)
     // 底栏内容边距只在 Main 子树内提供且转场全程不随 active 翻转，
-    // 消除进出详情页时列表因边距变化发生的重排；二级页面无底栏，
-    // 回落为 CompositionLocal 默认值 16.dp。
+    // MIUIX 优先使用实际测量的底栏高度，COUI 或首帧未测量时使用安全兜底值。
+    val bottomBarContentPadding = resolveBottomBarContentPadding(
+        isCouiSkin = isCouiSkin,
+        showNavigationRail = showNavigationRailInMain,
+        barVisible = bottomBarVisible.value,
+        isFloating = effectiveFloatingBottomBar,
+        measuredHeightDp = measuredBottomBarHeightDp,
+    )
     CompositionLocalProvider(
-        LocalBottomBarContentPadding provides when {
-            showNavigationRailInMain -> 16.dp
-            bottomBarVisible.value && effectiveFloatingBottomBar -> 100.dp
-            bottomBarVisible.value -> 68.dp
-            else -> 16.dp
-        },
+        LocalBottomBarContentPadding provides bottomBarContentPadding,
+        LocalTabGesturePosition provides tabGesturePosition,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MiuixTheme.colorScheme.surface),
         ) {
-            if (showNavigationRailInMain) {
-                if (skinPages != null) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (showNavigationRailInMain && skinPages != null) {
                     skinPages.navigationRail(
                         items = couiNavItems,
                         selectedIndex = selectedNavIndex,
                         onSelect = onNavIndexSelected,
                         onSearchClick = { component.onSearchClicked("") },
                     )
-                } else {
-                    MainNavigationRail(
-                        activeTab = activeTab,
-                        onTabSelected = component::onMainTabSelected,
-                    )
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            ) {
-                ProvideTransitionViewportScope {
+                val contentStartPadding = if (showNavigationRailInMain && skinPages == null) {
+                    MainNavigationRailExpandedReserveWidth * miuixRailState.progress
+                } else {
+                    0.dp
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = contentStartPadding),
+                ) {
+                    ProvideTransitionViewportScope {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .transitionViewportContainer(),
+                        ) {
+                    // 根弹层宿主：Miuix 弹层默认渲染在根 Scaffold 的弹层槽里，只有这样玻璃底部面板才画在
+                    // 悬浮导航栏之上；这里不传内边距与底色，主内容与底栏的布局保持原样。
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    ) { _ ->
+                    Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .transitionViewportContainer(),
+                            .blurBackdropSource(floatingBackdrop)
+                            // 采样源内必须自带不透明底色：Pager 过滚/拖动露出的空白区在图层里是透明的，
+                            // 底栏玻璃采到透明像素会渲染成黑块。
+                            .background(MiuixTheme.colorScheme.surface),
                     ) {
-                // 根弹层宿主：Miuix 弹层默认渲染在根 Scaffold 的弹层槽里，只有这样玻璃底部面板才画在
-                // 悬浮导航栏之上；这里不传内边距与底色，主内容与底栏的布局保持原样。
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = Color.Transparent,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                ) { _ ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blurBackdropSource(floatingBackdrop)
-                        // 采样源内必须自带不透明底色：Pager 过滚/拖动露出的空白区在图层里是透明的，
-                        // 底栏玻璃采到透明像素会渲染成黑块。
-                        .background(MiuixTheme.colorScheme.surface),
-                ) {
-                    CompositionLocalProvider(
-                        LocalCouiFloatingBarPageBackdropNeeded provides couiFloatingBarBackdropNeeded,
-                    ) {
-                        MainContent(
-                            component = component,
-                            pagerState = pagerState,
-                            feedRestore = feedRestore,
-                        )
+                        CompositionLocalProvider(
+                            LocalCouiFloatingBarPageBackdropNeeded provides couiFloatingBarBackdropNeeded,
+                        ) {
+                            MainContent(
+                                component = component,
+                                pagerState = pagerState,
+                                feedRestore = feedRestore,
+                            )
+                        }
                     }
-                }
-                if (!isWideScreen || useFloatingBottomBar) {
-                    // 皮肤开启时无论浮动或贴底都交给皮肤底栏，绝不回退 MIUIX MainBottomBar；
-                    // 保持 COUI 底栏在组合树中由 visible 驱动缩放显隐，复用渲染器并播放退场动画。
-                    if (skinPages != null) {
-                        skinPages.navigationBar(
-                            items = couiNavItems,
-                            selectedIndex = selectedNavIndex,
-                            isFloating = effectiveFloatingBottomBar,
-                            onSelect = onNavIndexSelected,
-                            pagerState = pagerState,
-                            onLeftAccessoryClick = component::onSettingsClicked,
-                            onRightAccessoryClick = { component.onSearchClicked("") },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .transitionBottomBarOccluder(),
-                            visible = bottomBarVisible.value,
-                        )
-                    } else {
-                        MainBottomBar(
-                            activeTab = activeTab,
-                            onTabSelected = component::onMainTabSelected,
-                            isFloating = effectiveFloatingBottomBar,
-                            backdrop = floatingBackdrop,
-                            visible = bottomBarVisible.value,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+                    if (!isWideScreen || useFloatingBottomBar) {
+                        // 皮肤开启时无论浮动或贴底都交给皮肤底栏，绝不回退 MIUIX MainBottomBar；
+                        // 保持 COUI 底栏在组合树中由 visible 驱动缩放显隐，复用渲染器并播放退场动画。
+                        if (skinPages != null) {
+                            skinPages.navigationBar(
+                                items = couiNavItems,
+                                selectedIndex = selectedNavIndex,
+                                isFloating = effectiveFloatingBottomBar,
+                                onSelect = onNavIndexSelected,
+                                pagerState = pagerState,
+                                onLeftAccessoryClick = component::onSettingsClicked,
+                                onRightAccessoryClick = { component.onSearchClicked("") },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .transitionBottomBarOccluder(),
+                                visible = bottomBarVisible.value,
+                            )
+                        } else {
+                            MainBottomBar(
+                                activeTab = activeTab,
+                                onTabSelected = component::onMainTabSelected,
+                                isFloating = effectiveFloatingBottomBar,
+                                style = miuixBottomBarStyle,
+                                isAmoled = isAmoled,
+                                backdrop = floatingBackdrop,
+                                visible = bottomBarVisible.value,
+                                onSettingsClick = component::onSettingsClicked,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .onSizeChanged { size ->
+                                        if (bottomBarVisible.value && size.height > 0) {
+                                            measuredBottomBarHeightPx = size.height
+                                        }
+                                    },
+                            )
+                        }
                     }
-                }
+                        }
+                        }
                     }
                     }
                 }
-                }
+            }
+            if (showNavigationRailInMain && skinPages == null) {
+                MainNavigationRail(
+                    activeTab = activeTab,
+                    onTabSelected = component::onMainTabSelected,
+                    backdrop = floatingBackdrop,
+                    isAmoled = isAmoled,
+                    state = miuixRailState,
+                    onSettingsClick = component::onSettingsClicked,
+                )
             }
         }
     }

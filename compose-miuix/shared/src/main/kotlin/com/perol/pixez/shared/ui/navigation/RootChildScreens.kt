@@ -8,6 +8,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -136,6 +137,24 @@ internal fun MainContent(
         val currentTab = visibleDescriptors.getOrNull(pagerState.currentPage)?.tab ?: return@LaunchedEffect
         if (component.selectedTab.value != currentTab) {
             component.onPageSwiped(currentTab)
+        }
+    }
+
+    // MIUIX 模式下同步 Pager 连续滑动位置给 iOS 液态玻璃底栏滑块，非手势态置空回归弹簧值。
+    val tabGesturePosition = LocalTabGesturePosition.current
+    LaunchedEffect(pagerState, isCouiSkin) {
+        if (isCouiSkin) {
+            tabGesturePosition.value = null
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            if (pagerState.isScrollInProgress) {
+                pagerState.currentPage + pagerState.currentPageOffsetFraction
+            } else {
+                null
+            }
+        }.collect { position ->
+            tabGesturePosition.value = position
         }
     }
 

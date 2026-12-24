@@ -532,6 +532,17 @@ class SettingsRepository(
         }
 
     /**
+     * MIUIX 皮肤悬浮底栏样式：0 = HyperOS 官方玻璃（默认），1 = iOS 液态玻璃胶囊。
+     * 仅在 MIUIX 皮肤且开启悬浮底栏时生效，不影响 ColorOS 皮肤。
+     */
+    var miuixBottomBarStyle: Int
+        get() = tracked().getIntWithLegacyFallback(SettingsKeys.MIUIX_BOTTOM_BAR_STYLE, 0)
+        set(value) {
+            settings[SettingsKeys.MIUIX_BOTTOM_BAR_STYLE] = value
+            notifyChanged()
+        }
+
+    /**
      * 小说正文字体大小（sp），基准 16sp，范围 12sp ~ 28sp。
      */
     var novelFontSize: Float

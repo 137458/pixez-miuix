@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import com.perol.pixez.shared.ui.navigation.MiuixBottomBarStyle
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.foundation.clickable
@@ -80,9 +81,18 @@ fun LayoutSettingScreen(
     var hCrossAdapt by remember { mutableStateOf(settingsRepository.hCrossAdapt) }
     var hCrossAdapterWidth by remember { mutableStateOf(settingsRepository.hCrossAdapterWidth) }
     var useFloatingBottomBar by remember { mutableStateOf(settingsRepository.useFloatingBottomBar) }
+    var miuixBottomBarStyle by remember {
+        mutableStateOf(MiuixBottomBarStyle.fromStorageValue(settingsRepository.miuixBottomBarStyle))
+    }
     var displayMode by remember { mutableIntStateOf(settingsRepository.displayMode) }
 
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
+    val bottomBarStyleLabels = remember(strings) {
+        listOf(
+            strings.floatingBottomBarStyleGlass,
+            strings.floatingBottomBarStyleIos,
+        )
+    }
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val colorScheme = MiuixTheme.colorScheme
@@ -137,6 +147,19 @@ fun LayoutSettingScreen(
                                 settingsRepository.useFloatingBottomBar = checked
                             },
                         )
+                        if (useFloatingBottomBar) {
+                            GlassDropdownPreference(
+                                backdrop = LocalBackdrop.current,
+                                title = strings.floatingBottomBarStyle,
+                                items = bottomBarStyleLabels,
+                                selectedIndex = miuixBottomBarStyle.storageValue.coerceIn(0, bottomBarStyleLabels.lastIndex),
+                                onSelectedIndexChange = { index ->
+                                    val next = MiuixBottomBarStyle.fromStorageValue(index)
+                                    miuixBottomBarStyle = next
+                                    settingsRepository.miuixBottomBarStyle = next.storageValue
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -243,6 +266,12 @@ private fun AdapterWidthSlider(
     onWidthChangeFinished: (Int) -> Unit,
 ) {
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
+    val bottomBarStyleLabels = remember(strings) {
+        listOf(
+            strings.floatingBottomBarStyleGlass,
+            strings.floatingBottomBarStyleIos,
+        )
+    }
     var sliderValue by remember(width) { mutableFloatStateOf(width.toFloat()) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val widthInputState = rememberTextFieldState()
