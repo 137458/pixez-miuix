@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.perol.pixez.shared.ui.components.DetailImageBoundsTracker
@@ -473,7 +472,6 @@ private fun IllustDetailSingleContent(
         }
 
         // ── 顶部浮动导航栏（液态玻璃胶囊工具栏）──
-        val isDarkTheme = MiuixTheme.colorScheme.surface.luminance() < 0.5f
         val bookmarkHeartScale = remember { androidx.compose.animation.core.Animatable(1f) }
         LaunchedEffect(isBookmarked) {
             if (isBookmarked) {

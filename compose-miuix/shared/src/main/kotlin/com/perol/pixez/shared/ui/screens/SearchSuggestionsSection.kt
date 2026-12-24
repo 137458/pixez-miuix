@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.data.model.TrendTag
 import com.perol.pixez.shared.ui.components.EmptyPlaceholder
 import com.perol.pixez.shared.ui.components.ErrorPlaceholder
@@ -75,6 +76,7 @@ internal fun SearchSuggestions(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = effectiveContentPadding,
             verticalArrangement = Arrangement.spacedBy(8.dp),

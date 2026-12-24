@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.network.HttpEngineDefaults
 import com.perol.pixez.shared.network.PixivHosts
 import com.perol.pixez.shared.network.TrustedUrlPolicy
@@ -177,7 +178,8 @@ fun NetworkSettingScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
                     SmallTitle(text = strings.oauthNetworkMode)

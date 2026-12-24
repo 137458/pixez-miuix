@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,7 +155,8 @@ fun AccountManageScreen(
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { Spacer(modifier = Modifier.height(6.dp)) }

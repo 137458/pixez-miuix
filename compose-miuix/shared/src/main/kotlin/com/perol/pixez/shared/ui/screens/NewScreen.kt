@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.derivedStateOf
 import com.perol.pixez.shared.data.model.MangaSeries
@@ -411,7 +412,7 @@ private fun WatchlistSeriesList(
 
     LazyColumn(
         state = state,
-        modifier = modifier.fillMaxSize().verticalScrollBar(
+        modifier = modifier.fillMaxSize().scrollEndHaptic().verticalScrollBar(
             state = state,
             trackPadding = contentPadding,
             topAppBarScrollBehavior = scrollBehavior,

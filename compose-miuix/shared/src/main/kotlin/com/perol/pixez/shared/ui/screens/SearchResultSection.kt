@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.data.model.appendDistinct
 import com.perol.pixez.shared.data.model.isLoggedIn
 import com.perol.pixez.shared.data.repository.BanRepository
@@ -379,6 +380,7 @@ private fun <T> SearchPagedListColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
+                            .scrollEndHaptic()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = effectiveContentPadding,
                     ) {

@@ -75,6 +75,7 @@ import androidx.compose.foundation.text.input.clearText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -282,6 +283,7 @@ fun CommentsScreen(
                                         .fillMaxHeight()
                                         .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                                         .fillMaxWidth()
+                                        .scrollEndHaptic()
                                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                                     contentPadding = paddingValues,
                                 ) {

@@ -31,15 +31,14 @@ import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalUpdateDownloader
 import com.perol.pixez.shared.ui.i18n.LocalStrings
 import com.perol.pixez.shared.ui.utils.openSafeUrl
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
  * HyperOS 规范版本更新弹窗。
@@ -86,8 +85,9 @@ fun UpdateDialog(
     val hasContentAbove by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
     val hasContentBelow by remember(scrollState) { derivedStateOf { scrollState.maxValue > scrollState.value } }
 
-    WindowDialog(
+    GlassDialog(
         show = show,
+        backdrop = LocalBackdrop.current,
         title = strings.dialogNewVersionFound,
         summary = plan.summary,
         onDismissRequest = onDismiss,
@@ -134,7 +134,7 @@ fun UpdateDialog(
 
             if (plan.hasNotes) {
                 SmallTitle(text = strings.updateNotesTitle)
-                Card(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         MarkdownText(
                             markdown = notesState.visibleMarkdown,
@@ -167,11 +167,11 @@ fun UpdateDialog(
 
             if (plan.showIgnore) {
                 // 「忽略此版本」不再与主操作并列，降级为说明下方的一枚文字链接。
-                TextButton(
+                GlassDialogActionButton(
                     text = strings.updateDialogIgnore,
                     onClick = { onIgnore?.invoke(releaseInfo.versionName) },
+                    role = GlassDialogButtonRole.Destructive,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error),
                 )
             }
         }
@@ -182,7 +182,8 @@ fun UpdateDialog(
                 .padding(top = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
+            GlassDialogActionButton(
+                text = plan.primaryText,
                 onClick = {
                     // 返回 null 时同时清掉上一次的安装失败提示。
                     installErrorText = runUpdatePrimaryAction(
@@ -195,14 +196,12 @@ fun UpdateDialog(
                     )
                 },
                 enabled = plan.primaryEnabled,
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                role = GlassDialogButtonRole.Primary,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = plan.primaryText, style = MiuixTheme.textStyles.button)
-            }
+            )
 
             if (plan.showBrowserFallback) {
-                TextButton(
+                GlassDialogActionButton(
                     text = strings.updateOpenInBrowser,
                     onClick = { onUpdate(updateBrowserFallbackUrl(releaseInfo)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -210,23 +209,15 @@ fun UpdateDialog(
             }
 
             if (plan.showCancelDownload) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextButton(
-                        text = strings.updateCancelDownload,
-                        onClick = downloader::cancel,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = plan.dismissText,
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                GlassDialogDualButtons(
+                    secondaryText = strings.updateCancelDownload,
+                    onSecondaryClick = downloader::cancel,
+                    primaryText = plan.dismissText,
+                    onPrimaryClick = onDismiss,
+                    primaryRole = GlassDialogButtonRole.Normal,
+                )
             } else {
-                TextButton(
+                GlassDialogActionButton(
                     text = plan.dismissText,
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),

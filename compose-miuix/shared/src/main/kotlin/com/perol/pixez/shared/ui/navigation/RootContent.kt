@@ -51,7 +51,6 @@ import com.perol.pixez.shared.ui.navigation.animation.LocalTransitionPageCoordin
 import com.perol.pixez.shared.ui.navigation.animation.TransitionPageCoordinates
 import com.perol.pixez.shared.ui.navigation.animation.ProvideTransitionViewportScope
 import com.perol.pixez.shared.ui.navigation.animation.SharedBoundsRegistry
-import androidx.compose.ui.graphics.luminance
 import com.perol.pixez.shared.ui.navigation.animation.miuixCardExpandPredictiveBackAnimatable
 import com.perol.pixez.shared.ui.navigation.animation.LocalCardExpandCollapsedCardColor
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
@@ -248,7 +247,7 @@ fun RootContent(
                 ) { _ ->
                     CompositionLocalProvider(LocalBackdrop provides rootBackdrop) {
                         val updateInfo = appReleaseInfo
-                        if (showAppUpdateDialog && updateInfo != null) {
+                        if (updateInfo != null) {
                             val onOpenUpdateUrl: (String) -> Unit = { url ->
                                 showAppUpdateDialog = false
                                 openSafeUrl(url, strings, onError = { message ->
@@ -265,6 +264,7 @@ fun RootContent(
                                     onDismiss = { showAppUpdateDialog = false },
                                     onUpdate = onOpenUpdateUrl,
                                     onIgnore = onIgnoreUpdate,
+                                    show = showAppUpdateDialog,
                                 )
                             } else {
                                 UpdateDialog(
@@ -346,7 +346,7 @@ fun RootContent(
                     val screenCornerRadius = rememberScreenCornerRadius()
                     val containerWidthPx = with(density) { maxWidth.toPx() }
                     val containerHeightPx = with(density) { maxHeight.toPx() }
-                    val isLightBackground = MiuixTheme.colorScheme.surface.luminance() > 0.5f
+                    val isLightBackground = !appThemeSpec.resolvedDark
                     // 页面容器几何：矩形由布局回填，宽高与圆角由本层测量得出。
                     var containerGeometry by remember {
                         mutableStateOf(

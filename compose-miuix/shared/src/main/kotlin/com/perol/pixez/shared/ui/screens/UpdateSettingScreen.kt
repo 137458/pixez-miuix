@@ -74,6 +74,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.perol.pixez.shared.ui.mirrorInRtl
@@ -228,6 +229,7 @@ fun UpdateSettingScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
+                    .scrollEndHaptic()
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     .verticalScrollBar(
                         state = lazyListState,
@@ -373,9 +375,13 @@ fun UpdateSettingScreen(
         }
         }
 
-        // 官方 Miuix 风格更新弹窗
-        val dialogReleaseInfo = releaseInfo
-        if (showDialog && dialogReleaseInfo != null) {
+        // 官方 Miuix 风格玻璃更新弹窗：保留最近一次版本快照驱动退场动画。
+        var lastDialogReleaseInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+        if (releaseInfo != null) {
+            lastDialogReleaseInfo = releaseInfo
+        }
+        val dialogReleaseInfo = releaseInfo ?: lastDialogReleaseInfo
+        if (dialogReleaseInfo != null) {
             UpdateDialog(
                 show = showDialog,
                 releaseInfo = dialogReleaseInfo,

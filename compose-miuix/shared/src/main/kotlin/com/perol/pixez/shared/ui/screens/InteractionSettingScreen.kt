@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.LocalBackdrop
@@ -112,7 +113,8 @@ fun InteractionSettingScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {

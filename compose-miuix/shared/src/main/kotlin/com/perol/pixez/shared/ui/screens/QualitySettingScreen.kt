@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 import com.perol.pixez.shared.ui.components.LocalBackdrop
@@ -107,7 +108,8 @@ fun QualitySettingScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 // ── 1. 画质选择 ──
                 item {

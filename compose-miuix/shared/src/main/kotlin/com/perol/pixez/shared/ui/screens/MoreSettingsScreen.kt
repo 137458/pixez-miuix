@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,7 +89,8 @@ fun MoreSettingsScreen(
                     .fillMaxHeight()
                     .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
             ) {
                 item(key = "more_settings_appearance", contentType = "section") {
                     SmallTitle(text = strings.settingSectionAppearance)

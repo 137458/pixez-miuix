@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.screens
 
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.perol.pixez.shared.ui.components.BlurTopBarScaffold
 import com.perol.pixez.shared.ui.components.rememberBlurBackdrop
 
@@ -147,7 +148,8 @@ fun BoardScreen(
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                        modifier = Modifier.fillMaxSize().scrollEndHaptic()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = paddingValues,
                     ) {
                         items(
