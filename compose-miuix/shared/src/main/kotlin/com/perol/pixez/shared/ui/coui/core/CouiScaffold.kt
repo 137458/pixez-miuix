@@ -57,6 +57,8 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -371,8 +373,18 @@ private fun CouiFloatingTopBarIconButton(
     } else {
         onClick
     }
+    val longPressSemantics = if (onLongClick != null && enabled) {
+        Modifier.semantics {
+            onLongClick(label = null) {
+                onLongClick()
+                true
+            }
+        }
+    } else {
+        Modifier
+    }
     TopAppBarButton(
-        modifier = modifier.then(longPressModifier),
+        modifier = modifier.then(longPressModifier).then(longPressSemantics),
         onClick = resolvedOnClick,
         enabled = enabled,
         renderer = renderer,

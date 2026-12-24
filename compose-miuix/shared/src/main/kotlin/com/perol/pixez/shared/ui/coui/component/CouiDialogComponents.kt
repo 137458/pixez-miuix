@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.effect.CouiContourStyle
 import com.itos.coui.effect.SpotlightPreset
@@ -162,8 +165,7 @@ private fun Modifier.couiMinimumTouchTarget(target: Dp): Modifier {
 }
 
 /**
- * 与 COUI 原生 `DialogButton(Secondary)` 等价的弹窗辅助按钮：
- * 沿用 COUI 次级按键表面色、胶囊圆角、`CouiDialogDefaults.buttonHeight` 与凝光轮廓材质。
+ * 弹窗辅助胶囊按钮：直接复用官方 `Button(Secondary)` 及其主题配色与按压反馈。
  */
 @Composable
 internal fun CouiDialogSecondaryButton(
@@ -174,41 +176,24 @@ internal fun CouiDialogSecondaryButton(
     modifier: Modifier = Modifier,
 ) {
     val dark = CouiTheme.isDark
-    val colors = CouiTheme.colorSchemeFor(dark)
-    val surfaceColor = when {
-        hasMaterial && dark -> Color(0x33FFFFFF)
-        hasMaterial -> Color(0xA6FFFFFF)
-        dark -> Color(0xFF353535)
-        else -> Color(0xFFEDEDEB)
+    val baseColors = CouiButtonDefaults.secondaryColors(dark = dark)
+    val buttonColors = if (hasMaterial) {
+        baseColors.copy(
+            surface = baseColors.surface.copy(alpha = if (dark) 0.55f else 0.72f),
+            content = contentColor,
+        )
+    } else {
+        baseColors.copy(content = contentColor)
     }
-    Box(
-        modifier = modifier
-            .heightIn(min = CouiDialogDefaults.buttonHeight)
-            .couiDialogPressable(
-                shape = CouiCapsuleShape,
-                spotlight = SpotlightPreset.ChipTab,
-                scaleOnPress = true,
-                minTouchTarget = CouiDialogMinTouchTarget,
-                onClick = onClick,
-            )
-            .couiContourSurface(
-                shape = CouiCapsuleShape,
-                surfaceColor = surfaceColor,
-                cornerRadius = 999.dp,
-                cornerWeight = 2f,
-                style = CouiContourStyle.Button,
-                dark = dark,
-                emphasized = false,
-                innerGlowAlpha = if (dark) 0.01f else 0.05f,
-                fallbackBorderColor = colors.onSurface.copy(alpha = if (dark) 0.14f else 0.08f),
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+    Button(
+        modifier = modifier.heightIn(min = CouiDialogDefaults.buttonHeight),
+        onClick = onClick,
+        style = CouiButtonStyle.Secondary,
+        colors = buttonColors,
     ) {
         Text(
             text = text,
             kind = CouiTextKind.ItemValue,
-            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

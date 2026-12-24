@@ -7,8 +7,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 
-fun isRuntimeShaderSupported(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported as miuixIsRuntimeShaderSupported
+
+fun isRuntimeShaderSupported(): Boolean = miuixIsRuntimeShaderSupported()
 
 class RuntimeShaderCompat(sksl: String) {
     private val shader: RuntimeShader? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

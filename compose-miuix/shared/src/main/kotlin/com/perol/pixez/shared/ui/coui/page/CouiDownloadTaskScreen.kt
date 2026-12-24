@@ -1,11 +1,5 @@
 package com.perol.pixez.shared.ui.coui.page
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.itos.coui.dialog.CouiDialogAction
@@ -70,7 +63,9 @@ import com.perol.pixez.shared.ui.components.ToastData
 import com.perol.pixez.shared.ui.components.ToastType
 import com.perol.pixez.shared.ui.components.actionFailureToast
 import com.perol.pixez.shared.ui.navigation.animation.illustTransitionBounds
+import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.component.CouiActionButton
+import com.perol.pixez.shared.ui.coui.component.CouiLinearProgressBar
 import com.perol.pixez.shared.ui.coui.component.CouiTopBarSegmentedTabs
 import com.perol.pixez.shared.ui.coui.component.resolveCouiSegmentVariant
 import com.perol.pixez.shared.ui.coui.component.couiDialogMaterialOrNull
@@ -218,19 +213,25 @@ internal fun CouiDownloadTaskScreen(
     ) { padding ->
         val result = state.value
         val tasks = result?.getOrNull().orEmpty()
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .consumeWindowInsets(padding),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                end = 12.dp,
-                bottom = padding.calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            overscrollEffect = rememberCouiOverscrollEffect(),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    end = 12.dp,
+                    bottom = padding.calculateBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                overscrollEffect = rememberCouiOverscrollEffect(),
+            ) {
             when {
                 result == null -> item(key = "coui_download_task_state", contentType = "state") {
                     CouiLoadingPlaceholder(
@@ -320,6 +321,7 @@ internal fun CouiDownloadTaskScreen(
                 }
             }
         }
+        }
     }
 
     if (showClearConfirm) {
@@ -385,6 +387,7 @@ private fun CouiDownloadTaskRow(
                     interactionSource = pressInteraction,
                     indication = null,
                     enabled = !isProcessing,
+                    role = Role.Button,
                     onClick = onClick,
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -459,9 +462,11 @@ private fun CouiDownloadTaskRow(
             )
         }
 
-        // 下载器未暴露字节级进度，用不确定进度条表示正在进行。
+        // 下载器未暴露字节级进度，复用带无障碍语义与 RTL 镜像的不确定进度条。
         if (task.status == DownloadStatus.Downloading) {
-            CouiIndeterminateProgressBar(
+            CouiLinearProgressBar(
+                progress = null,
+                height = 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
@@ -504,32 +509,3 @@ private fun CouiDownloadStatusIcon(
     )
 }
 
-/** COUI 令牌下的不确定进度条：容器轨道 + 循环推进的强调色片段。 */
-@Composable
-private fun CouiIndeterminateProgressBar(modifier: Modifier = Modifier) {
-    val scheme = CouiTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "coui_download_progress")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-        ),
-        label = "coui_download_progress_phase",
-    )
-    Canvas(
-        modifier = modifier
-            .height(3.dp)
-            .clip(RoundedCornerShape(50))
-            .background(scheme.container),
-    ) {
-        val segmentWidth = size.width * 0.35f
-        val startX = (size.width + segmentWidth) * phase - segmentWidth
-        drawRoundRect(
-            color = scheme.accent,
-            topLeft = Offset(startX, 0f),
-            size = Size(segmentWidth, size.height),
-            cornerRadius = CornerRadius(size.height / 2f),
-        )
-    }
-}

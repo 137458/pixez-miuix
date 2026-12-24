@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.settings.SettingsRepository
@@ -71,6 +75,20 @@ fun FileNameEvalSettingSection(
         is FileNameEvalStatus.SaveRejectedEngineFailure -> text.engineError
     }
 
+    val scriptState = rememberTextFieldState(initialText = controller.script)
+    LaunchedEffect(controller.script) {
+        if (scriptState.text.toString() != controller.script) {
+            scriptState.setTextAndPlaceCursorAtEnd(controller.script)
+        }
+    }
+    LaunchedEffect(scriptState) {
+        snapshotFlow { scriptState.text.toString() }.collect { next ->
+            if (controller.script != next) {
+                controller.script = next
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         SmallTitle(text = text.sectionTitle)
         Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -84,10 +102,9 @@ fun FileNameEvalSettingSection(
                 },
             )
             TextField(
-                value = controller.script,
-                onValueChange = { controller.script = it },
+                state = scriptState,
                 label = text.scriptLabel,
-                maxLines = 10,
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),

@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.settings.SettingsRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -56,15 +55,8 @@ fun CopyTextSettingScreen(
     val settingsRepository = LocalSettingsRepository.current
     val strings = com.perol.pixez.shared.ui.i18n.LocalStrings.current
 
-    // 使用 TextFieldValue 以便跟踪和操控光标/选区。
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = settingsRepository.copyInfoText,
-                selection = TextRange(settingsRepository.copyInfoText.length),
-            )
-        )
-    }
+    // 使用 TextFieldState 跟踪光标/选区，对齐 MIUIX 0.9.5 state-based API。
+    val textFieldState = rememberTextFieldState(initialText = settingsRepository.copyInfoText)
 
     val placeholderChips = remember(strings) {
         listOf(
@@ -98,10 +90,7 @@ fun CopyTextSettingScreen(
             // 重置为默认模板。
             GlassIconButton(
                 onClick = {
-                    textFieldValue = TextFieldValue(
-                        text = DEFAULT_COPY_TEXT_FORMAT,
-                        selection = TextRange(DEFAULT_COPY_TEXT_FORMAT.length),
-                    )
+                    textFieldState.setTextAndPlaceCursorAtEnd(DEFAULT_COPY_TEXT_FORMAT)
                 }
             ) {
                 Icon(
@@ -112,7 +101,7 @@ fun CopyTextSettingScreen(
             // 保存并返回。
             GlassIconButton(
                 onClick = {
-                    settingsRepository.copyInfoText = textFieldValue.text
+                    settingsRepository.copyInfoText = textFieldState.text.toString()
                     onBack()
                 }
             ) {
@@ -143,13 +132,12 @@ fun CopyTextSettingScreen(
                     top.yukonga.miuix.kmp.basic.SmallTitle(text = strings.copyTextFormatSectionTemplate)
                     top.yukonga.miuix.kmp.basic.Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                         TextField(
-                            value = textFieldValue,
-                            onValueChange = { textFieldValue = it },
+                            state = textFieldState,
                             label = strings.copyTextFormatLabel,
+                            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 10),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            maxLines = 10,
                         )
                     }
                 }
@@ -167,10 +155,13 @@ fun CopyTextSettingScreen(
                                 InsertChip(
                                     label = chip.label,
                                     onClick = {
-                                        textFieldValue = insertTextAtSelection(
-                                            textFieldValue,
-                                            chip.text,
-                                        )
+                                        textFieldState.edit {
+                                            val start = selection.min
+                                            val end = selection.max
+                                            replace(start, end, chip.text)
+                                            val cursor = start + chip.text.length
+                                            selection = TextRange(cursor)
+                                        }
                                     },
                                 )
                             }

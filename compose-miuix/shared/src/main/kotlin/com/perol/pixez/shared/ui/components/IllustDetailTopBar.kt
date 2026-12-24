@@ -2,17 +2,14 @@ package com.perol.pixez.shared.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.glass.glassPress
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
@@ -167,17 +165,6 @@ internal fun LiquidCircleActionButton(
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale = remember { Animatable(1f) }
-    LaunchedEffect(isPressed) {
-        pressScale.animateTo(
-            targetValue = if (isPressed) 0.90f else 1f,
-            animationSpec = spring(
-                dampingRatio = 0.7f,
-                stiffness = 500f,
-            ),
-        )
-    }
 
     TooltipBox(
         text = tooltip,
@@ -186,10 +173,7 @@ internal fun LiquidCircleActionButton(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .graphicsLayer {
-                    scaleX = pressScale.value
-                    scaleY = pressScale.value
-                },
+                .glassPress(interactionSource = interactionSource, enabled = enabled),
             contentAlignment = Alignment.Center,
         ) {
             Box(

@@ -1,11 +1,13 @@
 package com.perol.pixez.shared.ui.coui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
@@ -23,6 +26,7 @@ import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
 import com.perol.pixez.shared.data.model.BoardInfo
+import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.components.HtmlCaptionText
 import com.perol.pixez.shared.ui.components.LocalToastSink
 import com.perol.pixez.shared.ui.components.PixivApiErrorFormatter
@@ -116,33 +120,40 @@ internal fun CouiBoardScreen(
                     .consumeWindowInsets(padding),
             )
 
-            else -> LazyColumn(
+            else -> Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .consumeWindowInsets(padding),
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    end = 12.dp,
-                    bottom = padding.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                overscrollEffect = rememberCouiOverscrollEffect(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                items(
-                    items = boardList,
-                    // 公告模型无唯一 id，用标题与起始日期组合保持列表项稳定。
-                    key = { it.title + it.startDate },
-                    contentType = { "coui_board_item" },
-                ) { board ->
-                    CouiBoardItem(
-                        board = board,
-                        onLinkClick = { url ->
-                            openSafeUrl(url, strings, setOf("http", "https")) {
-                                toastSink(ToastData(it, ToastType.Error))
-                            }
-                        },
-                    )
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = padding.calculateTopPadding() + 8.dp,
+                        end = 12.dp,
+                        bottom = padding.calculateBottomPadding(),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    overscrollEffect = rememberCouiOverscrollEffect(),
+                ) {
+                    items(
+                        items = boardList,
+                        // 公告模型无唯一 id，用标题与起始日期组合保持列表项稳定。
+                        key = { it.title + it.startDate },
+                        contentType = { "coui_board_item" },
+                    ) { board ->
+                        CouiBoardItem(
+                            board = board,
+                            onLinkClick = { url ->
+                                openSafeUrl(url, strings, setOf("http", "https")) {
+                                    toastSink(ToastData(it, ToastType.Error))
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

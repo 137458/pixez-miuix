@@ -1,5 +1,6 @@
 package com.perol.pixez.shared.ui.coui.component
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -53,6 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.itos.coui.effect.CouiShadowDefaults
+import com.itos.coui.effect.CouiShadowOutline
+import com.itos.coui.effect.couiShadow
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.CouiDialogDefaults
@@ -138,10 +142,19 @@ internal fun CouiToastOverlay(
                 scaleOut(spring(dampingRatio = 0.9f), targetScale = 0.92f) +
                 slideOutVertically(spring(dampingRatio = 0.9f), targetOffsetY = { it / 4 }),
         ) {
+            val toastShadow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Modifier.couiShadow(
+                    style = CouiShadowDefaults.menu(dark),
+                    outline = CouiShadowOutline.SmoothCapsule,
+                    radius = 28.dp,
+                )
+            } else {
+                Modifier.shadow(elevation = 10.dp, shape = CouiCapsuleShape, clip = false)
+            }
             Row(
                 modifier = Modifier
                     .padding(horizontal = 28.dp, vertical = 60.dp)
-                    .shadow(elevation = 10.dp, shape = CouiCapsuleShape, clip = false)
+                    .then(toastShadow)
                     .clip(CouiCapsuleShape)
                     .background(surfaceColor)
                     .border(0.5.dp, borderColor, CouiCapsuleShape)

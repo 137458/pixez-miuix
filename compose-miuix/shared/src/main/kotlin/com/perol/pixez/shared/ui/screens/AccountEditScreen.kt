@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,9 +98,9 @@ fun AccountEditScreen(
     // 密码使用 remember 而非 rememberSaveable，避免明文密码进入 Saved Instance State。
     var currentPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
     var newPassword by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
-    // 邮箱使用 remember 而非 rememberSaveable：邮箱属于账号敏感信息，不写入 Saved Instance State；
+    // 邮箱使用 remember 而非 rememberTextFieldState：邮箱属于账号敏感信息，不写入 Saved Instance State；
     // 配置变更后页面会重新加载当前账号并回填邮箱，避免信息泄露。
-    var email by remember(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf("") }
+    val emailState = remember(accountSession.user?.userId, accountSession.isLoggedIn) { TextFieldState() }
 
     // 密码框显示/隐藏切换状态。
     var currentPasswordVisible by rememberSaveable(accountSession.user?.userId, accountSession.isLoggedIn) { mutableStateOf(false) }
@@ -125,7 +128,7 @@ fun AccountEditScreen(
             .onSuccess { active ->
                 if (active?.userId == expectedUserId) {
                     account = active
-                    email = active.mailAddress.orEmpty()
+                    emailState.setTextAndPlaceCursorAtEnd(active.mailAddress.orEmpty())
                 }
             }
             .onFailure { e ->
@@ -215,16 +218,16 @@ fun AccountEditScreen(
                                 },
                             )
                             TextField(
-                                value = email,
-                                onValueChange = { email = it },
+                                state = emailState,
                                 label = strings.accountEditEmail,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
                             )
                             Button(
                                 onClick = {
                                     if (isSaving) return@Button
                                     val formAccount = account ?: return@Button
+                                    val email = emailState.text.toString()
                                     if (currentPassword.isBlank()) {
                                         toastSink(ToastData(strings.accountEditInputCurrentPassword, ToastType.Error))
                                         return@Button
@@ -348,9 +351,10 @@ private fun AccountInfoSection(
             text = account?.name ?: "",
             style = MiuixTheme.textStyles.title3,
         )
+        val accountText = account?.account ?: ""
+        val accountState = remember(accountText) { TextFieldState(accountText) }
         TextField(
-            value = account?.account ?: "",
-            onValueChange = { },
+            state = accountState,
             label = strings.pixivId,
             modifier = Modifier.fillMaxWidth(),
             enabled = false,

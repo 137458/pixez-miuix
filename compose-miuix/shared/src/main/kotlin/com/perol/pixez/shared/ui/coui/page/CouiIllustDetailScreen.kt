@@ -143,6 +143,7 @@ import com.perol.pixez.shared.ui.coui.core.CouiValueRow
 import com.perol.pixez.shared.ui.coui.icon.CouiIcons
 import com.perol.pixez.shared.ui.i18n.AppStrings
 import com.perol.pixez.shared.ui.i18n.LocalStrings
+import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import com.perol.pixez.shared.ui.navigation.LocalBackInterceptor
 import com.perol.pixez.shared.ui.navigation.animation.LocalSharedBoundsRegistry
 import com.perol.pixez.shared.ui.navigation.animation.cardExpandDetailChromeAlpha
@@ -225,9 +226,6 @@ internal fun resolveCouiDetailTopBarTitleAlpha(collapseProgress: Float): Float =
  */
 internal fun resolveCouiDetailTopBarBlurAlpha(collapseProgress: Float): Float =
     ((collapseProgress - 0.18f) / 0.52f).coerceIn(0f, 1f)
-
-/** 已收藏心形高亮色（ColorOS 暖红）。 */
-private val CouiBookmarkActiveColor = Color(0xFFFF4D6A)
 
 /**
  * COUI 插画详情页：
@@ -959,7 +957,7 @@ private fun CouiIllustDetailFloatingTopBar(
                     icon = if (isBookmarked) CouiIcons.HeartFill else CouiIcons.Heart,
                     contentDescription = if (isBookmarked) strings.bookmarked else strings.bookmark,
                     enabled = !isBookmarkLoading && illust != null,
-                    tint = if (isBookmarked) CouiBookmarkActiveColor else null,
+                    tint = if (isBookmarked) LocalAppExtraColors.current.bookmarkActive else null,
                     iconModifier = Modifier.graphicsLayer {
                         val scale = bookmarkHeartScale.value
                         scaleX = scale
@@ -1469,7 +1467,7 @@ private fun CouiDetailQuickActionsBar(
             icon = if (isBookmarked) CouiIcons.HeartFill else CouiIcons.Heart,
             label = if (displayedBookmarks > 0) displayedBookmarks.toString() else strings.bookmark,
             active = isBookmarked,
-            activeColor = CouiBookmarkActiveColor,
+            activeColor = LocalAppExtraColors.current.bookmarkActive,
             enabled = !isBookmarkLoading,
             onClick = onBookmarkClick,
             modifier = Modifier.weight(1f),

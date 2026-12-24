@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.data.repository.DownloadRepository
 import com.perol.pixez.shared.ui.LocalSettingsRepository
@@ -45,8 +46,8 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -98,14 +99,15 @@ fun DownloadSettingScreen(
     // 对话框显隐状态。
     var showFormatDialog by rememberSaveable { mutableStateOf(false) }
 
-    // 保存格式输入框状态，使用 TextFieldValue 以便跟踪光标/选区。
-    var formatFieldValue by remember(showFormatDialog) {
-        mutableStateOf(
-            TextFieldValue(
-                text = format,
-                selection = TextRange(format.length),
-            )
-        )
+    // 保存格式输入框状态，使用 TextFieldState 跟踪光标/选区以对齐 0.9.5 state-based API。
+    val formatState = rememberTextFieldState(initialText = format)
+    LaunchedEffect(showFormatDialog) {
+        if (showFormatDialog) {
+            formatState.edit {
+                replace(0, length, format)
+                selection = TextRange(format.length)
+            }
+        }
     }
 
     // 收藏与保存联动开关
@@ -367,9 +369,8 @@ fun DownloadSettingScreen(
             backdrop = LocalBackdrop.current,
             title = strings.dialogSaveFormat,
         ) {
-            TextField(
-                value = formatFieldValue,
-                onValueChange = { formatFieldValue = it },
+            GlassTextField(
+                state = formatState,
                 label = strings.dialogSaveFormat,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,10 +385,13 @@ fun DownloadSettingScreen(
                     FormatInsertChip(
                         label = chip.label,
                         onClick = {
-                            formatFieldValue = insertTextAtSelection(
-                                formatFieldValue,
-                                chip.text,
-                            )
+                            formatState.edit {
+                                val start = selection.min
+                                val end = selection.max
+                                replace(start, end, chip.text)
+                                val cursor = start + chip.text.length
+                                selection = TextRange(cursor)
+                            }
                         },
                     )
                 }
@@ -398,7 +402,7 @@ fun DownloadSettingScreen(
                 onSecondaryClick = { showFormatDialog = false },
                 primaryText = strings.confirm,
                 onPrimaryClick = {
-                    val trimmed = formatFieldValue.text.trim()
+                    val trimmed = formatState.text.toString().trim()
                     format = trimmed
                     settingsRepository.format = trimmed
                     showFormatDialog = false

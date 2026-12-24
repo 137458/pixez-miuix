@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
@@ -181,5 +182,5 @@ internal fun CouiLoadMoreFooter(
     }
 }
 
-/** 与官方 Group 卡片一致的圆角（24dp、连续曲率近似由圆角形状表达）。 */
-private val CouiPageShape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+/** 与官方 Group 卡片同源的连续曲率圆角（`CouiShape(24.dp, 3f)`）。 */
+private val CouiPageShape = CouiPageDefaults.shape

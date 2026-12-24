@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,14 +69,21 @@ fun NetworkSettingScreen(
     var standardNoticeShown by remember { mutableStateOf(false) }
 
     // 自定义 Host 输入框状态。
-    var customHostInput by rememberSaveable(apiNetworkMode) {
-        mutableStateOf(
-            if (pictureSource == DEFAULT_IMAGE_HOST || pictureSource == MIRROR_IMAGE_HOST) {
-                ""
-            } else {
-                pictureSource
-            },
-        )
+    val initialCustomHost = if (pictureSource == DEFAULT_IMAGE_HOST || pictureSource == MIRROR_IMAGE_HOST) {
+        ""
+    } else {
+        pictureSource
+    }
+    val customHostState = rememberTextFieldState(initialText = initialCustomHost)
+    LaunchedEffect(apiNetworkMode) {
+        val nextHost = if (pictureSource == DEFAULT_IMAGE_HOST || pictureSource == MIRROR_IMAGE_HOST) {
+            ""
+        } else {
+            pictureSource
+        }
+        if (customHostState.text.toString() != nextHost) {
+            customHostState.edit { replace(0, length, nextHost) }
+        }
     }
 
     val toastSink = LocalToastSink.current
@@ -109,7 +119,7 @@ fun NetworkSettingScreen(
         isCustomHostSelected = false
         pictureSource = host
         settingsRepository.pictureSource = host
-        customHostInput = ""
+        customHostState.clearText()
     }
 
     /**
@@ -200,7 +210,7 @@ fun NetworkSettingScreen(
                 if (allowsImageSource) {
                     item {
                         // 自定义项摘要：优先展示正在输入的内容，未输入时展示已生效的自定义 Host。
-                        val customHostSummary = customHostInput.ifBlank {
+                        val customHostSummary = customHostState.text.toString().ifBlank {
                             pictureSource
                                 .takeIf { it != DEFAULT_IMAGE_HOST && it != MIRROR_IMAGE_HOST }
                                 .orEmpty()
@@ -232,14 +242,13 @@ fun NetworkSettingScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 TextField(
-                                    value = customHostInput,
-                                    onValueChange = { customHostInput = it },
+                                    state = customHostState,
                                     label = strings.customHost,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 TextButton(
                                     text = strings.confirm,
-                                    onClick = { setCustomPictureSource(customHostInput) },
+                                    onClick = { setCustomPictureSource(customHostState.text.toString()) },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )

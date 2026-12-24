@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -445,15 +446,21 @@ private fun CouiNovelBody(
     val pageBackground = CouiTheme.colorScheme.card
 
     SelectionContainer {
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(pageBackground)
                 .consumeWindowInsets(padding),
-            contentPadding = contentPadding,
-            overscrollEffect = rememberCouiOverscrollEffect(),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxSize(),
+                contentPadding = contentPadding,
+                overscrollEffect = rememberCouiOverscrollEffect(),
+            ) {
             item {
                 if (novelDetail != null) {
                     Column(
@@ -565,6 +572,7 @@ private fun CouiNovelBody(
             item {
                 Spacer(modifier = Modifier.height(8.dp))
             }
+        }
         }
     }
 }

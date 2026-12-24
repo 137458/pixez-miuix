@@ -1,9 +1,6 @@
 package com.perol.pixez.shared.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,14 +12,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -30,8 +23,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.perol.pixez.shared.ui.theme.LocalAppExtraColors
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.ui.text.style.TextOverflow
@@ -173,20 +168,8 @@ fun LiquidFilterChip(
     content: @Composable () -> Unit,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = LocalAppExtraColors.current.isDark
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale = remember { Animatable(1f) }
-
-    LaunchedEffect(isPressed) {
-        pressScale.animateTo(
-            targetValue = if (isPressed) 0.93f else 1f,
-            animationSpec = spring(
-                dampingRatio = 0.7f,
-                stiffness = 500f,
-            ),
-        )
-    }
 
     val itemBackground = if (selected) {
         MiuixTheme.colorScheme.primary
@@ -203,10 +186,7 @@ fun LiquidFilterChip(
 
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale.value
-                scaleY = pressScale.value
-            }
+            .glassPress(interactionSource = interactionSource)
             .squircleClip(cornerRadius)
             .liquidGlass(
                 backdrop = backdrop,

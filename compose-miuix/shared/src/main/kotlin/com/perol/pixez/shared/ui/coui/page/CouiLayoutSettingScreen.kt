@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.perol.pixez.shared.ui.coui.component.CouiTextInput
 import com.itos.coui.slider.Slider
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
@@ -293,37 +294,20 @@ private fun CouiAdapterWidthSlider(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
+                    CouiTextInput(
+                        value = inputText,
+                        onValueChange = { text ->
+                            inputText = text.filter { it in '0'..'9' }.take(4)
+                        },
+                        placeholder = strings.crossAdapterWidthInputHint,
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = scheme.surface,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.surface)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (inputText.isEmpty()) {
-                            Text(
-                                text = strings.crossAdapterWidthInputHint,
-                                kind = CouiTextKind.ItemSummary,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        BasicTextField(
-                            value = inputText,
-                            onValueChange = { text ->
-                                inputText = text.filter { it in '0'..'9' }.take(4)
-                            },
-                            textStyle = LocalCouiTextStyle.current.copy(color = scheme.onSurface),
-                            cursorBrush = SolidColor(scheme.accent),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                        )
-                    }
+                            .focusRequester(focusRequester),
+                    )
                     CouiTextButton(
                         text = strings.cancel,
                         onClick = {

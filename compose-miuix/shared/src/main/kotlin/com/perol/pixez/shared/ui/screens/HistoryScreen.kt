@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -103,8 +105,9 @@ fun HistoryScreen(
     val novelRepository = LocalNovelHistoryRepository.current
     val coroutineScope = rememberCoroutineScope()
 
-    // 搜索关键词；使用 rememberSaveable 在配置变更后保留。
-    var query by rememberSaveable { mutableStateOf("") }
+    // 搜索关键词；使用 rememberTextFieldState 跨配置变更保留，对齐 0.9.5 state-based API。
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     // 历史类型：0 = 插画，1 = 小说。
     var selectedType by rememberSaveable { mutableIntStateOf(0) }
     // refreshToken 在删除/清空后自增，触发 produceState 重新加载。
@@ -209,8 +212,7 @@ fun HistoryScreen(
 
                 // 顶部搜索框：按作品 ID 或标题过滤本地历史。
                 TextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    state = queryState,
                     label = strings.tabSearch,
                     modifier = Modifier
                         .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
@@ -224,8 +226,8 @@ fun HistoryScreen(
                         )
                     },
                     trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
+                        if (queryState.text.isNotEmpty()) {
+                            IconButton(onClick = { queryState.clearText() }) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                     contentDescription = strings.actionClear,

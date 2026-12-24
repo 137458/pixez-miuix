@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.itos.coui.icon.Icon
+import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.coui.core.ProvideCouiTransitionLocals
 import com.perol.pixez.shared.ui.navigation.animation.transitionBottomBarOccluder
 import com.perol.pixez.shared.ui.navigation.animation.transitionTopBarOccluder
@@ -350,9 +352,17 @@ internal fun CouiCommentsScreen(
                 message = strings.noComments,
                 modifier = Modifier.padding(contentPadding).consumeWindowInsets(contentPadding),
             )
-            else -> LazyColumn(
+            else -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .consumeWindowInsets(contentPadding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+            LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().consumeWindowInsets(contentPadding),
+                modifier = Modifier
+                    .widthIn(max = AppConstants.Layout.TABLET_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxSize(),
                 overscrollEffect = rememberCouiOverscrollEffect(),
                 // 列表滚到输入栏下方：玻璃采样到的是真实滚动内容，而不是被裁掉的空白。
                 contentPadding = PaddingValues(
@@ -385,6 +395,7 @@ internal fun CouiCommentsScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

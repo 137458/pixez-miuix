@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +42,8 @@ import kotlinx.serialization.json.Json
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -274,7 +276,13 @@ private fun PathInputDialog(
         DataType.MuteData -> "pixez_mute_data.json"
         null -> ""
     }
-    var path by remember(dialogKey, operation?.type, operation?.action) { mutableStateOf(defaultFileName) }
+    val pathState = rememberTextFieldState(initialText = defaultFileName)
+    LaunchedEffect(dialogKey, operation?.type, operation?.action) {
+        pathState.edit {
+            replace(0, length, defaultFileName)
+            selection = androidx.compose.ui.text.TextRange(defaultFileName.length)
+        }
+    }
 
     GlassDialog(
         show = show,
@@ -283,9 +291,8 @@ private fun PathInputDialog(
         title = if (operation != null) "$typeStr - $actionStr" else "",
         summary = strings.dataExportPathDialogSummary.format(actionStr),
     ) {
-        TextField(
-            value = path,
-            onValueChange = { path = it },
+        GlassTextField(
+            state = pathState,
             label = strings.dataExportFilePath,
             modifier = Modifier
                 .fillMaxWidth()
@@ -296,8 +303,8 @@ private fun PathInputDialog(
             secondaryText = strings.cancel,
             onSecondaryClick = onDismiss,
             primaryText = if (isProcessing) strings.loading else strings.confirm,
-            onPrimaryClick = { onConfirm(path) },
-            primaryEnabled = path.isNotBlank() && !isProcessing,
+            onPrimaryClick = { onConfirm(pathState.text.toString()) },
+            primaryEnabled = pathState.text.isNotBlank() && !isProcessing,
         )
     }
 }

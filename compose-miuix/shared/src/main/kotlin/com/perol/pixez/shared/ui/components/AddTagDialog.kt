@@ -12,8 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.perol.pixez.shared.ui.i18n.LocalStrings
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassTextField
 
 /**
  * 添加标签弹窗：单个输入框 + 取消/添加按钮，供收藏标签与屏蔽标签页面复用。
@@ -47,7 +47,7 @@ fun AddTagDialog(
         title = title,
         summary = summary,
     ) {
-        TextField(
+        GlassTextField(
             state = name,
             label = strings.tags,
             modifier = Modifier

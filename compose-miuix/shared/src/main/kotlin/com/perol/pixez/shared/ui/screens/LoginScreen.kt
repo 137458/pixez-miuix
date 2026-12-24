@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,8 +93,14 @@ fun LoginScreen(
     // 中-9：数据仓储统一经 CompositionLocal 注入（RootContent 根部 provide）。
     val accountRepository = LocalAccountRepository.current
     // 长期凭证不进 savedInstanceState：token 落盘会随系统进程快照一起被读取。
-    var tokenInput by remember { mutableStateOf("") }
+    // 凭证输入使用 remember 而非 rememberTextFieldState，避免进入 Saved Instance State。
+    val tokenState = remember { TextFieldState() }
     var errorMessage by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(tokenState) {
+        snapshotFlow { tokenState.text.toString() }.collect {
+            if (errorMessage.isNotEmpty()) errorMessage = ""
+        }
+    }
     // 加载态不持久化：进程恢复后协程不会恢复，存了就会让登录按钮永久禁用。
     var isLoading by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -280,16 +290,12 @@ fun LoginScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         TextField(
-                            value = tokenInput,
-                            onValueChange = {
-                                tokenInput = it
-                                if (errorMessage.isNotEmpty()) errorMessage = ""
-                            },
+                            state = tokenState,
                             label = strings.loginInputTokenHint,
                             modifier = Modifier.fillMaxWidth(),
                             trailingIcon = {
-                                if (tokenInput.isNotEmpty()) {
-                                    IconButton(onClick = { tokenInput = "" }) {
+                                if (tokenState.text.isNotEmpty()) {
+                                    IconButton(onClick = { tokenState.clearText() }) {
                                         Icon(
                                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                             contentDescription = strings.actionClear,
@@ -313,7 +319,7 @@ fun LoginScreen(
                                     try {
                                         val text = clipboard.getText()?.trim()
                                         if (!text.isNullOrBlank()) {
-                                            tokenInput = text
+                                            tokenState.setTextAndPlaceCursorAtEnd(text)
                                             errorMessage = ""
                                         }
                                     } catch (e: Exception) {
@@ -327,6 +333,7 @@ fun LoginScreen(
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                                 enabled = !isLoading,
                                 onClick = {
+                                    val tokenInput = tokenState.text.toString()
                                     if (tokenInput.isBlank()) {
                                         errorMessage = strings.loginTokenLabel
                                         return@Button

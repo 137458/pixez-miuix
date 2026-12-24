@@ -90,6 +90,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import com.perol.pixez.shared.data.repository.IllustRepository
@@ -635,7 +636,7 @@ private fun ViewerPageIndicatorSection(
     modifier: Modifier = Modifier,
 ) {
     if (pageCount > 1) {
-        val indicatorShape = remember { RoundedCornerShape(16.dp) }
+        val indicatorShape = remember { SquircleShape(16.dp) }
         Box(
             modifier = modifier
                 .liquidGlass(
@@ -650,7 +651,7 @@ private fun ViewerPageIndicatorSection(
                     color = Color.White.copy(alpha = 0.18f),
                     cornerRadius = 16.dp,
                 )
-                .clip(indicatorShape)
+                .squircleClip(16.dp)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
             Text(

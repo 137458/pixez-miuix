@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.Badge
 import com.perol.pixez.shared.data.model.AccountPersist
 import com.perol.pixez.shared.ui.AppConstants
 import com.perol.pixez.shared.ui.LocalAccountRepository
@@ -205,16 +206,13 @@ fun AccountManageScreen(
                                     endActions = {
                                         // 操作按钮区
                                         if (isActive) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            Badge(
+                                                containerColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                                contentColor = MiuixTheme.colorScheme.primary,
                                             ) {
                                                 Text(
                                                     text = strings.accountCurrentActive,
                                                     style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                                                    color = MiuixTheme.colorScheme.primary,
                                                 )
                                             }
                                         } else {

@@ -4,8 +4,12 @@
 package com.perol.pixez.shared.ui.libs.liquid
 
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
+import com.perol.pixez.shared.ui.components.SquircleShape
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -86,15 +90,34 @@ fun BackdropEffectScope.lens(
     )
 }
 
-private fun BackdropEffectScope.roundedRectCornerRadii(): FloatArray? {
-    val cornerShape = shape as? CornerBasedShape ?: return null
-    val sizePx = size
+private fun BackdropEffectScope.roundedRectCornerRadii(): FloatArray? =
+    resolveLensCornerRadii(
+        shape = shape,
+        sizePx = size,
+        layoutDirection = layoutDirection,
+        density = this,
+    )
+
+/**
+ * 解析折射透镜着色器所需的四角像素半径（顺时针：左上、右上、右下、左下）。
+ */
+internal fun resolveLensCornerRadii(
+    shape: Shape,
+    sizePx: Size,
+    layoutDirection: LayoutDirection,
+    density: Density,
+): FloatArray? {
     val maxRadius = sizePx.minDimension / 2f
+    if (shape is SquircleShape) {
+        val radius = with(density) { shape.cornerRadius.toPx() }.fastCoerceAtMost(maxRadius)
+        return floatArrayOf(radius, radius, radius, radius)
+    }
+    val cornerShape = shape as? CornerBasedShape ?: return null
     val isLtr = layoutDirection == LayoutDirection.Ltr
-    val topLeft = if (isLtr) cornerShape.topStart.toPx(sizePx, this) else cornerShape.topEnd.toPx(sizePx, this)
-    val topRight = if (isLtr) cornerShape.topEnd.toPx(sizePx, this) else cornerShape.topStart.toPx(sizePx, this)
-    val bottomRight = if (isLtr) cornerShape.bottomEnd.toPx(sizePx, this) else cornerShape.bottomStart.toPx(sizePx, this)
-    val bottomLeft = if (isLtr) cornerShape.bottomStart.toPx(sizePx, this) else cornerShape.bottomEnd.toPx(sizePx, this)
+    val topLeft = if (isLtr) cornerShape.topStart.toPx(sizePx, density) else cornerShape.topEnd.toPx(sizePx, density)
+    val topRight = if (isLtr) cornerShape.topEnd.toPx(sizePx, density) else cornerShape.topStart.toPx(sizePx, density)
+    val bottomRight = if (isLtr) cornerShape.bottomEnd.toPx(sizePx, density) else cornerShape.bottomStart.toPx(sizePx, density)
+    val bottomLeft = if (isLtr) cornerShape.bottomStart.toPx(sizePx, density) else cornerShape.bottomEnd.toPx(sizePx, density)
     return floatArrayOf(
         topLeft.fastCoerceAtMost(maxRadius),
         topRight.fastCoerceAtMost(maxRadius),
